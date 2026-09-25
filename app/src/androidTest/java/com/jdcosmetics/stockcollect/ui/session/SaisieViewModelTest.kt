@@ -15,8 +15,11 @@ import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
+import com.jdcosmetics.stockcollect.data.db.entity.StockEntity
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
+import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
+import com.jdcosmetics.stockcollect.domain.service.StockNirgescomService
 import com.jdcosmetics.stockcollect.surThreadPrincipal
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -40,18 +43,23 @@ class SaisieViewModelTest {
     private lateinit var db: StockCollectDatabase
     private lateinit var store: ViewModelStore
     private lateinit var vm: SaisieViewModel
+    private lateinit var parametres: ParametresSync
+    private lateinit var reglagesAvant: List<String>
 
     @Before
     fun preparer() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         db = Room.inMemoryDatabaseBuilder(context, StockCollectDatabase::class.java).build()
         val repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao())
-        val parametres = ParametresSync(context)
+        parametres = ParametresSync(context)
+        reglagesAvant = listOf(parametres.magasinCode, parametres.stockMagasinCode, parametres.stockArreteLe)
+        // Jamais appelé en réseau ici : la saisie ne lit que la copie locale du stock.
+        val stockService = StockNirgescomService(NirgescomClient(parametres), parametres, db.stockDao())
         store = ViewModelStore()
         vm = surThreadPrincipal {
             ViewModelProvider(
                 store,
-                viewModelFactory { initializer { SaisieViewModel(repository, parametres) } }
+                viewModelFactory { initializer { SaisieViewModel(repository, parametres, stockService) } }
             )[SaisieViewModel::class.java]
         }
         runBlocking {
@@ -62,6 +70,10 @@ class SaisieViewModelTest {
     @After
     fun nettoyer() {
         surThreadPrincipal { store.clear() }   // annule viewModelScope, donc les collecteurs
+        // Préférences réelles de l'appareil : remises comme on les a trouvées.
+        parametres.magasinCode = reglagesAvant[0]
+        parametres.stockMagasinCode = reglagesAvant[1]
+        parametres.stockArreteLe = reglagesAvant[2]
         db.close()
     }
 
@@ -113,6 +125,41 @@ class SaisieViewModelTest {
         assertEquals(b, vm.getIdSessionCourante())
         assertEquals(b, surThreadPrincipal { vm.sessionCourante.value }?.idSession)
         assertTrue(surThreadPrincipal { vm.lignes.value }!!.all { it.idSession == b })
+    }
+
+    // ---- TASK-20 : stock à côté de chaque ligne ----
+
+    @Test
+    fun stockDesLignes_luDansLaCopieLocale_inconnuSansLigneDeStock() {
+        parametres.magasinCode = "22020104"
+        parametres.stockMagasinCode = "22020104"
+        parametres.stockArreteLe = "2026-09-25T14:20:00"
+        runBlocking { db.stockDao().remplacerTout(listOf(StockEntity("P1", 12.0))) }
+        val a = session(TypeOperation.INVENTAIRE, "2026-09-10T08:00:00")
+        ligne(a, "P1", 1.0)
+        ligne(a, "P2", 3.0)
+
+        surThreadPrincipal { vm.chargerSessionExistante(a) }
+        val stock = vm.stockLignes.attendre { it.size == 2 }
+
+        assertTrue(stock.getValue("P1"), stock.getValue("P1").startsWith("Stock Nirgescom : 12"))
+        // Pas de ligne de stock : inconnu, jamais 0.
+        assertEquals("Stock inconnu", stock.getValue("P2"))
+    }
+
+    @Test
+    fun stockDesLignes_copieDUnAutreDepot_inconnu() {
+        parametres.magasinCode = "22020104"
+        parametres.stockMagasinCode = "22020101"
+        parametres.stockArreteLe = "2026-09-25T14:20:00"
+        runBlocking { db.stockDao().remplacerTout(listOf(StockEntity("P1", 12.0))) }
+        val a = session(TypeOperation.INVENTAIRE, "2026-09-10T08:00:00")
+        ligne(a, "P1", 1.0)
+
+        surThreadPrincipal { vm.chargerSessionExistante(a) }
+        val stock = vm.stockLignes.attendre { it.isNotEmpty() }
+
+        assertEquals("Stock inconnu", stock.getValue("P1"))
     }
 
     // ---- #2 : creerSession et le type du brouillon ----

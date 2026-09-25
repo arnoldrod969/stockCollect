@@ -24,7 +24,8 @@
           TextView masqué par défaut, que LignesCollecteAdapter affiche quand il a quelque chose
           à dire :
           - tv_prix_unitaire : prix rayon figé d'une pré-commande (TASK-19), masqué en inventaire ;
-          - emplacement réservé au stock Nirgescom du dépôt (TASK-20), à ajouter ici même.
+          - tv_stock_nirgescom : stock Nirgescom du dépôt (TASK-20), masqué tant qu'il n'est pas
+            calculé ; mis à jour par une charge utile, sans rebinder le champ quantité.
           Tous masqués, le conteneur ne prend aucune hauteur : la ligne reste celle d'avant.
         -->
         <LinearLayout android:id="@+id/ll_infos_ligne"
@@ -33,6 +34,10 @@
             <TextView android:id="@+id/tv_prix_unitaire" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginTop="2dp"
                 android:textSize="12sp" android:textColor="@color/blue_on_container"
+                android:visibility="gone"/>
+            <TextView android:id="@+id/tv_stock_nirgescom" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                android:textSize="12sp" android:textColor="@color/on_surface_variant"
                 android:visibility="gone"/>
         </LinearLayout>
     </LinearLayout>

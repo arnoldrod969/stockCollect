@@ -35,6 +35,20 @@ class LignesCollecteAdapter(
     private val onSupprimer: (LigneCollecteEntity) -> Unit
 ) : ListAdapter<LigneCollecteEntity, LignesCollecteAdapter.ViewHolder>(DiffCallback) {
 
+    /** Libellé de stock Nirgescom par code produit (TASK-20) ; vide tant qu'il n'est pas connu. */
+    private var stock: Map<String, String> = emptyMap()
+
+    /**
+     * Met à jour le stock affiché **sans rebinder les lignes** : un bind complet refait setText
+     * sur le champ quantité, et effacerait une quantité en cours de frappe. D'où la charge utile
+     * [CHARGE_STOCK], qui ne touche que le libellé.
+     */
+    fun afficherStock(libelles: Map<String, String>) {
+        if (libelles == stock) return
+        stock = libelles
+        notifyItemRangeChanged(0, itemCount, CHARGE_STOCK)
+    }
+
     inner class ViewHolder(private val binding: ItemLigneCollecteBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
@@ -55,6 +69,7 @@ class LignesCollecteAdapter(
             val prix = ligne.prixVenteSnap
             binding.tvPrixUnitaire.isVisible = prix != null
             binding.tvPrixUnitaire.text = prix?.let { "${FormatUtils.formatPrix(it)} l'unité" }
+            bindStock(ligne)
 
             // Détacher le listener AVANT d'écrire la valeur : s'il était encore branché sur la
             // ligne précédente, la perte de focus qui suit le recyclage lui ferait lire la
@@ -94,6 +109,13 @@ class LignesCollecteAdapter(
             }
         }
 
+        /** Stock Nirgescom à côté de la quantité comptée ; masqué tant qu'il n'est pas calculé. */
+        fun bindStock(ligne: LigneCollecteEntity) {
+            val libelle = stock[ligne.codeProduit]
+            binding.tvStockNirgescom.isVisible = libelle != null
+            binding.tvStockNirgescom.text = libelle
+        }
+
         /** Écrit la quantité tapée, si elle est lisible et différente de celle déjà enregistrée. */
         private fun validerSaisie() {
             val courante = ligneCourante() ?: return
@@ -129,7 +151,17 @@ class LignesCollecteAdapter(
         holder.bind(getItem(position))
     }
 
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: List<Any>) {
+        if (payloads.isNotEmpty() && payloads.all { it == CHARGE_STOCK }) {
+            holder.bindStock(getItem(position))
+        } else {
+            super.onBindViewHolder(holder, position, payloads)
+        }
+    }
+
     companion object DiffCallback : DiffUtil.ItemCallback<LigneCollecteEntity>() {
+        private const val CHARGE_STOCK = "stock"
+
         override fun areItemsTheSame(a: LigneCollecteEntity, b: LigneCollecteEntity) =
             a.idLigne == b.idLigne
         override fun areContentsTheSame(a: LigneCollecteEntity, b: LigneCollecteEntity) =

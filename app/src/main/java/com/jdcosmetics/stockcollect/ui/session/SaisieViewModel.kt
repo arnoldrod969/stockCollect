@@ -10,7 +10,10 @@ import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
+import com.jdcosmetics.stockcollect.domain.service.InfoStock
 import com.jdcosmetics.stockcollect.domain.service.NumeroDocument
+import com.jdcosmetics.stockcollect.domain.service.StockNirgescom
+import com.jdcosmetics.stockcollect.domain.service.StockNirgescomService
 import com.jdcosmetics.stockcollect.domain.service.ValidationEnvoi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -50,7 +53,8 @@ sealed class SaisieUiState {
 @HiltViewModel
 class SaisieViewModel @Inject constructor(
     private val repository: SessionRepository,
-    private val parametres: ParametresSync
+    private val parametres: ParametresSync,
+    private val stockService: StockNirgescomService
 ) : ViewModel() {
 
     /** Le dépôt réglé, tel qu'il sera inscrit dans la session. Vide si rien n'est configuré. */
@@ -70,6 +74,19 @@ class SaisieViewModel @Inject constructor(
 
     /** Collecteur du Flow des lignes. Annulé avant toute relance — voir observerLignes. */
     private var lignesJob: Job? = null
+
+    /**
+     * Stock Nirgescom des articles de la session en cours, déjà mis en texte, par code produit
+     * (TASK-20). Lu dans la copie locale seulement : jamais de réseau pendant la collecte.
+     */
+    private val _stockLignes = MutableLiveData<Map<String, String>>(emptyMap())
+    val stockLignes: LiveData<Map<String, String>> = _stockLignes
+
+    /** Articles dont [stockLignes] a été calculé : une quantité qui bouge ne relit pas le stock. */
+    private var codesStockCalcules: Set<String> = emptySet()
+
+    /** Libellés de stock des résultats de recherche, remplis avant leur publication. */
+    private var stocksRecherche: Map<String, InfoStock> = emptyMap()
 
     private val _searchResults = MutableLiveData<List<ArticleEntity>>(emptyList())
     val searchResults: LiveData<List<ArticleEntity>> = _searchResults
@@ -212,11 +229,36 @@ class SaisieViewModel @Inject constructor(
     private fun observerLignes(idSession: Long) {
         lignesJob?.cancel()
         lignesJob = viewModelScope.launch {
+            codesStockCalcules = emptySet()
             repository.getLignes(idSession).collect { liste ->
                 _lignes.value = liste
+                rafraichirStockLignes(liste)
             }
         }
     }
+
+    /**
+     * Relu seulement quand l'ensemble des articles change (ajout, suppression, autre session),
+     * pas à chaque « + » : la copie locale ne bouge pas pendant la collecte.
+     */
+    private suspend fun rafraichirStockLignes(lignes: List<LigneCollecteEntity>) {
+        val codes = lignes.map { it.codeProduit }.toSet()
+        if (codes == codesStockCalcules) return
+        codesStockCalcules = codes
+        // infos() omet les articles sans ligne de stock : ils sont inconnus, pas absents de l'écran.
+        val infos = stockService.infos(codes)
+        _stockLignes.value = codes.associateWith { StockNirgescom.libelle(infos[it] ?: InfoStock.Inconnu) }
+    }
+
+    /** À rappeler au retour sur la saisie : le stock a pu être mis à jour entre-temps. */
+    fun rafraichirStock() {
+        codesStockCalcules = emptySet()
+        viewModelScope.launch { rafraichirStockLignes(_lignes.value.orEmpty()) }
+    }
+
+    /** Libellé de stock d'un résultat de recherche (« Stock inconnu » faute de copie). */
+    fun libelleStockRecherche(codeProduit: String): String =
+        StockNirgescom.libelle(stocksRecherche[codeProduit] ?: InfoStock.Inconnu)
 
     fun ajouterLigne(article: ArticleEntity, codeBarreScanne: String?, quantite: Double) {
         val idSession = _idSessionCourante
@@ -246,7 +288,9 @@ class SaisieViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            _searchResults.value = repository.searchArticles(query)
+            val articles = repository.searchArticles(query)
+            stocksRecherche = stockService.infos(articles.map { it.codeProduit })
+            _searchResults.value = articles
         }
     }
 

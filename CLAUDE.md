@@ -15,13 +15,16 @@ Sections qui concernent l'app : §4 (endpoints), §5 (cycle de vie d'une session
 autorise le trafic en clair — l'API n'a pas de TLS sur le LAN et son adresse est une IP privée
 saisie à l'exécution, qu'Android ne sait pas exprimer autrement qu'en autorisant tout.
 
-Six routes sont branchées, toutes depuis `data/remote/NirgescomClient.kt` en `HttpURLConnection`
+Sept routes sont branchées, toutes depuis `data/remote/NirgescomClient.kt` en `HttpURLConnection`
 (pas d'OkHttp ni de Retrofit : le volume ne le justifie pas) : `GET /health` (test de connexion,
 non authentifié), `GET /magasins` (liste des dépôts, avec `ETag` / `If-None-Match`),
 `POST /documents` (envoi d'une session, via `domain/service/SyncService.kt`),
 `GET /documents/{session_id}` (état côté Nirgescom), et `GET /catalog` / `GET /codes-barres`
 (mise à jour du catalogue et des codes-barres secondaires depuis l'écran d'import, via
-`domain/service/ImportNirgescomService.kt`, avec `ETag`). Le reste du fonctionnement — collecte,
+`domain/service/ImportNirgescomService.kt`, avec `ETag`), et `GET /stock?magasin=<code du dépôt
+réglé>` (stock réel du dépôt, téléchargé puis consulté hors ligne, via
+`domain/service/StockNirgescomService.kt`, avec `ETag`). `magasin` est le **seul** paramètre de
+requête que l'app envoie (encodé par `ReponsesNirgescom.cheminStock`). Le reste du fonctionnement — collecte,
 import CSV, export CSV — n'a besoin d'aucun réseau et doit le rester : les imports par fichier
 restent à côté des mises à jour par l'API, jamais remplacés.
 
@@ -57,7 +60,7 @@ Points de contact avec le modèle actuel, à connaître avant de toucher aux ses
 - `POST /documents` refuse en `422` plutôt que de nettoyer (le hash changerait). `SyncService`
   rejoue ces contrôles **avant** l'envoi (`ValidationEnvoi`) pour nommer l'article fautif, sans
   jamais retoucher une valeur. Les routes `GET` répondent `422` à tout paramètre de requête
-  inconnu : l'app n'en envoie aucun.
+  inconnu : l'app n'envoie que `magasin` à `/stock`, rien ailleurs.
 - Le contrat n'accepte que `INVENTAIRE` et `COMMANDE` (`ValidationEnvoi.TYPES_ENVOYABLES`), et
   les deux sont créables et envoyables. **Pré-commande (`COMMANDE`, TASK-19, SPEC §2.1 et §8)** :
   - `num_document` = `CMD-<magasinCode>-<identifiantTablette>-<yyyyMMdd>-<nnnn>`, en majuscules,
@@ -152,6 +155,12 @@ Spread across five entities, a repository and a service — worth reading this b
 - `sessions.nb_lignes` is a denormalised counter, refreshed only on insert and delete (correct, since merging doesn't change the count).
 - **`exports`** — append-only audit trail: filename, timestamp, line count, SAF URI.
 - **`magasins`** — local cache of `GET /magasins`, the only source of choosable dépôts. `nom_magasin` is **nullable** (the API really returns nulls); such a dépôt is listed but refused, since the libellé is what `POST /documents` sends. Replaced wholesale on each fetch (`MagasinDao.remplacerTout`) so a dépôt withdrawn server-side stops being offered; an empty response is rejected rather than written, to avoid emptying a working cache. The `ETag` lives in `ParametresSync`, and a `304` is a success, not an error.
+- **`stock`** (base v4) — local copy of `GET /stock?magasin=` for the **configured dépôt only** (user decision): `code_produit` PK, `quantite` (may be negative, shown as is). No FK to `articles`; joined by exact `code_produit` at display time (`StockDao.observerArticlesAvecStock`). An article without a stock row is **unknown**, never 0 — `StockNirgescomService.infos()` omits it from its map, callers must map the absence to `InfoStock.Inconnu`. Decisions are pure functions in `domain/service/StockNirgescom.kt` (JVM-tested); the 200 body is streamed (`DecodageStock`).
+  - Replaced wholesale (`StockDao.remplacerTout`). `ParametresSync.etagStock`, `stockArreteLe` (server read date, the displayed age) and `stockMagasinCode` are written only **after** a successful write; the ETag is cleared before writing and replayed only when the table is non-empty **and** comes from the configured dépôt.
+  - An empty 200 (SPEC §9: unknown `code_magasin`) **replaces nothing** and the user is told which copy is kept. Lines with no code or a null quantity are skipped and counted.
+  - `304` rewrites nothing but records `stockVerifieLe` (tablet clock); the displayed age is the later of the two dates.
+  - If the configured dépôt changes, the copy is **hidden** (stock unknown everywhere, the Stock screen says why), not deleted, until the next download replaces it.
+  - Shown on the scan result, in both search dialogs (`ArticleRechercheAdapter(libelleStock = …)`), on the Stock screen (from Home) and next to each line of the session being counted. In `LignesCollecteAdapter` the label arrives through a **payload** (`afficherStock`), never a full rebind: a rebind re-runs `setText` on the quantity field and would wipe a quantity being typed. `SaisieViewModel` rereads stock only when the set of articles changes, and on `onResume`. Nothing blocks without network or stock.
 
 Flow: import catalogue → import barcode correspondence → create BROUILLON session → scan or search adds lines → `cloturer` → `CsvExportService.exporter` writes the CSV and flips the session to EXPORTEE.
 

@@ -57,7 +57,9 @@ class SaisieFragment : Fragment() {
             adapter = lignesAdapter
         }
 
-        rechercheAdapter = ArticleRechercheAdapter { article ->
+        rechercheAdapter = ArticleRechercheAdapter(
+            libelleStock = { article -> viewModel.libelleStockRecherche(article.codeProduit) }
+        ) { article ->
             val input = EditText(requireContext()).apply {
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                 setText("1.0")
@@ -160,6 +162,16 @@ class SaisieFragment : Fragment() {
         viewModel.searchResults.observe(viewLifecycleOwner) { articles ->
             rechercheAdapter.submitList(articles)
         }
+
+        viewModel.stockLignes.observe(viewLifecycleOwner) { libelles ->
+            lignesAdapter.afficherStock(libelles)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Le stock a pu être téléchargé depuis l'écran Stock pendant que la saisie attendait.
+        viewModel.rafraichirStock()
     }
 
     override fun onDestroyView() {
