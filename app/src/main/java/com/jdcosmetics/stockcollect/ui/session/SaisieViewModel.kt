@@ -85,6 +85,16 @@ class SaisieViewModel @Inject constructor(
     /** Articles dont [stockLignes] a été calculé : une quantité qui bouge ne relit pas le stock. */
     private var codesStockCalcules: Set<String> = emptySet()
 
+    /**
+     * Article refusé à l'ajout, avec la raison ; null sinon. État simple, remis à null par
+     * [resetAjoutRefuse] une fois affiché : l'ajout part aussi du résultat de scan, qui revient
+     * aussitôt sur la saisie — c'est elle qui le montre.
+     */
+    private val _ajoutRefuse = MutableLiveData<String?>(null)
+    val ajoutRefuse: LiveData<String?> = _ajoutRefuse
+
+    fun resetAjoutRefuse() { _ajoutRefuse.value = null }
+
     /** Libellés de stock des résultats de recherche, remplis avant leur publication. */
     private var stocksRecherche: Map<String, InfoStock> = emptyMap()
 
@@ -247,6 +257,9 @@ class SaisieViewModel @Inject constructor(
         codesStockCalcules = codes
         // infos() omet les articles sans ligne de stock : ils sont inconnus, pas absents de l'écran.
         val infos = stockService.infos(codes)
+        // Un appel plus récent (autre session, rafraîchissement) a pu passer pendant la lecture :
+        // publier ce résultat-ci effacerait le sien, et la garde ci-dessus bloquerait la suite.
+        if (codes != codesStockCalcules) return
         _stockLignes.value = codes.associateWith { StockNirgescom.libelle(infos[it] ?: InfoStock.Inconnu) }
     }
 
@@ -263,6 +276,20 @@ class SaisieViewModel @Inject constructor(
     fun ajouterLigne(article: ArticleEntity, codeBarreScanne: String?, quantite: Double) {
         val idSession = _idSessionCourante
         if (idSession < 0) return
+        // Pré-commande : un prix que l'API refuserait est arrêté ici, pas à l'envoi — la clôture
+        // est irréversible, et la commande resterait alors bloquée sur la tablette alors que le
+        // client est déjà reparti avec son numéro. Seulement pour un article nouveau dans la
+        // commande : au cumul, c'est le prix déjà figé (et déjà accepté) qui compte.
+        val commande = _sessionCourante.value?.typeOperation == TypeOperation.COMMANDE
+        val dejaPresent = _lignes.value.orEmpty().any { it.codeProduit == article.codeProduit }
+        if (commande && !dejaPresent) {
+            ValidationEnvoi.problemePrix(article.prix)?.let { probleme ->
+                _ajoutRefuse.value = "« ${article.nomProduit} » (${article.codeProduit}) ne peut " +
+                    "pas entrer dans une pré-commande : son prix $probleme. Le prix se corrige " +
+                    "dans Nirgescom, puis mettez à jour le catalogue de la tablette."
+                return
+            }
+        }
         viewModelScope.launch {
             repository.ajouterLigne(idSession, article, codeBarreScanne, quantite)
             chargerSession(idSession)
@@ -298,6 +325,28 @@ class SaisieViewModel @Inject constructor(
         val id = _idSessionCourante
         if (id < 0) return
         viewModelScope.launch {
+            // Dernier contrôle avant l'irréversible : une pré-commande qui ne pourrait pas partir
+            // (prix figé hors bornes, client ou numéro invalide) reste en brouillon, corrigeable.
+            val session = repository.getById(id)
+            if (session?.typeOperation == TypeOperation.COMMANDE) {
+                val problemes = ValidationEnvoi.verifier(
+                    magasin = session.lieu.orEmpty(),
+                    utilisateur = null,
+                    lignes = repository.getLignesSync(id),
+                    typeOperation = TypeOperation.COMMANDE,
+                    numDocument = session.numDocument,
+                    nomClient = session.nomClient
+                )
+                if (problemes.isNotEmpty()) {
+                    _uiState.value = SaisieUiState.Erreur(
+                        "Cette pré-commande ne pourrait pas être envoyée à Nirgescom, elle reste " +
+                            "en brouillon :\n\n" + problemes.joinToString("\n") { "• $it" } +
+                            "\n\nRetirez l'article en cause, ou faites corriger son prix dans " +
+                            "Nirgescom puis mettez à jour le catalogue."
+                    )
+                    return@launch
+                }
+            }
             val success = repository.cloturer(id)
             if (success) {
                 _uiState.value = SaisieUiState.SessionCloturee

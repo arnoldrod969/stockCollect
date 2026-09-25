@@ -162,6 +162,55 @@ class SaisieViewModelTest {
         assertEquals("Stock inconnu", stock.getValue("P1"))
     }
 
+    // ---- Revue TASK-19 : un prix non envoyable n'entre pas, une commande non envoyable ne se clôture pas ----
+
+    private fun commande(): Long = runBlocking {
+        db.sessionDao().insert(
+            SessionEntity(
+                typeOperation = TypeOperation.COMMANDE, dateHeureDebut = "2026-09-25T09:00:00",
+                lieu = "DEPOT SUPER MARCHE PREVA", nomClient = "Mme Ngo",
+                numDocument = "CMD-22020104-T2-20260925-0001"
+            )
+        )
+    }
+
+    @Test
+    fun preCommande_prixAQuatreDecimales_ajoutRefuse() {
+        val prixInvalide = article("P9").copy(prix = 1666.6667)
+        runBlocking { db.articleDao().insertOrReplace(listOf(prixInvalide)) }
+        val c = commande()
+        surThreadPrincipal { vm.chargerSessionExistante(c) }
+        vm.sessionCourante.attendre { it?.idSession == c }
+
+        surThreadPrincipal { vm.ajouterLigne(prixInvalide, null, 1.0) }
+
+        val message = vm.ajoutRefuse.attendre { it != null }
+        assertTrue(message, message!!.contains("P9"))
+        Thread.sleep(300)
+        assertTrue(runBlocking { db.ligneCollecteDao().getLignesBySessionSync(c) }.isEmpty())
+    }
+
+    @Test
+    fun preCommande_prixFigeNonEnvoyable_clotureRefusee_resteBrouillon() {
+        val c = commande()
+        runBlocking {
+            db.ligneCollecteDao().insert(
+                LigneCollecteEntity(
+                    idSession = c, codeProduit = "P1", nomProduitSnap = "Article P1",
+                    quantite = 1.0, dateSaisie = "2026-09-25T09:10:00", prixVenteSnap = 1.2345
+                )
+            )
+        }
+        surThreadPrincipal { vm.chargerSessionExistante(c) }
+        vm.sessionCourante.attendre { it?.idSession == c }
+
+        surThreadPrincipal { vm.cloturer() }
+
+        val etat = vm.uiState.attendre { it.estFinal() }
+        assertTrue(etat.toString(), etat is SaisieUiState.Erreur)
+        assertEquals(StatutSession.BROUILLON, runBlocking { db.sessionDao().getById(c) }!!.statut)
+    }
+
     // ---- #2 : creerSession et le type du brouillon ----
 
     @Test

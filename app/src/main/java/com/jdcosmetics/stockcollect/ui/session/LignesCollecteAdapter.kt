@@ -68,7 +68,12 @@ class LignesCollecteAdapter(
             // d'inventaire (prix null) s'affiche exactement comme avant.
             val prix = ligne.prixVenteSnap
             binding.tvPrixUnitaire.isVisible = prix != null
-            binding.tvPrixUnitaire.text = prix?.let { "${FormatUtils.formatPrix(it)} l'unité" }
+            // 0 : l'article n'avait pas de prix au catalogue. L'API l'accepte, mais le total
+            // annoncé au client serait faux sans que rien ne le signale.
+            binding.tvPrixUnitaire.text = prix?.let {
+                if (it == 0.0) "Prix non renseigné au catalogue (0 FCFA)"
+                else "${FormatUtils.formatPrix(it)} l'unité"
+            }
             bindStock(ligne)
 
             // Détacher le listener AVANT d'écrire la valeur : s'il était encore branché sur la

@@ -166,6 +166,16 @@ class SaisieFragment : Fragment() {
         viewModel.stockLignes.observe(viewLifecycleOwner) { libelles ->
             lignesAdapter.afficherStock(libelles)
         }
+
+        viewModel.ajoutRefuse.observe(viewLifecycleOwner) { message ->
+            message ?: return@observe
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Article non ajouté")
+                .setMessage(message)
+                .setPositiveButton("Fermer", null)
+                .show()
+            viewModel.resetAjoutRefuse()
+        }
     }
 
     override fun onResume() {

@@ -61,6 +61,8 @@ Points de contact avec le modèle actuel, à connaître avant de toucher aux ses
   rejoue ces contrôles **avant** l'envoi (`ValidationEnvoi`) pour nommer l'article fautif, sans
   jamais retoucher une valeur. Les routes `GET` répondent `422` à tout paramètre de requête
   inconnu : l'app n'envoie que `magasin` à `/stock`, rien ailleurs.
+- **Limite connue du compteur de `num_document`** : il ne vit que dans la base locale (`SessionDao.plusGrandCompteurNumDocument`) et l'API n'a pas d'index unique sur `num_document`. Une base effacée en cours de journée (désinstallation, rétrogradation forcée) ou un même identifiant de tablette réglé sur deux appareils fait repartir la séquence à `0001` : deux pré-commandes du jour peuvent alors porter le même numéro, sans que rien ne le signale. Un identifiant de tablette par appareil, et pas de réinstallation en pleine journée de commandes.
+- Un prix de pré-commande que l'API refuserait (plus de 2 décimales, au-delà de 999999.99) est arrêté **à l'ajout de l'article** (`SaisieViewModel.ajoutRefuse`), et `cloturer()` rejoue `ValidationEnvoi` pour une `COMMANDE` : une pré-commande non envoyable reste en brouillon, corrigeable, au lieu d'être bloquée après une clôture irréversible.
 - Le contrat n'accepte que `INVENTAIRE` et `COMMANDE` (`ValidationEnvoi.TYPES_ENVOYABLES`), et
   les deux sont créables et envoyables. **Pré-commande (`COMMANDE`, TASK-19, SPEC §2.1 et §8)** :
   - `num_document` = `CMD-<magasinCode>-<identifiantTablette>-<yyyyMMdd>-<nnnn>`, en majuscules,
