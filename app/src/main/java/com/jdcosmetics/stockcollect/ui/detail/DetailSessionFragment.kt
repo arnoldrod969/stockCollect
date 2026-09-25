@@ -18,8 +18,10 @@ import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.databinding.FragmentDetailSessionBinding
 import com.jdcosmetics.stockcollect.domain.service.estExportable
+import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
 import com.jdcosmetics.stockcollect.ui.afficherStatutSession
 import com.jdcosmetics.stockcollect.util.DateUtils
+import com.jdcosmetics.stockcollect.util.FormatUtils
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -69,6 +71,11 @@ class DetailSessionFragment : Fragment() {
             binding.tvTypeOperation.text = TypeOperation.label(session.typeOperation)
             binding.tvDateHeure.text = DateUtils.toDisplay(session.dateHeureDebut)
             binding.tvNbLignes.text = "${session.nbLignes} ligne${if (session.nbLignes > 1) "s" else ""}"
+            val commande = session.typeOperation == TypeOperation.COMMANDE
+            binding.tvNomClient.isVisible = commande
+            binding.tvNumDocument.isVisible = commande
+            binding.tvNomClient.text = "Client : ${session.nomClient.orEmpty()}"
+            binding.tvNumDocument.text = "N° de pré-commande : ${session.numDocument.orEmpty()}"
             binding.tvLieu.text = session.lieu?.let { "Dépôt : $it" } ?: ""
             binding.tvObservations.text = session.observations?.let { "Observations : $it" } ?: ""
             binding.tvStatut.afficherStatutSession(session.statut)
@@ -79,6 +86,11 @@ class DetailSessionFragment : Fragment() {
         viewModel.lignes.observe(viewLifecycleOwner) { lignes ->
             adapter.submitList(lignes)
             binding.tvAucuneLigne.isVisible = lignes.isEmpty()
+            // Null hors pré-commande : un inventaire n'affiche aucun total.
+            val total = totalIndicatif(lignes)
+            binding.tvTotalIndicatif.isVisible = total != null
+            binding.tvTotalIndicatif.text =
+                total?.let { "Total indicatif : ${FormatUtils.formatPrix(it)}" }
         }
 
         viewModel.syncState.observe(viewLifecycleOwner) { state ->

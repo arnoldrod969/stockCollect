@@ -23,6 +23,15 @@
             <TextView android:id="@+id/tv_date_heure" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginTop="4dp"
                 android:textSize="12sp" android:textColor="@color/on_surface_variant"/>
+            <!-- Client et numéro d'une pré-commande ; masqués pour les autres types. -->
+            <TextView android:id="@+id/tv_nom_client" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                android:textSize="13sp" android:textColor="@color/on_surface"
+                android:visibility="gone"/>
+            <TextView android:id="@+id/tv_num_document" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                android:textSize="13sp" android:textColor="@color/on_surface"
+                android:textIsSelectable="true" android:visibility="gone"/>
             <TextView android:id="@+id/tv_lieu" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginTop="2dp"
                 android:textSize="12sp" android:textColor="@color/on_surface_variant"/>
@@ -35,6 +44,10 @@
                 android:text="Articles saisis" android:textSize="12sp" android:textColor="@color/on_surface_variant"/>
             <TextView android:id="@+id/tv_nb_lignes" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:textSize="15sp" android:textStyle="bold"/>
+            <!-- Total indicatif d'une pré-commande ; masqué pour les autres types. -->
+            <TextView android:id="@+id/tv_total_indicatif" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textSize="13sp"
+                android:textColor="@color/on_surface" android:visibility="gone"/>
 
             <!--
               Export CSV de CETTE session (TASK-9). Hors du bloc synchro : l'export est le repli

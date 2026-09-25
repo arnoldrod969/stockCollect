@@ -7,8 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
+import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
+import com.jdcosmetics.stockcollect.domain.service.NumeroDocument
+import com.jdcosmetics.stockcollect.domain.service.ValidationEnvoi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -28,6 +31,17 @@ sealed class SaisieUiState {
         val idSession: Long,
         val typeBrouillon: String,
         val typeDemande: String
+    ) : SaisieUiState()
+
+    /**
+     * Une pré-commande est déjà en cours alors qu'on en démarre une nouvelle. Contrairement à un
+     * inventaire, elle ne se reprend pas en silence : elle appartient à un client, et y ajouter
+     * les articles d'un autre client mêlerait deux commandes sous un seul numéro.
+     */
+    data class BrouillonCommandeEnCours(
+        val idSession: Long,
+        val nomClient: String?,
+        val numDocument: String?
     ) : SaisieUiState()
 
     data class Erreur(val message: String) : SaisieUiState()
@@ -67,9 +81,14 @@ class SaisieViewModel @Inject constructor(
      * Relire le réglage au moment de l'envoi étiquetterait silencieusement la collecte sous le
      * mauvais dépôt si la tablette a été reconfigurée entre-temps. L'instantané fait au contraire
      * échouer l'envoi en 403 — bruyant, donc corrigeable.
+     *
+     * [nomClient] n'est lu que pour une pré-commande (`COMMANDE`), où il est obligatoire. Une
+     * pré-commande exige en plus le dépôt et l'identifiant de tablette : ils entrent dans son
+     * `num_document`, que l'API compare à la clé d'API.
      */
-    fun creerSession(typeOperation: String, observations: String?) {
+    fun creerSession(typeOperation: String, observations: String?, nomClient: String? = null) {
         val lieu = parametres.magasinLibelle.takeIf { it.isNotBlank() }
+        val estCommande = typeOperation == TypeOperation.COMMANDE
         _uiState.value = SaisieUiState.Loading
         viewModelScope.launch {
             try {
@@ -78,7 +97,17 @@ class SaisieViewModel @Inject constructor(
                 // cours — l'utilisateur n'avait alors que le mauvais brouillon à reprendre.
                 val brouillonDuType = repository.getLastBrouillonDuType(typeOperation)
                 if (brouillonDuType != null) {
-                    reprendre(brouillonDuType.idSession)
+                    if (estCommande) {
+                        // Une pré-commande appartient à son client : c'est à l'utilisateur de
+                        // dire s'il reprend celle en cours ou s'il la termine d'abord.
+                        _uiState.value = SaisieUiState.BrouillonCommandeEnCours(
+                            idSession = brouillonDuType.idSession,
+                            nomClient = brouillonDuType.nomClient,
+                            numDocument = brouillonDuType.numDocument
+                        )
+                    } else {
+                        reprendre(brouillonDuType.idSession)
+                    }
                     return@launch
                 }
                 // Un brouillon d'un autre type ne se reprend pas en silence : les observations
@@ -93,7 +122,22 @@ class SaisieViewModel @Inject constructor(
                     )
                     return@launch
                 }
-                val id = repository.creerSession(typeOperation, lieu, observations)
+                val id = if (estCommande) {
+                    val refus = refusCommande(lieu, nomClient)
+                    if (refus != null) {
+                        _uiState.value = SaisieUiState.Erreur(refus)
+                        return@launch
+                    }
+                    repository.creerCommande(
+                        lieu = lieu,
+                        observations = observations,
+                        nomClient = nomClient!!.trim(),
+                        codeMagasin = parametres.magasinCode,
+                        identifiantTablette = parametres.identifiantTablette
+                    )
+                } else {
+                    repository.creerSession(typeOperation, lieu, observations)
+                }
                 reprendre(id)
             } catch (e: Exception) {
                 // Le message d'exception n'est ni français ni actionnable : il passe en détail
@@ -104,6 +148,19 @@ class SaisieViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * Pourquoi une pré-commande ne peut pas être créée, ou `null`. Refuser ici plutôt qu'à l'envoi :
+     * le numéro est figé à la création, et une session clôturée ne se corrige plus.
+     */
+    private fun refusCommande(lieu: String?, nomClient: String?): String? {
+        ValidationEnvoi.problemeNomClient(nomClient?.trim())?.let { return it }
+        if (lieu == null) {
+            return "Aucun dépôt n'est réglé sur la tablette : une pré-commande doit pouvoir être " +
+                "envoyée à Nirgescom. Choisissez le dépôt dans Paramètres."
+        }
+        return NumeroDocument.problemeReglages(parametres.magasinCode, parametres.identifiantTablette)
     }
 
     /** L'utilisateur a choisi de reprendre le brouillon existant malgré son type différent. */

@@ -34,7 +34,8 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         set(valeur) = prefs.edit().putString(CLE_API, valeur.trim()).apply()
 
     /**
-     * Jeton du dépôt choisi (`tblsite.siCode`). Sert aux `GET /stock?magasin=` (TASK-20).
+     * Jeton du dépôt choisi (`tblsite.siCode`). Sert aux `GET /stock?magasin=` et entre dans le
+     * `num_document` des pré-commandes (`CMD-<code>-...`, SPEC §2.1).
      *
      * Le code et le libellé sont stockés tous les deux plutôt que l'un dérivé de l'autre : le
      * libellé est ce que `POST /documents` exige, le code est ce que les consultations exigent, et
@@ -115,12 +116,19 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         get() = prefs.getString(CLE_STOCK_MAGASIN, "").orEmpty()
         set(valeur) = prefs.edit().putString(CLE_STOCK_MAGASIN, valeur).apply()
 
-    /** Identifie la tablette dans les logs de l'API, pour retrouver qui a envoyé quoi. */
+    /**
+     * Identifie la tablette dans les logs de l'API (`utilisateur`), pour retrouver qui a envoyé
+     * quoi. **Obligatoire pour une pré-commande** : il entre dans son `num_document`, dont l'API
+     * compare le préfixe à la clé (`403` s'il ne s'agit pas de la tablette de la clé).
+     */
     var identifiantTablette: String
         get() = prefs.getString(CLE_TABLETTE, "").orEmpty()
         set(valeur) = prefs.edit().putString(CLE_TABLETTE, valeur.trim()).apply()
 
-    /** Sans ces trois-là, aucun envoi n'est possible ; l'identifiant tablette reste optionnel. */
+    /**
+     * Sans ces trois-là, aucun envoi n'est possible. L'identifiant tablette reste optionnel pour un
+     * inventaire ; la création d'une pré-commande l'exige (`NumeroDocument.problemeReglages`).
+     */
     val estConfigure: Boolean
         get() = urlApi.isNotBlank() && cleApi.isNotBlank() && magasinCode.isNotBlank()
 

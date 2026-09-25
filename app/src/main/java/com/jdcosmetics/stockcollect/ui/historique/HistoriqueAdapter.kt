@@ -17,6 +17,15 @@ import com.jdcosmetics.stockcollect.domain.service.estExportable
 import com.jdcosmetics.stockcollect.ui.afficherStatutSession
 import com.jdcosmetics.stockcollect.util.DateUtils
 
+/**
+ * Client puis numéro d'une pré-commande, sur une ligne : c'est par le client qu'on la cherche des
+ * yeux, par le numéro qu'on la retrouve en caisse. Partagé avec l'écran Détail.
+ */
+internal fun libelleCommande(session: SessionEntity): String = listOfNotNull(
+    session.nomClient?.takeIf { it.isNotBlank() },
+    session.numDocument?.takeIf { it.isNotBlank() }
+).joinToString(" · ")
+
 class HistoriqueAdapter(
     private val onItemClick: (SessionEntity) -> Unit = {},
     private val onExporterClick: (SessionEntity) -> Unit = {}
@@ -27,6 +36,9 @@ class HistoriqueAdapter(
 
         fun bind(session: SessionEntity) {
             binding.tvType.text = TypeOperation.label(session.typeOperation)
+            val commande = session.typeOperation == TypeOperation.COMMANDE
+            binding.tvCommande.isVisible = commande
+            binding.tvCommande.text = if (commande) libelleCommande(session) else null
             binding.tvDate.text = DateUtils.toDisplay(session.dateHeureDebut)
             binding.tvNbLignes.text = "${session.nbLignes} ligne${if (session.nbLignes > 1) "s" else ""}"
 

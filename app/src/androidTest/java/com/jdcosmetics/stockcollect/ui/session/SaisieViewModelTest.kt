@@ -186,6 +186,47 @@ class SaisieViewModelTest {
         assertEquals(1, runBlocking { db.sessionDao().count() })
     }
 
+    // ---- TASK-19 : une pré-commande en cours ne se reprend pas en silence ----
+
+    @Test
+    fun preCommandeEnCours_nEstPasRepriseEnSilence() {
+        val enCours = runBlocking {
+            db.sessionDao().insert(
+                SessionEntity(
+                    typeOperation = TypeOperation.COMMANDE,
+                    dateHeureDebut = "2026-09-10T08:00:00",
+                    nomClient = "Mme Ngo Bakang",
+                    numDocument = "CMD-22020104-T2-20260910-0001"
+                )
+            )
+        }
+
+        // Un autre client : reprendre la commande de Mme Ngo Bakang mêlerait les deux.
+        surThreadPrincipal { vm.creerSession(TypeOperation.COMMANDE, null, "M. Atangana") }
+        val etat = vm.uiState.attendre { it.estFinal() }
+
+        assertEquals(
+            SaisieUiState.BrouillonCommandeEnCours(
+                idSession = enCours,
+                nomClient = "Mme Ngo Bakang",
+                numDocument = "CMD-22020104-T2-20260910-0001"
+            ),
+            etat
+        )
+        assertEquals(1, runBlocking { db.sessionDao().count() })
+        assertEquals(-1L, vm.getIdSessionCourante())
+    }
+
+    @Test
+    fun preCommandeSansClient_estRefusee() {
+        surThreadPrincipal { vm.creerSession(TypeOperation.COMMANDE, null, "   ") }
+        val etat = vm.uiState.attendre { it.estFinal() }
+
+        assertTrue("État inattendu : $etat", etat is SaisieUiState.Erreur)
+        assertTrue((etat as SaisieUiState.Erreur).message, etat.message.contains("client"))
+        assertEquals(0, runBlocking { db.sessionDao().count() })
+    }
+
     // ---- Outils ----
 
     private fun SaisieUiState.estFinal() =

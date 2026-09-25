@@ -4,7 +4,7 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/surface_variant">
     <!--
-      `singleSelection` + `selectionRequired` + « Tous » coché d'emblée : sans eux, les quatre
+      `singleSelection` + `selectionRequired` + « Tous » coché d'emblée : sans eux, les puces
       puces s'ouvraient toutes décochées alors que le filtre courant était bien « Tous », et
       pouvaient rester cochées ensemble — l'état affiché ne correspondait pas au filtre appliqué.
       `chipMinHeight` à 48 dp : la hauteur Material par défaut est de 32 dp, difficile à viser
@@ -26,6 +26,10 @@
             style="@style/Widget.Material3.Chip.Filter"/>
         <com.google.android.material.chip.Chip android:id="@+id/chip_inventaire"
             android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Inventaire"
+            app:chipMinHeight="48dp"
+            style="@style/Widget.Material3.Chip.Filter"/>
+        <com.google.android.material.chip.Chip android:id="@+id/chip_commande"
+            android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pré-commande"
             app:chipMinHeight="48dp"
             style="@style/Widget.Material3.Chip.Filter"/>
         <com.google.android.material.chip.Chip android:id="@+id/chip_entree"

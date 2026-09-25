@@ -19,6 +19,22 @@
             android:textSize="15sp" android:textStyle="bold" android:textColor="@color/on_surface"/>
         <TextView android:id="@+id/tv_code_produit" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textSize="12sp" android:textColor="@color/on_surface_variant"/>
+        <!--
+          Informations complémentaires de la ligne, empilées sous le code produit. Chacune est un
+          TextView masqué par défaut, que LignesCollecteAdapter affiche quand il a quelque chose
+          à dire :
+          - tv_prix_unitaire : prix rayon figé d'une pré-commande (TASK-19), masqué en inventaire ;
+          - emplacement réservé au stock Nirgescom du dépôt (TASK-20), à ajouter ici même.
+          Tous masqués, le conteneur ne prend aucune hauteur : la ligne reste celle d'avant.
+        -->
+        <LinearLayout android:id="@+id/ll_infos_ligne"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <TextView android:id="@+id/tv_prix_unitaire" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:layout_marginTop="2dp"
+                android:textSize="12sp" android:textColor="@color/blue_on_container"
+                android:visibility="gone"/>
+        </LinearLayout>
     </LinearLayout>
     <com.google.android.material.button.MaterialButton android:id="@+id/btn_moins"
         android:layout_width="@dimen/touch_target_min" android:layout_height="@dimen/touch_target_min"

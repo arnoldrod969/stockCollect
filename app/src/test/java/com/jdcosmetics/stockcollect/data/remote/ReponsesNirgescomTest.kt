@@ -57,12 +57,33 @@ class ReponsesNirgescomTest {
     }
 
     @Test
-    fun `envoi 403 num_document reste un refus lie a la cle, pas a la session`() {
+    fun `envoi 403 num_document est distingue du 403 magasin et du 403 session`() {
+        // Texte exact de routes/documents.py (TASK-19) : l'identifiant de tablette réglé à la
+        // création n'est pas celui de la clé, le message doit le dire.
         val d = texte(
-            "num_document 'CMD-X-T2-20260908-0007' ne correspond pas a cette cle " +
+            "num_document 'CMD-22020104-T3-20260908-0007' ne correspond pas a cette cle " +
                 "(prefixe attendu : CMD-22020104-T2-)"
         )
-        assertTrue(ReponsesNirgescom.envoi(403, d, null) is ResultatEnvoi.MagasinRefuse)
+        val r = ReponsesNirgescom.envoi(403, d, null)
+        assertTrue(r is ResultatEnvoi.NumDocumentRefuse)
+        assertEquals(d.texte, (r as ResultatEnvoi.NumDocumentRefuse).detail)
+        assertTrue(ReponsesNirgescom.estNumDocumentRefuse(d))
+        assertFalse(ReponsesNirgescom.estSessionAutreMagasin(d))
+    }
+
+    @Test
+    fun `envoi 403 magasin ou session n'est pas un refus de num_document`() {
+        assertFalse(
+            ReponsesNirgescom.estNumDocumentRefuse(
+                texte("Magasin 'DEPOT SUPER MARCHE PREVA' non autorise pour cette cle")
+            )
+        )
+        assertFalse(
+            ReponsesNirgescom.estNumDocumentRefuse(
+                texte("session_id '8f3c2a1e-4b7d-4f6a-9c2e-1d5b7a9e3f01' appartient a un autre magasin")
+            )
+        )
+        assertFalse(ReponsesNirgescom.estNumDocumentRefuse(null))
     }
 
     @Test

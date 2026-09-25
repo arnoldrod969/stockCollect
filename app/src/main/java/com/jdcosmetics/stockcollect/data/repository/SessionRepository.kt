@@ -7,9 +7,14 @@ import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
+import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
+import com.jdcosmetics.stockcollect.domain.service.NumeroDocument
 import com.jdcosmetics.stockcollect.util.DateUtils
 import com.jdcosmetics.stockcollect.util.FormatUtils
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,6 +47,58 @@ class SessionRepository @Inject constructor(
         return sessionDao.insert(session)
     }
 
+    /**
+     * Sérialise la numérotation des pré-commandes : lire le plus grand compteur puis insérer n'est
+     * pas atomique, et deux créations entrelacées recevraient le même numéro. Le repository est un
+     * singleton, le verrou couvre donc toute l'app.
+     */
+    private val verrouNumerotation = Mutex()
+
+    /**
+     * Crée une pré-commande (`COMMANDE`) avec son client et son `num_document` (SPEC §2.1), posés
+     * ici et figés ensuite, comme l'UUID : c'est la référence que le client donne en caisse.
+     *
+     * Le compteur est le plus grand du jour pour ce préfixe, plus un ; le préfixe portant la date,
+     * il repart de 1 chaque jour. [codeMagasin] et [identifiantTablette] doivent avoir passé
+     * [NumeroDocument.problemeReglages] : sinon [IllegalArgumentException].
+     *
+     * @throws IllegalStateException si les 9999 numéros du jour sont épuisés.
+     */
+    suspend fun creerCommande(
+        lieu: String?,
+        observations: String?,
+        nomClient: String,
+        codeMagasin: String,
+        identifiantTablette: String,
+        maintenant: LocalDateTime = LocalDateTime.now()
+    ): Long {
+        require(NumeroDocument.problemeReglages(codeMagasin, identifiantTablette) == null) {
+            "Réglages insuffisants pour numéroter une pré-commande"
+        }
+        return verrouNumerotation.withLock {
+            val prefixe = NumeroDocument.prefixe(
+                codeMagasin, identifiantTablette, maintenant.toLocalDate()
+            )
+            val compteur = NumeroDocument.compteurSuivant(
+                sessionDao.plusGrandCompteurNumDocument(prefixe)
+            ) ?: throw IllegalStateException(
+                "Les ${NumeroDocument.COMPTEUR_MAX} numéros de pré-commande du jour sont épuisés."
+            )
+            sessionDao.insert(
+                SessionEntity(
+                    typeOperation = TypeOperation.COMMANDE,
+                    dateHeureDebut = DateUtils.toIso(maintenant),
+                    statut = StatutSession.BROUILLON,
+                    lieu = lieu,
+                    observations = observations,
+                    uuidSession = UUID.randomUUID().toString(),
+                    nomClient = nomClient,
+                    numDocument = NumeroDocument.formater(prefixe, compteur)
+                )
+            )
+        }
+    }
+
     suspend fun cloturer(idSession: Long): Boolean {
         val nb = sessionDao.cloturer(idSession, DateUtils.nowIso())
         return nb > 0
@@ -58,6 +115,15 @@ class SessionRepository @Inject constructor(
     suspend fun getLignesSync(idSession: Long): List<LigneCollecteEntity> =
         ligneDao.getLignesBySessionSync(idSession)
 
+    /**
+     * Sur une pré-commande, le prix rayon (`articles.prix`) est figé sur la ligne au premier ajout,
+     * comme le nom : un cumul par rescan garde le prix déjà figé, et une mise à jour du catalogue
+     * ne change ni la commande saisie ni le total annoncé au client. Sur tout autre type, le prix
+     * reste null (l'API exige `prix_vente = null` pour un inventaire).
+     *
+     * Le prix est figé tel quel, jamais arrondi : s'il n'est pas envoyable (plus de 2 décimales),
+     * `ValidationEnvoi` le dit avant l'envoi en nommant l'article.
+     */
     suspend fun ajouterLigne(
         idSession: Long,
         article: ArticleEntity,
@@ -72,13 +138,15 @@ class SessionRepository @Inject constructor(
             ligneDao.update(ligneExistante.copy(quantite = nouvelleQuantite))
             return ligneExistante.idLigne
         }
+        val estCommande = sessionDao.getById(idSession)?.typeOperation == TypeOperation.COMMANDE
         val ligne = LigneCollecteEntity(
             idSession = idSession,
             codeProduit = article.codeProduit,
             codeBarreScanne = codeBarreScanne,
             nomProduitSnap = article.nomProduit,
             quantite = FormatUtils.normaliserQuantite(quantite),
-            dateSaisie = DateUtils.nowIso()
+            dateSaisie = DateUtils.nowIso(),
+            prixVenteSnap = if (estCommande) article.prix else null
         )
         val id = ligneDao.insert(ligne)
         val nb = ligneDao.countBySession(idSession)

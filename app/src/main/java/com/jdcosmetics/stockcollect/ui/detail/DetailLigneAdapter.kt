@@ -15,7 +15,11 @@ class DetailLigneAdapter : ListAdapter<LigneCollecteEntity, DetailLigneAdapter.V
 
         fun bind(ligne: LigneCollecteEntity) {
             binding.tvNomProduit.text = ligne.nomProduitSnap
-            binding.tvCodeProduit.text = ligne.codeProduit
+            // Le prix rayon figé ne concerne que les lignes de pré-commande : une ligne
+            // d'inventaire (prix null) garde son affichage d'avant.
+            binding.tvCodeProduit.text = ligne.prixVenteSnap?.let {
+                "${ligne.codeProduit} · ${com.jdcosmetics.stockcollect.util.FormatUtils.formatPrix(it)} l'unité"
+            } ?: ligne.codeProduit
             binding.tvQuantite.text = com.jdcosmetics.stockcollect.util.FormatUtils.formatQuantite(ligne.quantite)
         }
     }

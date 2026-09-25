@@ -10,8 +10,6 @@ import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.remote.ResultatEnvoi
 import com.jdcosmetics.stockcollect.util.DateUtils
-import org.json.JSONArray
-import org.json.JSONObject
 import java.math.BigDecimal
 import java.util.UUID
 import javax.inject.Inject
@@ -76,10 +74,10 @@ class SyncService @Inject constructor(
         }
 
         // Les sessions ENTREE / SORTIE d'avant la V2 restent lisibles et exportables, mais le
-        // contrat n'accepte que INVENTAIRE (et COMMANDE, étape 2) : l'envoi finirait en 422.
-        if (session.typeOperation != TypeOperation.INVENTAIRE) {
+        // contrat n'accepte que INVENTAIRE et COMMANDE : l'envoi finirait en 422.
+        if (session.typeOperation !in ValidationEnvoi.TYPES_ENVOYABLES) {
             return ResultatSync.Impossible(
-                "Nirgescom n'accepte que les inventaires : une session " +
+                "Nirgescom n'accepte que les inventaires et les pré-commandes : une session " +
                     "« ${TypeOperation.label(session.typeOperation)} » ne peut pas lui être " +
                     "envoyée. Exportez-la en CSV."
             )
@@ -103,7 +101,10 @@ class SyncService @Inject constructor(
         val problemes = ValidationEnvoi.verifier(
             magasin = session.lieu.orEmpty(),
             utilisateur = parametres.identifiantTablette,
-            lignes = lignes
+            lignes = lignes,
+            typeOperation = session.typeOperation,
+            numDocument = session.numDocument,
+            nomClient = session.nomClient
         )
         if (problemes.isNotEmpty()) {
             return ResultatSync.Impossible(ValidationEnvoi.message(problemes))
@@ -116,7 +117,14 @@ class SyncService @Inject constructor(
             sessionDao.poserUuidSiAbsent(idSession, it)
         }
 
-        val resultat = client.envoyerDocument(construireCorps(session, uuid, lignes))
+        val corps = CorpsEnvoi.construire(
+            session = session,
+            uuid = uuid,
+            utilisateur = parametres.identifiantTablette,
+            lignes = lignes,
+            maintenant = DateUtils.nowIso()
+        )
+        val resultat = client.envoyerDocument(CorpsEnvoi.versJson(corps))
         val maintenant = DateUtils.nowIso()
 
         return when (resultat) {
@@ -145,6 +153,16 @@ class SyncService @Inject constructor(
                     "serveur). Ni le WiFi ni la tablette ne sont en cause, et réessayer ne " +
                     "servira à rien tant que le serveur n'est pas corrigé : prévenez le service " +
                     "informatique. L'export CSV reste possible.\n\n${resultat.detail}"
+            ) { ResultatSync.Refuse(it) }
+            is ResultatEnvoi.NumDocumentRefuse -> echec(
+                idSession, maintenant,
+                "Le numéro de cette pré-commande (${session.numDocument.orEmpty()}) ne correspond " +
+                    "pas à la clé d'API de la tablette : l'identifiant de tablette ou le dépôt " +
+                    "réglés à sa création ne sont pas ceux que le service informatique a associés " +
+                    "à la clé. Le numéro est figé, réessayer n'y changera rien. Vérifiez " +
+                    "l'identifiant de la tablette dans Paramètres pour les prochaines " +
+                    "pré-commandes, et appelez le service informatique pour celle-ci ; l'export " +
+                    "CSV reste possible.\n\n${resultat.detail}"
             ) { ResultatSync.Refuse(it) }
             is ResultatEnvoi.CleRefusee -> echec(
                 idSession, maintenant,
@@ -187,51 +205,6 @@ class SyncService @Inject constructor(
         sessionDao.marquerEchecSync(idSession, date, message)
         return emballer(message)
     }
-
-    /**
-     * `hash_ligne` est volontairement absent : l'API le calcule et fait foi (contrat §4.2).
-     *
-     * `num_document`, `nom_client` et `prix_vente` sont `null` et doivent l'être en INVENTAIRE,
-     * sinon la validation renvoie `422`. Ils s'ouvriront avec le mode COMMANDE.
-     */
-    private fun construireCorps(
-        session: SessionEntity,
-        uuid: String,
-        lignes: List<com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity>
-    ): JSONObject {
-        val tableau = JSONArray()
-        lignes.forEach { ligne ->
-            tableau.put(
-                JSONObject().apply {
-                    // put(String, null) retire la clé ; JSONObject.NULL écrit bien `null`, ce que
-                    // la validation de l'API attend explicitement pour un inventaire.
-                    put("code_barre", ligne.codeBarreScanne ?: JSONObject.NULL)
-                    put("code_produit", ligne.codeProduit)
-                    put("nom_produit", ligne.nomProduitSnap)
-                    put("quantite", ligne.quantite)
-                    put("prix_vente", JSONObject.NULL)
-                }
-            )
-        }
-
-        return JSONObject().apply {
-            put("session_id", uuid)
-            // L'instantané pris à la création, et non le réglage courant. Si la tablette a été
-            // reconfigurée entre la collecte et l'envoi, envoyer le réglage courant rangerait la
-            // collecte sous un dépôt où elle n'a pas été faite, sans que rien ne le signale ;
-            // l'instantané déclenche au contraire un 403, bruyant et corrigeable.
-            put("magasin", session.lieu.orEmpty())
-            put("type_operation", session.typeOperation)
-            put("date_heure_cloture", session.dateHeureCloture ?: DateUtils.nowIso())
-            put(
-                "utilisateur",
-                parametres.identifiantTablette.takeIf { it.isNotBlank() } ?: JSONObject.NULL
-            )
-            put("num_document", JSONObject.NULL)
-            put("nom_client", JSONObject.NULL)
-            put("lignes", tableau)
-        }
-    }
 }
 
 /**
@@ -242,14 +215,26 @@ class SyncService @Inject constructor(
  * retouchée changerait `hash_ligne`, et un renvoi ultérieur de la même session ne retrouverait
  * plus ses lignes. Retirer un espace ou arrondir une quantité ici aurait le même effet.
  *
- * Les contrôles déjà garantis par construction (UUID, date, `null` en inventaire) ne sont pas
- * rejoués. Le type d'opération et le nombre de lignes sont vérifiés dans `synchroniser`.
+ * Les contrôles déjà garantis par construction (UUID, date, `null` en inventaire — `CorpsEnvoi`
+ * n'y lit jamais client, numéro ni prix) ne sont pas rejoués. Le type d'opération et le nombre de
+ * lignes sont vérifiés dans `synchroniser`.
+ *
+ * Pour une COMMANDE s'ajoutent les refus propres à la pré-commande : client absent ou invalide,
+ * `num_document` hors du format SPEC §2.1, `prix_vente` absent, négatif, au-delà de 999999.99 ou à
+ * plus de 2 décimales.
  */
 object ValidationEnvoi {
 
     /** Plafond de `quantite` : colonne `decimal(10,4)`, et 3 décimales au plus. */
     val QUANTITE_MAX = BigDecimal("999999.999")
     const val DECIMALES_MAX = 3
+
+    /** `TYPES_OPERATION` de validation/document.py. ENTREE / SORTIE sont réservés, non acceptés. */
+    val TYPES_ENVOYABLES = setOf(TypeOperation.INVENTAIRE, TypeOperation.COMMANDE)
+
+    /** `PRIX_MAX` de validation/document.py : `decimal(10,4)`, et 2 décimales au plus. */
+    val PRIX_MAX = BigDecimal("999999.99")
+    const val DECIMALES_PRIX = 2
 
     /** `MAX_LIGNES` de validation/document.py. */
     const val LIGNES_MAX = 5000
@@ -259,17 +244,36 @@ object ValidationEnvoi {
     const val LONGUEUR_NOM_PRODUIT = 255
     const val LONGUEUR_MAGASIN = 100
     const val LONGUEUR_UTILISATEUR = 100
+    const val LONGUEUR_NOM_CLIENT = 150
 
     /** Au-delà, le message devient illisible : on en montre quelques-uns et on compte le reste. */
     private const val PROBLEMES_AFFICHES = 8
 
-    /** La liste des problèmes, vide si l'envoi peut partir. */
+    /**
+     * La liste des problèmes, vide si l'envoi peut partir. [numDocument] et [nomClient] ne sont
+     * lus que pour une COMMANDE, comme le prix des lignes.
+     */
     fun verifier(
         magasin: String,
         utilisateur: String?,
-        lignes: List<LigneCollecteEntity>
+        lignes: List<LigneCollecteEntity>,
+        typeOperation: String = TypeOperation.INVENTAIRE,
+        numDocument: String? = null,
+        nomClient: String? = null
     ): List<String> {
         val problemes = mutableListOf<String>()
+        val commande = typeOperation == TypeOperation.COMMANDE
+
+        if (commande) {
+            problemeNomClient(nomClient)?.let { problemes += it }
+            when {
+                numDocument.isNullOrBlank() ->
+                    problemes += "La pré-commande n'a pas de numéro (num_document)."
+                !NumeroDocument.estBienForme(numDocument) ->
+                    problemes += "Le numéro de la pré-commande « $numDocument » ne suit pas le " +
+                        "format CMD-MAGASIN-TABLETTE-AAAAMMJJ-NNNN."
+            }
+        }
 
         problemeTexte(magasin, LONGUEUR_MAGASIN)?.let {
             problemes += "Le dépôt de la session « $magasin » $it."
@@ -301,8 +305,43 @@ object ValidationEnvoi {
             problemeQuantite(ligne.quantite)?.let {
                 problemes += "$article : la quantité $it."
             }
+            if (commande) {
+                problemePrix(ligne.prixVenteSnap)?.let {
+                    problemes += "$article : le prix $it."
+                }
+            }
         }
         return problemes
+    }
+
+    /**
+     * Le nom du client d'une pré-commande : obligatoire, puis les règles de `lire_texte` à
+     * 150 caractères. Sert à la création (refus immédiat, tant que le client est là) comme à
+     * l'envoi. `null` s'il convient.
+     */
+    fun problemeNomClient(nomClient: String?): String? {
+        if (nomClient.isNullOrBlank()) return "Le nom du client est obligatoire pour une pré-commande."
+        return problemeTexte(nomClient, LONGUEUR_NOM_CLIENT)?.let {
+            "Le nom du client « $nomClient » $it."
+        }
+    }
+
+    /**
+     * Le prix rayon figé sur une ligne de pré-commande, jugé tel qu'il partira dans le JSON, comme
+     * [problemeQuantite]. Un prix absent est refusé : l'API exige `prix_vente` sur chaque ligne
+     * d'une COMMANDE, et en inventer un fausserait le total annoncé au client.
+     */
+    fun problemePrix(prix: Double?): String? {
+        if (prix == null) return "est absent (article ajouté sans prix figé)"
+        if (prix.isNaN() || prix.isInfinite()) return "est illisible"
+        if (prix < 0) return "est négatif (${prix})"
+        val envoye = commeEnvoye(prix)
+        return when {
+            envoye > PRIX_MAX -> "dépasse 999999.99 (${envoye.toPlainString()})"
+            envoye.scale() > DECIMALES_PRIX ->
+                "a plus de $DECIMALES_PRIX décimales (${envoye.toPlainString()})"
+            else -> null
+        }
     }
 
     /** Le message à montrer au magasinier quand [verifier] a trouvé quelque chose. */
@@ -353,13 +392,7 @@ object ValidationEnvoi {
     fun problemeQuantite(quantite: Double): String? {
         if (quantite.isNaN() || quantite.isInfinite()) return "est illisible"
         if (quantite < 0) return "est négative (${quantite})"
-        // Au-delà de 1e15 le cas est de toute façon hors plafond ; la borne évite l'écrêtage de
-        // toLong() sans changer le verdict.
-        val envoyee = if (quantite == Math.floor(quantite) && quantite <= 1e15) {
-            BigDecimal(quantite.toLong())
-        } else {
-            BigDecimal(quantite.toString())
-        }
+        val envoyee = commeEnvoye(quantite)
         return when {
             envoyee > QUANTITE_MAX -> "dépasse 999999.999 (${envoyee.toPlainString()})"
             envoyee.scale() > DECIMALES_MAX ->
@@ -367,4 +400,16 @@ object ValidationEnvoi {
             else -> null
         }
     }
+
+    /**
+     * Le nombre tel que `org.json` l'écrit : entier sans décimale, sinon `Double.toString`.
+     * Au-delà de 1e15 le cas est de toute façon hors plafond ; la borne évite l'écrêtage de
+     * toLong() sans changer le verdict.
+     */
+    private fun commeEnvoye(valeur: Double): BigDecimal =
+        if (valeur == Math.floor(valeur) && valeur <= 1e15) {
+            BigDecimal(valeur.toLong())
+        } else {
+            BigDecimal(valeur.toString())
+        }
 }

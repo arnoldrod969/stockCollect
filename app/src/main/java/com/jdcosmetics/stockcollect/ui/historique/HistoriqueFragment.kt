@@ -66,6 +66,7 @@ class HistoriqueFragment : Fragment() {
         // ENTREE et SORTIE ne sont plus créables, mais des sessions de ces types peuvent exister
         // sur les tablettes déployées : leurs puces restent pour les retrouver.
         binding.chipInventaire.setOnClickListener { viewModel.filtrer(TypeOperation.INVENTAIRE) }
+        binding.chipCommande.setOnClickListener { viewModel.filtrer(TypeOperation.COMMANDE) }
         binding.chipEntree.setOnClickListener { viewModel.filtrer(TypeOperation.ENTREE) }
         binding.chipSortie.setOnClickListener { viewModel.filtrer(TypeOperation.SORTIE) }
 

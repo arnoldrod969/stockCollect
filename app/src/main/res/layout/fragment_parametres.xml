@@ -34,7 +34,8 @@
 
         <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent"
             android:layout_height="wrap_content" style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-            android:hint="Identifiant de la tablette (optionnel)" android:layout_marginBottom="16dp">
+            android:hint="Identifiant de la tablette" android:layout_marginBottom="16dp"
+            app:helperText="Celui associé à la clé d'API, ex. T2. Obligatoire pour les pré-commandes.">
             <com.google.android.material.textfield.TextInputEditText android:id="@+id/et_tablette"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:inputType="text" android:maxLines="1"/>

@@ -89,6 +89,13 @@ sealed class ResultatEnvoi {
      */
     data class SessionAutreMagasin(val detail: String) : ResultatEnvoi()
 
+    /**
+     * `403` : le préfixe `CMD-<code_magasin>-<tablette>-` du `num_document` d'une pré-commande
+     * n'est pas celui de la clé — l'identifiant de tablette (ou le dépôt) réglé à la création
+     * n'est pas celui que le serveur associe à la clé. Le numéro étant figé, réessayer n'y fait rien.
+     */
+    data class NumDocumentRefuse(val detail: String) : ResultatEnvoi()
+
     data class CleRefusee(val detail: String) : ResultatEnvoi()
 
     /** `422` (validation, détail par champ) ou `400`. Inutile de réessayer tel quel. */

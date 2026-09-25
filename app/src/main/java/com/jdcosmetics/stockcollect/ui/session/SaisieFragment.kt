@@ -14,7 +14,10 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.databinding.FragmentSaisieBinding
+import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
+import com.jdcosmetics.stockcollect.util.FormatUtils
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -135,11 +138,23 @@ class SaisieFragment : Fragment() {
             session ?: return@observe
             val nbLignes = session.nbLignes
             binding.tvNbLignes.text = "$nbLignes ligne${if (nbLignes > 1) "s" else ""}"
+
+            val commande = session.typeOperation == TypeOperation.COMMANDE
+            binding.tvEnteteCommande.isVisible = commande
+            if (commande) {
+                binding.tvEnteteCommande.text =
+                    "Pré-commande ${session.numDocument.orEmpty()}\nClient : ${session.nomClient.orEmpty()}"
+            }
         }
 
         viewModel.lignes.observe(viewLifecycleOwner) { lignes ->
             lignesAdapter.submitList(lignes)
             binding.tvAucuneLigne.isVisible = lignes.isEmpty()
+            // Null hors pré-commande : un inventaire n'affiche aucun total.
+            val total = totalIndicatif(lignes)
+            binding.tvTotalIndicatif.isVisible = total != null
+            binding.tvTotalIndicatif.text =
+                total?.let { "Total indicatif : ${FormatUtils.formatPrix(it)}" }
         }
 
         viewModel.searchResults.observe(viewLifecycleOwner) { articles ->

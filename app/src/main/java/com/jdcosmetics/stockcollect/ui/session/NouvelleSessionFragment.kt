@@ -5,6 +5,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.fragment.findNavController
@@ -12,6 +14,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jdcosmetics.stockcollect.R
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.databinding.FragmentNouvelleSessionBinding
+import com.jdcosmetics.stockcollect.domain.service.ValidationEnvoi
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -21,9 +24,8 @@ class NouvelleSessionFragment : Fragment() {
     private val binding get() = _binding!!
 
     private val viewModel: SaisieViewModel by activityViewModels()
-    // Un seul type reste proposable (cf. fragment_nouvelle_session.xml). La variable subsiste
-    // plutôt qu'un littéral en dur : COMMANDE arrivera à l'étape 2 et le choix redeviendra réel.
-    private val typeSelectionne = TypeOperation.INVENTAIRE
+    /** Inventaire ou pré-commande : les deux seuls types que l'API Nirgescom accepte. */
+    private var typeSelectionne = TypeOperation.INVENTAIRE
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -34,6 +36,8 @@ class NouvelleSessionFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        savedInstanceState?.getString(ETAT_TYPE)?.let { typeSelectionne = it }
+        afficherType()
         afficherDepot()
         setupListeners()
         observeViewModel()
@@ -58,10 +62,60 @@ class NouvelleSessionFragment : Fragment() {
         )
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(ETAT_TYPE, typeSelectionne)
+    }
+
+    /** La carte choisie porte la coche et un liseré épais ; le client n'est demandé qu'en pré-commande. */
+    private fun afficherType() {
+        val commande = typeSelectionne == TypeOperation.COMMANDE
+        listOf(binding.cardInventaire to !commande, binding.cardCommande to commande)
+            .forEach { (carte, choisie) ->
+                carte.isChecked = choisie
+                carte.strokeWidth = resources.getDimensionPixelSize(
+                    if (choisie) R.dimen.liseret_carte_choisie else R.dimen.liseret_carte
+                )
+                carte.setStrokeColor(
+                    ContextCompat.getColorStateList(
+                        requireContext(), if (choisie) R.color.blue_primary else R.color.border
+                    )
+                )
+            }
+        binding.tilNomClient.isVisible = commande
+        if (!commande) binding.tilNomClient.error = null
+    }
+
     private fun setupListeners() {
+        binding.cardInventaire.setOnClickListener {
+            typeSelectionne = TypeOperation.INVENTAIRE
+            afficherType()
+        }
+        binding.cardCommande.setOnClickListener {
+            typeSelectionne = TypeOperation.COMMANDE
+            afficherType()
+            binding.etNomClient.requestFocus()
+        }
+        // L'erreur s'efface dès que le client est retapé : restée affichée, elle ferait croire le
+        // nouveau nom refusé lui aussi.
+        binding.etNomClient.doAfterTextChanged { binding.tilNomClient.error = null }
+
         binding.btnCommencerSaisie.setOnClickListener {
             val observations = binding.etObservations.text?.toString()?.trim()?.takeIf { it.isNotBlank() }
-            viewModel.creerSession(typeSelectionne, observations)
+            if (typeSelectionne == TypeOperation.COMMANDE) {
+                val client = binding.etNomClient.text?.toString()?.trim().orEmpty()
+                // Refus sur le champ lui-même, avant tout appel : le ViewModel refait le contrôle,
+                // mais son erreur passerait par un dialogue, loin du champ à corriger.
+                val probleme = ValidationEnvoi.problemeNomClient(client)
+                if (probleme != null) {
+                    binding.tilNomClient.error = probleme
+                    binding.etNomClient.requestFocus()
+                    return@setOnClickListener
+                }
+                viewModel.creerSession(TypeOperation.COMMANDE, observations, client)
+            } else {
+                viewModel.creerSession(TypeOperation.INVENTAIRE, observations)
+            }
         }
     }
 
@@ -77,6 +131,10 @@ class NouvelleSessionFragment : Fragment() {
                 is SaisieUiState.BrouillonAutreType -> {
                     binding.btnCommencerSaisie.isEnabled = true
                     demanderQuoiFaireDuBrouillon(state)
+                }
+                is SaisieUiState.BrouillonCommandeEnCours -> {
+                    binding.btnCommencerSaisie.isEnabled = true
+                    demanderQuoiFaireDeLaCommande(state)
                 }
                 is SaisieUiState.Erreur -> {
                     binding.btnCommencerSaisie.isEnabled = true
@@ -96,9 +154,6 @@ class NouvelleSessionFragment : Fragment() {
     /**
      * Un brouillon d'un autre type est en cours. Le reprendre en silence ferait collecter sous un
      * type que l'utilisateur n'a pas choisi ; la clôture irréversible rend l'erreur coûteuse.
-     *
-     * Inatteignable tant que seul l'inventaire est proposé, mais le cas s'ouvre avec le mode
-     * pré-commande (cf. contrat API, type_operation COMMANDE).
      */
     private fun demanderQuoiFaireDuBrouillon(state: SaisieUiState.BrouillonAutreType) {
         MaterialAlertDialogBuilder(requireContext())
@@ -119,6 +174,29 @@ class NouvelleSessionFragment : Fragment() {
             .show()
     }
 
+    /**
+     * Une pré-commande n'est pas terminée. Elle appartient à son client : la reprendre en silence
+     * mêlerait les articles de deux clients sous un seul numéro. On propose de la reprendre pour
+     * la terminer, pas d'en ouvrir une seconde — une seule collecte ouverte à la fois.
+     */
+    private fun demanderQuoiFaireDeLaCommande(state: SaisieUiState.BrouillonCommandeEnCours) {
+        val client = state.nomClient?.takeIf { it.isNotBlank() }?.let { " pour « $it »" }.orEmpty()
+        val numero = state.numDocument?.let { " (n° $it)" }.orEmpty()
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("Une pré-commande est déjà en cours")
+            .setMessage(
+                "La pré-commande$client$numero n'est pas terminée.\n\n" +
+                    "Reprenez-la et clôturez-la avant d'en commencer une autre : une seule " +
+                    "collecte peut être ouverte à la fois."
+            )
+            .setPositiveButton("Reprendre cette pré-commande") { _, _ ->
+                viewModel.reprendreBrouillon(state.idSession)
+            }
+            .setNegativeButton("Ne rien faire") { _, _ -> viewModel.resetState() }
+            .setOnCancelListener { viewModel.resetState() }
+            .show()
+    }
+
     private fun afficherErreur(message: String) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle("La session n'a pas démarré")
@@ -130,5 +208,9 @@ class NouvelleSessionFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    private companion object {
+        const val ETAT_TYPE = "type_selectionne"
     }
 }

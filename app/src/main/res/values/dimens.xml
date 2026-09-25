@@ -13,4 +13,8 @@
     <!-- Cible tactile minimale Material (48 dp), et hauteur des actions pleine largeur. -->
     <dimen name="touch_target_min">48dp</dimen>
     <dimen name="button_height">52dp</dimen>
+
+    <!-- Liseré des cartes de choix (type d'opération) : épais sur la carte choisie. -->
+    <dimen name="liseret_carte">1dp</dimen>
+    <dimen name="liseret_carte_choisie">3dp</dimen>
 </resources>

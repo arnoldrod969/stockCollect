@@ -51,13 +51,31 @@ Points de contact avec le modèle actuel, à connaître avant de toucher aux ses
   décodage `org.json`, qui n'est qu'un bouchon dans les tests unitaires. **`500` n'est pas
   réessayable** : c'est une configuration serveur (clé sans `code_magasin` valide, vue absente,
   `GRANT` incomplet), le message renvoie vers l'IT et non vers le WiFi ; seul `503` (base
-  injoignable) se réessaie. Le `403` « `session_id` appartenant déjà à un autre magasin » se
-  reconnaît au texte de `detail` et se distingue du `403` magasin.
+  injoignable) se réessaie. Le `403` « `session_id` appartenant déjà à un autre magasin » et le
+  `403` « `num_document` … ne correspond pas a cette cle » se reconnaissent au texte de `detail`
+  et se distinguent du `403` magasin (`ResultatEnvoi.SessionAutreMagasin` / `NumDocumentRefuse`).
 - `POST /documents` refuse en `422` plutôt que de nettoyer (le hash changerait). `SyncService`
   rejoue ces contrôles **avant** l'envoi (`ValidationEnvoi`) pour nommer l'article fautif, sans
   jamais retoucher une valeur. Les routes `GET` répondent `422` à tout paramètre de requête
   inconnu : l'app n'en envoie aucun.
-- Le contrat n'accepte que `INVENTAIRE` et `COMMANDE`.
+- Le contrat n'accepte que `INVENTAIRE` et `COMMANDE` (`ValidationEnvoi.TYPES_ENVOYABLES`), et
+  les deux sont créables et envoyables. **Pré-commande (`COMMANDE`, TASK-19, SPEC §2.1 et §8)** :
+  - `num_document` = `CMD-<magasinCode>-<identifiantTablette>-<yyyyMMdd>-<nnnn>`, en majuscules,
+    chiffres latins (`Locale.US`), posé **à la création** par `SessionRepository.creerCommande` et
+    figé ensuite, comme l'UUID. Le compteur est le plus grand du jour pour ce préfixe + 1
+    (`SessionDao.plusGrandCompteurNumDocument`, sous un `Mutex`), donc remis à 1 chaque jour ; au
+    delà de 9999, la création est refusée. Format et réglages sont des fonctions pures de
+    `domain/service/NumeroDocument.kt` (motif exact de `validation/document.py` de l'API).
+  - La création exige le nom du client (règles de `ValidationEnvoi.problemeNomClient` : non vide,
+    ≤ 150, ni contrôle ni emoji), un dépôt réglé et un identifiant de tablette réglé, en
+    `[A-Z0-9]` : l'API compare le préfixe à la clé (`403`). Un numéro faux étant figé, on refuse à
+    la création plutôt qu'à l'envoi.
+  - Une pré-commande en brouillon **ne se reprend pas en silence** quand on en démarre une autre
+    (`SaisieUiState.BrouillonCommandeEnCours`) : elle appartient à son client.
+  - `CorpsEnvoi` (pur, JVM-testé) construit le corps ; en `INVENTAIRE`, `num_document`,
+    `nom_client` et `prix_vente` valent `null` exactement comme avant, le prix d'une ligne n'y est
+    jamais lu. En `COMMANDE`, `ValidationEnvoi` rejoue avant envoi les `422` propres au type
+    (client, format du numéro, prix absent, négatif, > 999999.99 ou à plus de 2 décimales).
 - Le statut de synchro vit dans une colonne **séparée** de `statut` : une session peut être
   exportée en CSV *et* synchronisée, l'export restant un repli.
 - Ne pas envoyer `hash_ligne` : l'API le calcule et fait foi.
@@ -129,8 +147,8 @@ Spread across five entities, a repository and a service — worth reading this b
     - An empty `GET /catalog` is refused (most likely a dépôt code the server doesn't know). An **empty `GET /codes-barres` replaces nothing** — the server view is empty today while tablets carry ~266 secondary barcodes from the CSV — and the user is told so.
     - `ETag`s (`ParametresSync.etagCatalogue` / `etagCodesBarres`) are stored only **after** a successful write, replayed only when the local table is non-empty, and cleared whenever the local copy changes another way: a CSV catalogue import clears both, any catalogue write clears the barcodes one, a CSV barcode import clears the barcodes one. A `304` must mean "the tablet already holds exactly this version".
   - The app **never merges two article records** on its own: it reports, correction belongs in Nirgescom.
-- **`sessions`** — one collection run of a `TypeOperation`. **Only `INVENTAIRE` can be created** — the Nouvelle Session screen offers a single card, because the Nirgescom API contract accepts only `INVENTAIRE` (and `COMMANDE`, from étape 2); anything else is rejected with a 422. `TypeOperation.ENTREE` / `SORTIE` are deliberately **kept as constants with their labels**: sessions of those types may already exist on deployed tablets and must stay readable and exportable in the Historique — the filter chips there still cover them. Don't reintroduce them as creatable types. Moves one-way `BROUILLON → CLOTUREE → EXPORTEE`. The transitions in `SessionDao` are guarded UPDATEs returning rows-affected: `cloturer` only matches `BROUILLON`, `marquerExportee` only matches `CLOTUREE`. **Irreversible on purpose** — there is no path back to BROUILLON.
-- **`lignes_collecte`** — one product + quantity inside a session. `code_barre_scanne` is null when the line was added by text search. `nom_produit_snap` is a deliberate snapshot of the product name so past sessions survive a catalogue re-import — don't "normalise" it away. `SessionRepository.ajouterLigne` enforces one line per `(session, code_produit)` by **summing** quantities on rescan rather than inserting a duplicate.
+- **`sessions`** — one collection run of a `TypeOperation`. **Only `INVENTAIRE` and `COMMANDE` (pré-commande) can be created** — the Nouvelle Session screen offers those two cards, the only types the Nirgescom API contract accepts; anything else is rejected with a 422. A `COMMANDE` also carries `nom_client` and `num_document`, both set at creation and frozen (see the Sync section). `TypeOperation.ENTREE` / `SORTIE` are deliberately **kept as constants with their labels**: sessions of those types may already exist on deployed tablets and must stay readable and exportable in the Historique — the filter chips there still cover them. Don't reintroduce them as creatable types. Moves one-way `BROUILLON → CLOTUREE → EXPORTEE`. The transitions in `SessionDao` are guarded UPDATEs returning rows-affected: `cloturer` only matches `BROUILLON`, `marquerExportee` only matches `CLOTUREE`. **Irreversible on purpose** — there is no path back to BROUILLON.
+- **`lignes_collecte`** — one product + quantity inside a session. `code_barre_scanne` is null when the line was added by text search. `nom_produit_snap` is a deliberate snapshot of the product name so past sessions survive a catalogue re-import — don't "normalise" it away. `prix_vente_snap` is the same idea for the shelf price (`articles.prix`): set on the first add of an article to a `COMMANDE`, kept unchanged when a rescan sums quantities, never rounded (an unsendable price is reported by `ValidationEnvoi`), and always `null` on any other type. Saisie, Récapitulatif and Détail show it per line with an indicative total (`totalIndicatif`, `FormatUtils.formatPrix`); the CSV export ignores it — its format is the same for every type. `SessionRepository.ajouterLigne` enforces one line per `(session, code_produit)` by **summing** quantities on rescan rather than inserting a duplicate.
 - `sessions.nb_lignes` is a denormalised counter, refreshed only on insert and delete (correct, since merging doesn't change the count).
 - **`exports`** — append-only audit trail: filename, timestamp, line count, SAF URI.
 - **`magasins`** — local cache of `GET /magasins`, the only source of choosable dépôts. `nom_magasin` is **nullable** (the API really returns nulls); such a dépôt is listed but refused, since the libellé is what `POST /documents` sends. Replaced wholesale on each fetch (`MagasinDao.remplacerTout`) so a dépôt withdrawn server-side stops being offered; an empty response is rejected rather than written, to avoid emptying a working cache. The `ETag` lives in `ParametresSync`, and a `304` is a success, not an error.
@@ -165,7 +183,7 @@ A lot of user-facing text is **hardcoded French literals in Kotlin** rather than
 
 ## Changing the database schema
 
-The database is at `version = 3`. `.fallbackToDestructiveMigration()` has been **removed** — it silently wiped collected sessions on the magasinier's tablet at every schema change. A missing migration now makes the database fail to open, which is loud but recoverable.
+The database is at `version = 4`. `.fallbackToDestructiveMigration()` has been **removed** — it silently wiped collected sessions on the magasinier's tablet at every schema change. A missing migration now makes the database fail to open, which is loud but recoverable.
 
 Every entity change therefore needs three things, not one: a `Migration` in `data/db/Migrations.kt` added to the `MIGRATIONS` array, the exported JSON in `app/schemas/` **committed**, and a case in `app/src/androidTest/.../MigrationTest.kt`. The migration's raw SQL must match Room's generated `createSql` **character for character** (backticks, column order, `DEFAULT` values) — `runMigrationsAndValidate` is what catches a mismatch before the tablet does.
 

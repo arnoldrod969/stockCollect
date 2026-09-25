@@ -16,6 +16,10 @@
                 android:textSize="11sp" android:paddingHorizontal="8dp" android:paddingVertical="4dp"
                 android:background="@drawable/bg_chip" android:textColor="@color/blue_on_container"/>
         </LinearLayout>
+        <!-- Client et numéro d'une pré-commande ; masqué pour les autres types. -->
+        <TextView android:id="@+id/tv_commande" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textSize="13sp"
+            android:textColor="@color/on_surface" android:visibility="gone"/>
         <TextView android:id="@+id/tv_date" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textSize="12sp" android:textColor="@color/on_surface_variant"/>
         <TextView android:id="@+id/tv_nb_lignes" android:layout_width="wrap_content" android:layout_height="wrap_content"

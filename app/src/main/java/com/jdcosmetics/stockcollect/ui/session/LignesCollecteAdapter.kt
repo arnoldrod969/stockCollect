@@ -3,6 +3,7 @@ package com.jdcosmetics.stockcollect.ui.session
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -48,6 +49,12 @@ class LignesCollecteAdapter(
         fun bind(ligne: LigneCollecteEntity) {
             binding.tvNomProduit.text = ligne.nomProduitSnap
             binding.tvCodeProduit.text = ligne.codeProduit
+
+            // Prix rayon figé : seules les lignes de pré-commande en portent un. Une ligne
+            // d'inventaire (prix null) s'affiche exactement comme avant.
+            val prix = ligne.prixVenteSnap
+            binding.tvPrixUnitaire.isVisible = prix != null
+            binding.tvPrixUnitaire.text = prix?.let { "${FormatUtils.formatPrix(it)} l'unité" }
 
             // Détacher le listener AVANT d'écrire la valeur : s'il était encore branché sur la
             // ligne précédente, la perte de focus qui suit le recyclage lui ferait lire la

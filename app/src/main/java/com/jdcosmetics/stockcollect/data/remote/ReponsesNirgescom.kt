@@ -63,13 +63,24 @@ object ReponsesNirgescom {
     }
 
     /**
-     * Le `403` de `POST /documents` a trois causes (SPEC §4.2) ; seule celle du `session_id` déjà
-     * rangé sous un autre magasin appelle un geste différent. Le texte de l'API est le seul moyen
-     * de la reconnaître : `session_id '<uuid>' appartient a un autre magasin`.
+     * Le `403` de `POST /documents` a trois causes (SPEC §4.2) : magasin, `num_document`
+     * ([estNumDocumentRefuse]) et `session_id` déjà rangé sous un autre magasin, qui appelle un
+     * geste différent. Le texte de l'API est le seul moyen de la reconnaître :
+     * `session_id '<uuid>' appartient a un autre magasin`.
      */
     fun estSessionAutreMagasin(detail: DetailApi?): Boolean {
         val texte = message(detail)?.lowercase() ?: return false
         return "session_id" in texte && "autre magasin" in texte
+    }
+
+    /**
+     * Le `403` d'une pré-commande dont le numéro n'est pas celui de la clé :
+     * `num_document '<numéro>' ne correspond pas a cette cle (prefixe attendu : CMD-...-)`.
+     * Comme pour [estSessionAutreMagasin], le texte est le seul moyen de le reconnaître.
+     */
+    fun estNumDocumentRefuse(detail: DetailApi?): Boolean {
+        val texte = message(detail)?.lowercase() ?: return false
+        return "num_document" in texte && "ne correspond pas" in texte
     }
 
     /**
@@ -92,6 +103,10 @@ object ReponsesNirgescom {
                 if (estSessionAutreMagasin(detail)) {
                     ResultatEnvoi.SessionAutreMagasin(
                         texte ?: "Session déjà reçue sous un autre magasin."
+                    )
+                } else if (estNumDocumentRefuse(detail)) {
+                    ResultatEnvoi.NumDocumentRefuse(
+                        texte ?: "Numéro de pré-commande non autorisé pour cette clé."
                     )
                 } else {
                     ResultatEnvoi.MagasinRefuse(texte ?: "Magasin non autorisé pour cette clé.")

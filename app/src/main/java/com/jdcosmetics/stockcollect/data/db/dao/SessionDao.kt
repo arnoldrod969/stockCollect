@@ -38,6 +38,22 @@ interface SessionDao {
     @Query("SELECT COUNT(*) FROM sessions")
     suspend fun count(): Int
 
+    /**
+     * Le plus grand compteur déjà attribué sous ce préfixe de pré-commande
+     * (`CMD-<magasin>-<tablette>-<yyyyMMdd>-`, SPEC §2.1), `null` s'il n'y en a aucun ce jour-là.
+     *
+     * `substr(...) = :prefixe` et non `LIKE` : `LIKE` ignore la casse et fait de `_` un joker.
+     * Le maximum et non un comptage : aucune session n'est supprimée aujourd'hui, mais un comptage
+     * redonnerait un numéro déjà attribué le jour où l'une le serait.
+     */
+    @Query("""
+        SELECT MAX(CAST(substr(num_document, length(:prefixe) + 1) AS INTEGER))
+        FROM sessions
+        WHERE num_document IS NOT NULL
+          AND substr(num_document, 1, length(:prefixe)) = :prefixe
+    """)
+    suspend fun plusGrandCompteurNumDocument(prefixe: String): Int?
+
     // ---- Écriture ----
 
     @Insert
