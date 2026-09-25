@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-09-25 14:21'
-updated_date: '2026-09-25 14:41'
+updated_date: '2026-09-25 15:06'
 labels:
   - feature
   - sync
@@ -25,13 +25,13 @@ Contrat : num_document = CMD-<code magasin>-<identifiant tablette>-<yyyyMMdd>-<c
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 L'ecran Nouvelle session propose Inventaire et Pre-commande ; une pre-commande exige le nom du client et un identifiant de tablette regle
-- [ ] #2 Chaque pre-commande recoit a la creation un num_document au format CMD-<code>-<tablette>-<yyyyMMdd>-<nnnn>, compteur remis a 1 chaque jour, sans doublon sur la tablette
-- [ ] #3 Le prix rayon est fige sur la ligne a l'ajout ; la saisie et le recapitulatif affichent prix et total indicatif ; un reimport du catalogue ne modifie pas une commande existante
+- [x] #1 L'ecran Nouvelle session propose Inventaire et Pre-commande ; une pre-commande exige le nom du client et un identifiant de tablette regle
+- [x] #2 Chaque pre-commande recoit a la creation un num_document au format CMD-<code>-<tablette>-<yyyyMMdd>-<nnnn>, compteur remis a 1 chaque jour, sans doublon sur la tablette
+- [x] #3 Le prix rayon est fige sur la ligne a l'ajout ; la saisie et le recapitulatif affichent prix et total indicatif ; un reimport du catalogue ne modifie pas une commande existante
 - [ ] #4 POST /documents envoie type_operation COMMANDE avec num_document, nom_client et prix_vente ; ValidationEnvoi refuse avant envoi ce que l'API refuserait en 422 (client absent, prix hors bornes ou a plus de 2 decimales)
-- [ ] #5 Les sessions INVENTAIRE existantes restent lisibles, exportables et envoyees sans num_document, nom_client ni prix_vente
-- [ ] #6 Historique et Detail distinguent les pre-commandes (type, client, numero) et le filtre de l'Historique les couvre
-- [ ] #7 Migration Room testee dans MigrationTest ; tests JVM du format de num_document et de la validation COMMANDE
+- [x] #5 Les sessions INVENTAIRE existantes restent lisibles, exportables et envoyees sans num_document, nom_client ni prix_vente
+- [x] #6 Historique et Detail distinguent les pre-commandes (type, client, numero) et le filtre de l'Historique les couvre
+- [x] #7 Migration Room testee dans MigrationTest ; tests JVM du format de num_document et de la validation COMMANDE
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -58,4 +58,8 @@ Implementation (agent worktree, non commitee, schema v4 inchange) :
 - Envoi : corps construit par domain/service/CorpsEnvoi.kt (pur, CorpsEnvoiTest) ; INVENTAIRE identique a avant (num_document, nom_client, prix_vente null, prix de ligne jamais lu). ValidationEnvoi rejoue les 422 COMMANDE. 403 num_document -> ResultatEnvoi.NumDocumentRefuse (ReponsesNirgescom.estNumDocumentRefuse, teste) avec message sur l'identifiant de tablette.
 - CsvExportService non modifie : format CSV identique pour tout type.
 - Tests instrumentes ajoutes (PreCommandeTest, 2 cas dans SaisieViewModelTest) compiles mais non executes (pas d'emulateur).
+
+Integration (f75e9ea) : conflit de commentaires dans ParametresSync resolu. Revue (958e2b6) : un prix que l'API refuserait bloque l'ajout de l'article a une pre-commande (SaisieViewModel.ajoutRefuse) et cloturer() rejoue ValidationEnvoi pour une COMMANDE (reste en brouillon) ; prix 0 signale 'Prix non renseigne au catalogue' ; limite connue du compteur num_document documentee dans CLAUDE.md (base effacee ou identifiant de tablette partage = doublon possible le meme jour).
+Emulateur (API factice injoignable, aucun appel reel) : client obligatoire refuse avec message ; numero CMD-22020104-T2-20260925-0001 ; prix fige et total 11 500 FCFA exacts (2 x 1500 + 2 x 4250) ; recapitulatif, Historique (filtre et ligne client/numero) et Detail complets.
+AC4 laisse ouvert : corps d'envoi prouve par CorpsEnvoiTest et ValidationEnvoiCommandeTest, mais aucun POST /documents reel n'a ete fait (en attente de l'accord de l'utilisateur : l'API ne peut qu'inserer dans tmpcollectestock). Verification 25/09 : testDebugUnitTest, lintDebug, assembleRelease OK ; connectedDebugAndroidTest 98/98 sur emulateur.
 <!-- SECTION:NOTES:END -->
