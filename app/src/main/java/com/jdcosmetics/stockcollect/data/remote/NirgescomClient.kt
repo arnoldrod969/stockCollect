@@ -339,6 +339,22 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         }
 
     /**
+     * `GET /stock?magasin=<code>` — le stock réel du dépôt [magasinCode] (SPEC §9, TASK-20).
+     *
+     * `magasin` est le **seul** paramètre envoyé (la route accepte aussi `code_produit`, dont
+     * l'app n'a pas l'usage : elle télécharge le bloc puis consulte hors ligne). Le code est
+     * encodé dans l'URL ([ReponsesNirgescom.cheminStock]) : c'est un texte opaque.
+     *
+     * Même mécanique que le catalogue — même délai de lecture, `ETag` rejoué en
+     * `If-None-Match` quand [etag] n'est pas vide, corps lu en flux ([DecodageStock]) : un dépôt
+     * porte plusieurs milliers de lignes, dont 82 % à zéro (SPEC §9).
+     */
+    suspend fun recupererStock(magasinCode: String, etag: String): ResultatReferentiel<StockDistant> =
+        recupererReferentiel(ReponsesNirgescom.cheminStock(magasinCode), etag) { lecteur ->
+            DecodageStock.lire(lecteur)
+        }
+
+    /**
      * Les deux routes de référentiel partagent tout sauf le décodage d'un élément.
      *
      * Le corps d'un `200` est lu **en flux** ([JsonReader]) : le catalogue d'un dépôt fait

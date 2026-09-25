@@ -1,6 +1,7 @@
 package com.jdcosmetics.stockcollect.data.remote
 
 import java.net.HttpURLConnection
+import java.net.URLEncoder
 
 /** Une erreur de validation telle que l'API la détaille en `422` : `{"champ", "message"}`. */
 data class ErreurChamp(val champ: String, val message: String)
@@ -32,10 +33,22 @@ object ReponsesNirgescom {
     private const val HTTP_UNPROCESSABLE = 422
 
     /**
-     * URL d'une route, sans aucun paramètre de requête : l'API répond `422` à tout paramètre
-     * qu'elle ne connaît pas (SPEC §4.6), et aucune route utilisée par l'app n'en attend.
+     * URL d'une route. Aucun paramètre de requête, sauf `magasin` pour `GET /stock`
+     * ([cheminStock]) : l'API répond `422` à tout paramètre qu'elle ne connaît pas (SPEC §4.6).
      */
     fun url(racine: String, chemin: String): String = "${racine.trim().trimEnd('/')}$chemin"
+
+    /** Chemin de `GET /stock` (SPEC §9). */
+    const val CHEMIN_STOCK = "/api/stock"
+
+    /**
+     * Chemin de `GET /stock` pour un dépôt : `magasin` est le **seul** paramètre, l'API répondant
+     * `422` à tout paramètre inconnu (SPEC §4.6). Le code est encodé (`application/x-www-form-
+     * urlencoded`, UTF-8) : l'app le traite comme un texte opaque et ne suppose pas qu'il reste
+     * alphanumérique. Se concatène à la racine par [url], comme les autres chemins.
+     */
+    fun cheminStock(magasinCode: String): String =
+        "$CHEMIN_STOCK?magasin=${URLEncoder.encode(magasinCode, "UTF-8")}"
 
     /**
      * Le `detail` mis en texte. En `422`, une ligne par champ : sans cela l'écran dirait
@@ -120,7 +133,7 @@ object ReponsesNirgescom {
     }
 
     /**
-     * `GET /catalog` et `GET /codes-barres`. [donnees] est `null` quand un `200` n'a pas pu être
+     * `GET /catalog`, `GET /codes-barres` et `GET /stock`. [donnees] est `null` quand un `200` n'a pas pu être
      * lu — surtout pas une liste vide, qui passerait pour un référentiel vide.
      *
      * Une liste **réellement** vide reste un `Ok` : décider qu'elle ne remplace rien appartient à

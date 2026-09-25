@@ -110,6 +110,18 @@
                         android:layout_height="wrap_content"
                         android:textSize="12sp"
                         android:textColor="@color/on_surface_variant" />
+
+                    <!-- Stock Nirgescom de la copie hors ligne (TASK-20), ou « Stock inconnu ».
+                         Information seule : rien n'en dépend pour ajouter la ligne. -->
+                    <TextView
+                        android:id="@+id/tv_stock_nirgescom"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/on_surface"
+                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

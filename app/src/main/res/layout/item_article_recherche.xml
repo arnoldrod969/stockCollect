@@ -12,6 +12,9 @@
             android:textSize="15sp" android:textStyle="bold" android:textColor="@color/on_surface"/>
         <TextView android:id="@+id/tv_code_produit" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textSize="12sp" android:textColor="@color/on_surface_variant"/>
+        <!-- Stock Nirgescom (TASK-20) : masqué quand l'écran appelant n'en fournit pas. -->
+        <TextView android:id="@+id/tv_stock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="12sp" android:textColor="@color/on_surface" android:visibility="gone"/>
     </LinearLayout>
     <com.google.android.material.button.MaterialButton android:id="@+id/btn_ajouter"
         android:layout_width="@dimen/touch_target_min" android:layout_height="@dimen/touch_target_min"

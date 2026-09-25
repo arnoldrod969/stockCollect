@@ -307,6 +307,47 @@ class ReponsesNirgescomTest {
         assertFalse(u.contains('?'))
     }
 
+    // --- GET /stock (TASK-20) -----------------------------------------------------------------
+
+    @Test
+    fun `stock, magasin est le seul parametre et le code est encode`() {
+        assertEquals("/api/stock?magasin=22020104", ReponsesNirgescom.cheminStock("22020104"))
+        assertEquals("/api/stock?magasin=220301A1", ReponsesNirgescom.cheminStock("220301A1"))
+        // Texte opaque : rien ne garantit qu'il reste alphanumérique.
+        assertEquals("/api/stock?magasin=A+B%26C%3D1", ReponsesNirgescom.cheminStock("A B&C=1"))
+        assertEquals(
+            "http://192.168.1.10:8000/api/stock?magasin=22020104",
+            ReponsesNirgescom.url("http://192.168.1.10:8000/", ReponsesNirgescom.cheminStock("22020104"))
+        )
+    }
+
+    @Test
+    fun `stock 200 porte ses lignes, arrete_le et son ETag`() {
+        val stock = StockDistant(listOf(LigneStockDistante("1001010033", -2.0)), "2026-09-09T14:20:00")
+        assertEquals(
+            ResultatReferentiel.Ok(stock, "\"st\""),
+            ReponsesNirgescom.referentiel(200, null, stock, "\"st\"")
+        )
+    }
+
+    @Test
+    fun `stock, codes HTTP classes comme les autres routes`() {
+        fun r(code: Int, detail: DetailApi? = null) =
+            ReponsesNirgescom.referentiel<StockDistant>(code, detail, null, null)
+
+        assertEquals(ResultatReferentiel.Inchange, r(304))
+        assertEquals(ResultatReferentiel.CleRefusee("Cle d'API absente ou inconnue"), r(401, texte("Cle d'API absente ou inconnue")))
+        assertTrue(r(403) is ResultatReferentiel.NonAutorise)
+        assertEquals(
+            ResultatReferentiel.ParametreRefuse("parametre inconnu (acceptes : magasin, code_produit)"),
+            r(422, texte("parametre inconnu (acceptes : magasin, code_produit)"))
+        )
+        assertTrue(r(500) is ResultatReferentiel.ConfigurationServeur)
+        assertTrue(r(503) is ResultatReferentiel.Indisponible)
+        // Un 200 illisible n'est pas un stock vide.
+        assertTrue(r(200) is ResultatReferentiel.ReponseInattendue)
+    }
+
     @Test
     fun `message d'un detail absent ou blanc est null`() {
         assertNull(ReponsesNirgescom.message(null))

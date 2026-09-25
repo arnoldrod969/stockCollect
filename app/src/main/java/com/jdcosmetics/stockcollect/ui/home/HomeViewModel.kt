@@ -8,6 +8,8 @@ import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
+import com.jdcosmetics.stockcollect.domain.service.StockNirgescom
+import com.jdcosmetics.stockcollect.domain.service.StockNirgescomService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -16,8 +18,13 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val sessionDao: SessionDao,
     private val articleDao: ArticleDao,
-    private val parametres: ParametresSync
+    private val parametres: ParametresSync,
+    private val stockService: StockNirgescomService
 ) : ViewModel() {
+
+    private val _etatStock = MutableLiveData("")
+    /** Âge de la copie du stock Nirgescom (« Arrêté le 25/09 14:20 », « Stock jamais téléchargé »). */
+    val etatStock: LiveData<String> = _etatStock
 
     private val _magasinConfigure = MutableLiveData<String?>(null)
     /** Libellé du magasin réglé, ou `null` tant que la synchro n'est pas paramétrée. */
@@ -54,6 +61,7 @@ class HomeViewModel @Inject constructor(
             _nbArticles.value = articleDao.count()
             _dernierImport.value = articleDao.getLastImportDate()
             _lastBrouillon.value = sessionDao.getLastBrouillon()
+            _etatStock.value = StockNirgescom.descriptionCopie(stockService.etat())
         }
     }
 

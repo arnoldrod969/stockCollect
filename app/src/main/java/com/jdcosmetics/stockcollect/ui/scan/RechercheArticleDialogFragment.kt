@@ -49,7 +49,9 @@ class RechercheArticleDialogFragment : DialogFragment() {
     }
 
     private fun setupRecyclerView() {
-        adapter = ArticleRechercheAdapter { article ->
+        adapter = ArticleRechercheAdapter(
+            libelleStock = { article -> viewModel.libelleStockRecherche(article.codeProduit) }
+        ) { article ->
             dismiss()
             val codeBarre = article.codeBarrePrincipal ?: ""
             val action = ScanFragmentDirections.actionScanToResultat(codeBarre)

@@ -45,6 +45,9 @@ class HomeFragment : Fragment() {
         binding.rowHistorique.setOnClickListener {
             findNavController().navigate(R.id.action_home_to_historique)
         }
+        binding.rowStock.setOnClickListener {
+            findNavController().navigate(R.id.action_home_to_stock)
+        }
         binding.rowImport.setOnClickListener {
             findNavController().navigate(R.id.action_home_to_import)
         }
@@ -80,6 +83,9 @@ class HomeFragment : Fragment() {
         viewModel.magasinConfigure.observe(viewLifecycleOwner) { magasin ->
             binding.tvEtatParametres.text =
                 if (magasin != null) "Dépôt : $magasin" else "Dépôt à régler"
+        }
+        viewModel.etatStock.observe(viewLifecycleOwner) { etat ->
+            binding.tvEtatStock.text = etat
         }
         viewModel.lastBrouillon.observe(viewLifecycleOwner) { brouillon ->
             if (brouillon != null) {

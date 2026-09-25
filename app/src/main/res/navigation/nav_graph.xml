@@ -24,6 +24,17 @@
             app:destination="@id/parametresFragment" />
         <action android:id="@+id/action_home_to_saisie"
             app:destination="@id/saisieFragment" />
+        <action android:id="@+id/action_home_to_stock"
+            app:destination="@id/stockFragment" />
+    </fragment>
+
+    <!-- Stock Nirgescom du dépôt réglé, consultable hors ligne (TASK-20) -->
+    <fragment
+        android:id="@+id/stockFragment"
+        android:name="com.jdcosmetics.stockcollect.ui.stock.StockFragment"
+        android:label="Stock Nirgescom"
+        tools:layout="@layout/fragment_stock">
+        <argument android:name="dummy" app:argType="string" android:defaultValue="" />
     </fragment>
 
     <!-- Scanner code-barres -->

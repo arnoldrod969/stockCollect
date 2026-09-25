@@ -34,7 +34,7 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         set(valeur) = prefs.edit().putString(CLE_API, valeur.trim()).apply()
 
     /**
-     * Jeton du dépôt choisi (`tblsite.siCode`). Servira aux `GET /stock?magasin=` de l'étape 2.
+     * Jeton du dépôt choisi (`tblsite.siCode`). Sert aux `GET /stock?magasin=` (TASK-20).
      *
      * Le code et le libellé sont stockés tous les deux plutôt que l'un dérivé de l'autre : le
      * libellé est ce que `POST /documents` exige, le code est ce que les consultations exigent, et
@@ -80,6 +80,41 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         get() = prefs.getString(CLE_ETAG_CODES_BARRES, "").orEmpty()
         set(valeur) = prefs.edit().putString(CLE_ETAG_CODES_BARRES, valeur).apply()
 
+    /**
+     * `ETag` du dernier stock reçu de `GET /stock?magasin=` **et écrit en base** (TASK-20). Même
+     * règle que [etagCatalogue] : enregistré seulement après une écriture réussie, rejoué
+     * seulement si la table `stock` n'est pas vide et appartient au dépôt réglé
+     * ([stockMagasinCode]).
+     */
+    var etagStock: String
+        get() = prefs.getString(CLE_ETAG_STOCK, "").orEmpty()
+        set(valeur) = prefs.edit().putString(CLE_ETAG_STOCK, valeur).apply()
+
+    /**
+     * `arrete_le` du stock écrit en base : date de lecture **côté serveur** (ISO, heure locale du
+     * serveur). C'est l'âge affiché de la copie hors ligne. Vide : jamais téléchargé.
+     */
+    var stockArreteLe: String
+        get() = prefs.getString(CLE_STOCK_ARRETE_LE, "").orEmpty()
+        set(valeur) = prefs.edit().putString(CLE_STOCK_ARRETE_LE, valeur).apply()
+
+    /**
+     * Dernier `304` reçu pour le stock (ISO, horloge **de la tablette**) : Nirgescom a confirmé à
+     * cette heure-là que la copie locale était toujours exacte. Vidé à chaque nouvelle écriture.
+     */
+    var stockVerifieLe: String
+        get() = prefs.getString(CLE_STOCK_VERIFIE_LE, "").orEmpty()
+        set(valeur) = prefs.edit().putString(CLE_STOCK_VERIFIE_LE, valeur).apply()
+
+    /**
+     * Dépôt ([magasinCode]) dont la table `stock` est la copie. Si le dépôt réglé change, la
+     * copie ne vaut plus : elle n'est plus affichée (stock « inconnu ») ni son `ETag` rejoué,
+     * jusqu'au prochain téléchargement, qui la remplace.
+     */
+    var stockMagasinCode: String
+        get() = prefs.getString(CLE_STOCK_MAGASIN, "").orEmpty()
+        set(valeur) = prefs.edit().putString(CLE_STOCK_MAGASIN, valeur).apply()
+
     /** Identifie la tablette dans les logs de l'API, pour retrouver qui a envoyé quoi. */
     var identifiantTablette: String
         get() = prefs.getString(CLE_TABLETTE, "").orEmpty()
@@ -99,5 +134,9 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         const val CLE_TABLETTE = "identifiant_tablette"
         const val CLE_ETAG_CATALOGUE = "etag_catalogue"
         const val CLE_ETAG_CODES_BARRES = "etag_codes_barres"
+        const val CLE_ETAG_STOCK = "etag_stock"
+        const val CLE_STOCK_ARRETE_LE = "stock_arrete_le"
+        const val CLE_STOCK_VERIFIE_LE = "stock_verifie_le"
+        const val CLE_STOCK_MAGASIN = "stock_magasin_code"
     }
 }

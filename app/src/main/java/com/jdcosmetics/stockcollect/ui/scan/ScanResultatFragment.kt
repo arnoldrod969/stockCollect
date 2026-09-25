@@ -50,6 +50,10 @@ class ScanResultatFragment : Fragment() {
                 else -> {}
             }
         }
+        scanViewModel.stockArticle.observe(viewLifecycleOwner) { libelle ->
+            binding.tvStockNirgescom.isVisible = libelle != null
+            binding.tvStockNirgescom.text = libelle
+        }
     }
 
     private fun setupListeners() {
