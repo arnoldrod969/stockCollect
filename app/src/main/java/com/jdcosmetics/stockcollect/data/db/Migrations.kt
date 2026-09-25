@@ -62,5 +62,29 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+/**
+ * 3 → 4 : pré-commande (SPEC §2.1, §8) et stock Nirgescom (SPEC §9), en une seule migration pour
+ * ne faire migrer le parc qu'une fois.
+ *
+ * - `sessions.nom_client`, `sessions.num_document` : nullables, un inventaire n'en a pas ;
+ * - `lignes_collecte.prix_vente_snap` : prix rayon figé à l'ajout, null pour un inventaire ;
+ * - table `stock`, créée vide : le premier téléchargement la remplit.
+ *
+ * Le `CREATE TABLE` doit correspondre au caractère près à `app/schemas/4.json`.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN nom_client TEXT")
+        db.execSQL("ALTER TABLE sessions ADD COLUMN num_document TEXT")
+        db.execSQL("ALTER TABLE lignes_collecte ADD COLUMN prix_vente_snap REAL")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `stock` (" +
+                "`code_produit` TEXT NOT NULL, " +
+                "`quantite` REAL NOT NULL, " +
+                "PRIMARY KEY(`code_produit`))"
+        )
+    }
+}
+
 /** Toutes les migrations, dans l'ordre. À passer à `Room.databaseBuilder().addMigrations(...)`. */
-val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

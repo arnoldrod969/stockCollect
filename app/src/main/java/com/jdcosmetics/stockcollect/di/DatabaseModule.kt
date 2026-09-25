@@ -48,4 +48,7 @@ object DatabaseModule {
 
     @Provides
     fun provideMagasinDao(db: StockCollectDatabase): MagasinDao = db.magasinDao()
+
+    @Provides
+    fun provideStockDao(db: StockCollectDatabase): StockDao = db.stockDao()
 }

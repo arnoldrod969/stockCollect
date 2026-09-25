@@ -59,5 +59,14 @@ data class LigneCollecteEntity(
     val quantite: Double,
 
     @ColumnInfo(name = "date_saisie")
-    val dateSaisie: String
+    val dateSaisie: String,
+
+    /**
+     * Prix rayon de l'article au moment où il entre dans une pré-commande, envoyé tel quel dans
+     * `prix_vente`. Figé comme [nomProduitSnap] : une mise à jour du catalogue ne change pas une
+     * commande déjà saisie, ni le total annoncé au client. Null pour un inventaire (l'API exige
+     * alors `prix_vente = null`). Ajouté en version 4.
+     */
+    @ColumnInfo(name = "prix_vente_snap")
+    val prixVenteSnap: Double? = null
 )

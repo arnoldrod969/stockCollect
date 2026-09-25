@@ -74,7 +74,21 @@ data class SessionEntity(
     val nbTentatives: Int = 0,
 
     @ColumnInfo(name = "message_erreur_sync")
-    val messageErreurSync: String? = null
+    val messageErreurSync: String? = null,
+
+    // ---- Pré-commande (ajouté en version 4) ----
+
+    /** Client de la pré-commande (`COMMANDE`), obligatoire pour elle ; null pour un inventaire. */
+    @ColumnInfo(name = "nom_client")
+    val nomClient: String? = null,
+
+    /**
+     * Numéro de pré-commande `CMD-<magasin>-<tablette>-<yyyyMMdd>-<nnnn>` (SPEC §2.1), posé à la
+     * création comme `uuid_session` et figé ensuite : c'est la référence que le client donne en
+     * caisse. Null pour un inventaire.
+     */
+    @ColumnInfo(name = "num_document")
+    val numDocument: String? = null
 )
 
 object StatutSession {
@@ -107,11 +121,13 @@ object StatutSync {
 
 object TypeOperation {
     const val INVENTAIRE = "INVENTAIRE"
+    const val COMMANDE = "COMMANDE"
     const val ENTREE = "ENTREE"
     const val SORTIE = "SORTIE"
 
     fun label(type: String): String = when (type) {
         INVENTAIRE -> "Inventaire"
+        COMMANDE -> "Pré-commande"
         ENTREE -> "Entrée de stock"
         SORTIE -> "Sortie de stock"
         else -> type

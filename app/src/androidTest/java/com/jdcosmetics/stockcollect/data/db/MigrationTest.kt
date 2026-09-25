@@ -117,4 +117,76 @@ class MigrationTest {
             assertEquals("NGOYA I", curseur.getString(0))
         }
     }
+
+    @Test
+    fun migration3vers4_inventairesIntacts_colonnesCommandeNulles_stockVide() {
+        helper.createDatabase(nomBase, 3).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO articles (code_produit, code_barre_principal, nom_produit,
+                                      quantite_ref, prix, date_import)
+                VALUES ('P01', 'CB01', 'ARTICLE UN', 0.0, 1500.0, '2026-09-20T09:00:00')
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, statut, lieu, nb_lignes)
+                VALUES (1, 'INVENTAIRE', '2026-09-20T09:00:00', 'CLOTUREE', 'DEPOT A', 1)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO lignes_collecte (id_ligne, id_session, code_produit, code_barre_scanne,
+                                             nom_produit_snap, quantite, date_saisie)
+                VALUES (1, 1, 'P01', 'CB01', 'ARTICLE UN', 4.0, '2026-09-20T09:10:00')
+                """.trimIndent()
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(nomBase, 4, true, MIGRATION_3_4)
+
+        db.query("SELECT type_operation, nom_client, num_document FROM sessions WHERE id_session = 1")
+            .use { curseur ->
+                assertTrue(curseur.moveToFirst())
+                assertEquals("INVENTAIRE", curseur.getString(0))
+                // Un inventaire n'a ni client ni numéro : l'API exige null pour les deux.
+                assertTrue(curseur.isNull(1))
+                assertTrue(curseur.isNull(2))
+            }
+        db.query("SELECT quantite, prix_vente_snap FROM lignes_collecte WHERE id_ligne = 1").use { curseur ->
+            assertTrue(curseur.moveToFirst())
+            assertEquals(4.0, curseur.getDouble(0), 0.0)
+            // Pas de prix figé pour une ligne d'inventaire : prix_vente doit partir à null.
+            assertTrue(curseur.isNull(1))
+        }
+        db.query("SELECT COUNT(*) FROM stock").use { curseur ->
+            assertTrue(curseur.moveToFirst())
+            assertEquals(0, curseur.getInt(0))
+        }
+    }
+
+    @Test
+    fun migration1vers4_enchainee() {
+        helper.createDatabase(nomBase, 1).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, date_heure_cloture,
+                     statut, lieu, observations, nb_lignes)
+                VALUES (1, 'INVENTAIRE', '2026-09-17T10:00:00', NULL,
+                        'BROUILLON', 'NGOYA I', NULL, 0)
+                """.trimIndent()
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(nomBase, 4, true, *MIGRATIONS)
+
+        db.query("SELECT lieu, statut_sync, num_document FROM sessions WHERE id_session = 1").use { curseur ->
+            assertTrue(curseur.moveToFirst())
+            assertEquals("NGOYA I", curseur.getString(0))
+            assertEquals("NON_SYNCHRONISEE", curseur.getString(1))
+            assertNull(curseur.getString(2))
+        }
+    }
 }
