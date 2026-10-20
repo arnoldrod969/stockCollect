@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Compte rendu d'import qui liste les codes-barres écartés (article absent du catalogue du
+  dépôt). GET /codes-barres n'étant pas filtré par dépôt, ils peuvent se compter par centaines :
+  tout le contenu défile ici, dans une hauteur fixe posée à l'affichage, pour que le bouton
+  Fermer reste toujours à l'écran (même raison que dialog_conflits_codes_barres).
+-->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="300dp"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView android:id="@+id/tv_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="14sp"
+            android:textIsSelectable="true"
+            android:textColor="@color/on_surface" />
+
+        <TextView android:id="@+id/tv_titre_ecartes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="@color/on_surface" />
+
+        <TextView android:id="@+id/tv_ecartes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="13sp"
+            android:textIsSelectable="true"
+            android:textColor="@color/on_surface_variant" />
+    </LinearLayout>
+</ScrollView>

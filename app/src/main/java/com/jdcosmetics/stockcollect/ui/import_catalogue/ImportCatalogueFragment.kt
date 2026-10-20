@@ -16,6 +16,7 @@ import androidx.fragment.app.viewModels
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.jdcosmetics.stockcollect.R
+import com.jdcosmetics.stockcollect.databinding.DialogRapportImportBinding
 import com.jdcosmetics.stockcollect.databinding.FragmentImportCatalogueBinding
 import com.jdcosmetics.stockcollect.domain.service.AnalyseCatalogue
 import com.jdcosmetics.stockcollect.domain.service.ResolutionConflit
@@ -162,14 +163,14 @@ class ImportCatalogueFragment : Fragment() {
                     afficherDialogResultat(
                         if (state.depuisNirgescom) "Codes-barres mis à jour depuis Nirgescom"
                         else "Codes-barres importés",
-                        state.result.toResume(), state.result.erreurs
+                        state.result.toResume(), state.result.erreurs, state.result.ecartes
                     )
                     viewModel.resetCorrespondanceState()
                 }
                 is ImportUiState.Message -> {
                     binding.progressCorrespondance.isVisible = false
                     majBoutons()
-                    afficherDialogResultat(state.titre, state.message, state.erreurs)
+                    afficherDialogResultat(state.titre, state.message, state.erreurs, state.ecartes)
                     viewModel.resetCorrespondanceState()
                 }
                 is ImportUiState.Error -> {
@@ -321,7 +322,12 @@ class ImportCatalogueFragment : Fragment() {
         dialog.show()
     }
 
-    private fun afficherDialogResultat(titre: String, message: String, erreurs: List<String>) {
+    private fun afficherDialogResultat(
+        titre: String,
+        message: String,
+        erreurs: List<String>,
+        ecartes: List<String> = emptyList()
+    ) {
         val detail = if (erreurs.isNotEmpty()) {
             // \u00ab D\u00e9tails \u00bb et non \u00ab D\u00e9tails erreurs \u00bb : la liste m\u00eale les lignes rejet\u00e9es et les
             // lignes recoll\u00e9es, qui sont au contraire des r\u00e9cup\u00e9rations r\u00e9ussies.
@@ -329,11 +335,36 @@ class ImportCatalogueFragment : Fragment() {
             if (erreurs.size > 5) "\n... et ${erreurs.size - 5} autres" else ""
         } else message
 
-        MaterialAlertDialogBuilder(requireContext())
+        if (ecartes.isEmpty()) {
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(titre)
+                .setMessage(detail)
+                .setPositiveButton("Fermer", null)
+                .show()
+            return
+        }
+
+        // Codes-barres écartés (article absent du catalogue du dépôt) : listés en entier, à part
+        // des erreurs, car c'est à l'utilisateur de repérer celui qui aurait dû passer. Tout le
+        // contenu défile dans la vue : un setMessage aussi long chasserait le bouton de l'écran.
+        val vue = DialogRapportImportBinding.inflate(layoutInflater)
+        vue.tvMessage.text = detail
+        vue.tvTitreEcartes.text = "Codes-barres écartés (${ecartes.size}) :"
+        vue.tvEcartes.text = ecartes.joinToString("\n")
+
+        val dialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(titre)
-            .setMessage(detail)
+            .setView(vue.root)
             .setPositiveButton("Fermer", null)
-            .show()
+            .create()
+        // Hauteur fixée à l'affichage, pour la même raison que dans afficherDialogConflits.
+        dialog.setOnShowListener {
+            vue.root.layoutParams = vue.root.layoutParams.apply {
+                height = (HAUTEUR_DETAIL_DP * resources.displayMetrics.density).toInt()
+            }
+            vue.root.requestLayout()
+        }
+        dialog.show()
     }
 
     private fun afficherErreur(message: String) {

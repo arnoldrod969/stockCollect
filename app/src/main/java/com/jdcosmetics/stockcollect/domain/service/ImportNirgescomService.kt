@@ -32,8 +32,12 @@ sealed class ImportCodesBarresNirgescom {
     /** Nirgescom n'en fournit aucun : la correspondance existante est gardée telle quelle. */
     object Conserve : ImportCodesBarresNirgescom()
 
-    data class Echec(val message: String, val erreurs: List<String> = emptyList()) :
-        ImportCodesBarresNirgescom()
+    /** [ecartes] : codes-barres dont l'article n'est pas au catalogue, voir [ImportResult.ecartes]. */
+    data class Echec(
+        val message: String,
+        val erreurs: List<String> = emptyList(),
+        val ecartes: List<String> = emptyList()
+    ) : ImportCodesBarresNirgescom()
 }
 
 /**
@@ -136,7 +140,8 @@ class ImportNirgescomService @Inject constructor(
                 } else {
                     ImportCodesBarresNirgescom.Echec(
                         resultat.messageErreur ?: "Les codes-barres n'ont pas été modifiés.",
-                        resultat.erreurs
+                        resultat.erreurs,
+                        resultat.ecartes
                     )
                 }
             }

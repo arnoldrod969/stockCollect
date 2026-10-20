@@ -503,7 +503,9 @@ class CsvImportService @Inject constructor(
         val erreurs = mutableListOf<String>()
         val dateImport = DateUtils.nowIso()
         val vus = hashSetOf<String>()
-        var horsCatalogue = 0
+        // Codes-barres écartés parce que leur article n'est pas au catalogue (API seulement) :
+        // listés à l'utilisateur, qui doit pouvoir dire si l'un d'eux aurait dû passer.
+        val ecartes = mutableListOf<String>()
 
         entrees.forEach { entree ->
             val numLigne = entree.numLigne
@@ -537,10 +539,10 @@ class CsvImportService @Inject constructor(
                 // GET /catalog ne renvoie que l'assortiment du dépôt de la clé, GET /codes-barres
                 // toute la correspondance (SPEC §8) : un article d'un autre dépôt n'y est pas une
                 // erreur, et le compter comme telle ferait tomber tout l'import sous le seuil des
-                // 10 % dès que la vue serveur sera remplie. Il est écarté et compté à part.
+                // 10 % dès que la vue serveur sera remplie. Il est écarté et listé à part.
                 // Un fichier, lui, est fait pour la tablette : l'article absent reste une erreur.
                 if (source == Source.NIRGESCOM) {
-                    horsCatalogue++
+                    ecartes.add(ImportResult.libelleEcarte(codeBarre, codeProduit))
                     return@forEach
                 }
                 erreurs.add("Ligne $numLigne : article « $codeProduit » absent du catalogue")
@@ -572,12 +574,13 @@ class CsvImportService @Inject constructor(
         }
 
         // Les lignes hors catalogue (API seulement) ne comptent ni en erreurs ni au dénominateur.
-        val nbExamines = entrees.size - horsCatalogue
+        val nbExamines = entrees.size - ecartes.size
         if (nbExamines == 0) {
             // Tout était hors catalogue : remplacer viderait la table pour rien.
             return ImportResult(
                 success = false,
-                nbIgnores = horsCatalogue,
+                nbIgnores = ecartes.size,
+                ecartes = ecartes,
                 messageErreur = "Aucun des ${entrees.size} codes-barres reçus de Nirgescom ne " +
                     "concerne un article du catalogue de la tablette : la correspondance " +
                     "actuelle est conservée. Mettez d'abord le catalogue à jour."
@@ -587,8 +590,10 @@ class CsvImportService @Inject constructor(
         if (tauxErreur > Constants.IMPORT_SEUIL_ERREUR_POURCENTAGE) {
             return ImportResult(
                 success = false,
+                nbIgnores = ecartes.size,
                 nbErreurs = erreurs.size,
                 erreurs = erreurs,
+                ecartes = ecartes,
                 messageErreur = "${erreurs.size} lignes illisibles sur $nbExamines : les " +
                     "codes-barres n'ont pas été modifiés. " + when (source) {
                         Source.FICHIER -> "Vérifiez le fichier."
@@ -609,14 +614,12 @@ class CsvImportService @Inject constructor(
             ImportResult(
                 success = true,
                 nbImportes = entites.size,
-                nbIgnores = horsCatalogue,
+                nbIgnores = ecartes.size,
                 nbErreurs = erreurs.size,
-                // Même canal que les retraits du catalogue : une information en tête, qui n'entre
-                // pas dans nbErreurs.
-                erreurs = listOfNotNull(
-                    if (horsCatalogue > 0) "$horsCatalogue codes-barres écartés : leur article " +
-                        "n'est pas au catalogue de ce dépôt" else null
-                ) + erreurs
+                // Les écartés ont leur propre liste : [erreurs] ne porte que des lignes à corriger
+                // à la source.
+                erreurs = erreurs,
+                ecartes = ecartes
             )
         } catch (e: Exception) {
             ImportResult(

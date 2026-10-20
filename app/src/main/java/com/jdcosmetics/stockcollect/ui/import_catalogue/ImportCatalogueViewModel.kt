@@ -39,12 +39,14 @@ sealed class ImportUiState {
     /**
      * Compte rendu d'une mise à jour depuis Nirgescom qui n'a rien écrit : déjà à jour, liste vide
      * conservée, ou refus du serveur. Toujours en dialogue : ces messages disent qui doit agir
-     * (WiFi, clé, informatique) et ne tiennent pas dans une Snackbar.
+     * (WiFi, clé, informatique) et ne tiennent pas dans une Snackbar. [ecartes] : codes-barres
+     * dont l'article n'est pas au catalogue, listés en entier même quand rien n'a été écrit.
      */
     data class Message(
         val titre: String,
         val message: String,
-        val erreurs: List<String> = emptyList()
+        val erreurs: List<String> = emptyList(),
+        val ecartes: List<String> = emptyList()
     ) : ImportUiState()
 }
 
@@ -256,7 +258,7 @@ class ImportCatalogueViewModel @Inject constructor(
                     "Codes-barres conservés", ImportNirgescom.MESSAGE_CODES_BARRES_VIDE
                 )
                 is ImportCodesBarresNirgescom.Echec -> ImportUiState.Message(
-                    "Codes-barres non mis à jour", r.message, r.erreurs
+                    "Codes-barres non mis à jour", r.message, r.erreurs, r.ecartes
                 )
             }
         }
