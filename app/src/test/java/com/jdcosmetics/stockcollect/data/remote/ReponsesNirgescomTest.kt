@@ -343,6 +343,16 @@ class ReponsesNirgescomTest {
     }
 
     @Test
+    fun `stock d'un article, code_produit est le seul parametre et le code est encode`() {
+        assertEquals("/api/stock?code_produit=1001010033", ReponsesNirgescom.cheminStockArticle("1001010033"))
+        assertEquals("/api/stock?code_produit=A+B%26magasin%3D1", ReponsesNirgescom.cheminStockArticle("A B&magasin=1"))
+        assertEquals("/api/stock?code_produit=%C3%89T%C3%89", ReponsesNirgescom.cheminStockArticle("ÉTÉ"))
+        val u = ReponsesNirgescom.url("http://192.168.1.10:8000/", ReponsesNirgescom.cheminStockArticle("1001"))
+        assertEquals("http://192.168.1.10:8000/api/stock?code_produit=1001", u)
+        assertFalse(u.contains("magasin="))
+    }
+
+    @Test
     fun `stock 200 porte ses lignes, arrete_le et son ETag`() {
         val stock = StockDistant(listOf(LigneStockDistante("1001010033", -2.0)), "2026-09-09T14:20:00")
         assertEquals(

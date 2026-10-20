@@ -35,8 +35,8 @@ class DecodageStockTest {
         assertEquals(
             StockDistant(
                 listOf(
-                    LigneStockDistante("1001010033", 12.0),
-                    LigneStockDistante("1001050003", -6.5)
+                    LigneStockDistante("1001010033", 12.0, "22020104"),
+                    LigneStockDistante("1001050003", -6.5, "22020104")
                 ),
                 "2026-09-09T14:20:00"
             ),
@@ -56,6 +56,26 @@ class DecodageStockTest {
             StockDistant(
                 listOf(LigneStockDistante("1001", null), LigneStockDistante(null, 3.0)),
                 null
+            ),
+            stock
+        )
+    }
+
+    @Test
+    fun consultationEnLigne_codeMagasinEtNomProduit() {
+        val stock = lire(
+            """{"articles": [
+                 {"code_magasin": "220301A1", "code_produit": "1001", "nom_produit": "CREME 50ML", "quantite": 4},
+                 {"code_magasin": 22020104, "code_produit": "1001", "nom_produit": null, "quantite": null}
+               ], "total": 2, "arrete_le": "2026-10-20T09:00:00"}"""
+        )
+        assertEquals(
+            StockDistant(
+                listOf(
+                    LigneStockDistante("1001", 4.0, "220301A1", "CREME 50ML"),
+                    LigneStockDistante("1001", null, "22020104", null)
+                ),
+                "2026-10-20T09:00:00"
             ),
             stock
         )
