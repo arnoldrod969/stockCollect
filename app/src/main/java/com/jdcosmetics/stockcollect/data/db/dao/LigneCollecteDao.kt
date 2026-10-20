@@ -33,4 +33,14 @@ interface LigneCollecteDao {
 
     @Query("DELETE FROM lignes_collecte WHERE id_session = :idSession")
     suspend fun deleteBySession(idSession: Long)
+
+    // ---- Accueil (TASK-25) ----
+
+    /** Somme des quantités d'une session (« 312 unités » de l'accueil) ; 0 si elle est vide. */
+    @Query("SELECT COALESCE(SUM(quantite), 0) FROM lignes_collecte WHERE id_session = :idSession")
+    suspend fun sommeQuantitesSession(idSession: Long): Double
+
+    /** Nombre total de lignes, toutes sessions confondues (garde-fou des tests de l'accueil). */
+    @Query("SELECT COUNT(*) FROM lignes_collecte")
+    suspend fun countToutes(): Int
 }

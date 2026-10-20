@@ -117,4 +117,18 @@ interface SessionDao {
         WHERE id_session = :id AND statut_sync != 'SYNCHRONISEE'
     """)
     suspend fun marquerEchecSync(id: Long, date: String, message: String): Int
+
+    // ---- Accueil (TASK-25) ----
+
+    /**
+     * Sessions clôturées (ou exportées) que Nirgescom n'a pas encore reçues, de la plus ancienne
+     * à la plus récente. Le tri entre envoyables et non envoyables (anciens types, sans dépôt) est
+     * fait par `ResumeAccueil.sessionsAEnvoyer`, testé en JVM.
+     */
+    @Query("""
+        SELECT * FROM sessions
+        WHERE statut IN ('CLOTUREE', 'EXPORTEE') AND statut_sync != 'SYNCHRONISEE'
+        ORDER BY date_heure_debut ASC, id_session ASC
+    """)
+    fun observerSessionsNonEnvoyees(): Flow<List<SessionEntity>>
 }
