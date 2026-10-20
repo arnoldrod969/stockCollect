@@ -129,7 +129,7 @@ only running the release build does.
 AGP 8.3.2, Kotlin 1.9.23, Gradle 8.4, compileSdk/targetSdk 34, minSdk 26, JVM target 17. Versions are centralised in `gradle/libs.versions.toml`.
 
 - **kapt, not KSP** — both Room and Hilt use kapt. Don't introduce KSP for one and leave the other.
-- **ViewBinding, no Compose.** There is not a single `findViewById` in the codebase.
+- **ViewBinding today, Compose being introduced (TASK-24).** Every current screen is a ViewBinding fragment — there is not a single `findViewById` in the codebase. Compose is enabled alongside (compiler extension `1.5.11`, tied to Kotlin 1.9.23; BOM `2024.09.03`, the last line that builds with compileSdk 34) for the coming rewrite: theme in `ui/theme/` (`StockCollectTheme`, generated from `data/prefs/PreferencesApparence`), hardware keyboard-wedge scanner in `domain/scanner/` (not wired yet, see `ScannerMateriel` KDoc). `ui/theme/SchemaCouleurs.kt` is the only file allowed to touch the `@RestrictTo` Material color utilities.
 
 ## Architecture
 
