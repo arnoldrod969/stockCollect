@@ -33,8 +33,9 @@ object ReponsesNirgescom {
     private const val HTTP_UNPROCESSABLE = 422
 
     /**
-     * URL d'une route. Aucun paramètre de requête, sauf `magasin` pour `GET /stock`
-     * ([cheminStock]) : l'API répond `422` à tout paramètre qu'elle ne connaît pas (SPEC §4.6).
+     * URL d'une route. Aucun paramètre de requête, sauf pour `GET /stock` : `magasin`
+     * ([cheminStock]) **ou** `code_produit` ([cheminStockArticle]), jamais les deux, jamais aucun.
+     * L'API répond `422` à tout paramètre qu'elle ne connaît pas (SPEC §4.6).
      */
     fun url(racine: String, chemin: String): String = "${racine.trim().trimEnd('/')}$chemin"
 
@@ -42,13 +43,26 @@ object ReponsesNirgescom {
     const val CHEMIN_STOCK = "/api/stock"
 
     /**
-     * Chemin de `GET /stock` pour un dépôt : `magasin` est le **seul** paramètre, l'API répondant
-     * `422` à tout paramètre inconnu (SPEC §4.6). Le code est encodé (`application/x-www-form-
-     * urlencoded`, UTF-8) : l'app le traite comme un texte opaque et ne suppose pas qu'il reste
-     * alphanumérique. Se concatène à la racine par [url], comme les autres chemins.
+     * Chemin de `GET /stock` pour un dépôt : `magasin` est alors le **seul** paramètre, l'API
+     * répondant `422` à tout paramètre inconnu (SPEC §4.6). Sert à la copie hors ligne du dépôt
+     * réglé (TASK-20) comme à la consultation en ligne de n'importe quel dépôt (TASK-23). Le code
+     * est encodé (`application/x-www-form-urlencoded`, UTF-8) : l'app le traite comme un texte
+     * opaque et ne suppose pas qu'il reste alphanumérique. Se concatène à la racine par [url],
+     * comme les autres chemins.
      */
     fun cheminStock(magasinCode: String): String =
-        "$CHEMIN_STOCK?magasin=${URLEncoder.encode(magasinCode, "UTF-8")}"
+        "$CHEMIN_STOCK?magasin=${encoder(magasinCode)}"
+
+    /**
+     * Chemin de `GET /stock` pour un article dans **tous** les dépôts (consultation en ligne,
+     * TASK-23) : `code_produit` est alors le seul paramètre, encodé comme [cheminStock]. La
+     * route n'est jamais appelée sans l'un des deux filtres : sans filtre, elle renverrait tout
+     * le stock de tous les dépôts (~42 000 lignes).
+     */
+    fun cheminStockArticle(codeProduit: String): String =
+        "$CHEMIN_STOCK?code_produit=${encoder(codeProduit)}"
+
+    private fun encoder(valeur: String): String = URLEncoder.encode(valeur, "UTF-8")
 
     /**
      * Le `detail` mis en texte. En `422`, une ligne par champ : sans cela l'écran dirait

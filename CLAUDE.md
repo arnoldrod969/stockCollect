@@ -23,8 +23,15 @@ non authentifié), `GET /magasins` (liste des dépôts, avec `ETag` / `If-None-M
 (mise à jour du catalogue et des codes-barres secondaires depuis l'écran d'import, via
 `domain/service/ImportNirgescomService.kt`, avec `ETag`), et `GET /stock?magasin=<code du dépôt
 réglé>` (stock réel du dépôt, téléchargé puis consulté hors ligne, via
-`domain/service/StockNirgescomService.kt`, avec `ETag`). `magasin` est le **seul** paramètre de
-requête que l'app envoie (encodé par `ReponsesNirgescom.cheminStock`). Le reste du fonctionnement — collecte,
+`domain/service/StockNirgescomService.kt`, avec `ETag`). `GET /stock` sert aussi à la
+**consultation en ligne, sans rien garder** (TASK-23, `domain/service/StockEnLigneService.kt`,
+décisions pures dans `StockEnLigne.kt`) : le stock de **n'importe quel** dépôt
+(`?magasin=<code>`, la clé ne restreint pas `/stock`) ou un article dans tous les dépôts
+(`?code_produit=<code>`), sans `ETag`, sans écrire ni dans Room ni dans les préférences ; elle
+n'exige que l'adresse et la clé, pas de dépôt réglé. `/stock` est le **seul** endpoint qui reçoit un
+paramètre de requête : `magasin` **ou** `code_produit` (encodés par `ReponsesNirgescom.cheminStock`
+/ `cheminStockArticle`), jamais les deux, **jamais aucun** — sans filtre la route renverrait tout le
+stock de tous les dépôts (~42 000 lignes). Le reste du fonctionnement — collecte,
 import CSV, export CSV — n'a besoin d'aucun réseau et doit le rester : les imports par fichier
 restent à côté des mises à jour par l'API, jamais remplacés.
 
@@ -60,7 +67,8 @@ Points de contact avec le modèle actuel, à connaître avant de toucher aux ses
 - `POST /documents` refuse en `422` plutôt que de nettoyer (le hash changerait). `SyncService`
   rejoue ces contrôles **avant** l'envoi (`ValidationEnvoi`) pour nommer l'article fautif, sans
   jamais retoucher une valeur. Les routes `GET` répondent `422` à tout paramètre de requête
-  inconnu : l'app n'envoie que `magasin` à `/stock`, rien ailleurs.
+  inconnu : l'app n'envoie que `magasin` ou `code_produit` (un seul des deux) à `/stock`, rien
+  ailleurs.
 - **Limite connue du compteur de `num_document`** : il ne vit que dans la base locale (`SessionDao.plusGrandCompteurNumDocument`) et l'API n'a pas d'index unique sur `num_document`. Une base effacée en cours de journée (désinstallation, rétrogradation forcée) ou un même identifiant de tablette réglé sur deux appareils fait repartir la séquence à `0001` : deux pré-commandes du jour peuvent alors porter le même numéro, sans que rien ne le signale. Un identifiant de tablette par appareil, et pas de réinstallation en pleine journée de commandes.
 - Un prix de pré-commande que l'API refuserait (plus de 2 décimales, au-delà de 999999.99) est arrêté **à l'ajout de l'article** (`SaisieViewModel.ajoutRefuse`), et `cloturer()` rejoue `ValidationEnvoi` pour une `COMMANDE` : une pré-commande non envoyable reste en brouillon, corrigeable, au lieu d'être bloquée après une clôture irréversible.
 - Le contrat n'accepte que `INVENTAIRE` et `COMMANDE` (`ValidationEnvoi.TYPES_ENVOYABLES`), et
@@ -158,6 +166,7 @@ Spread across five entities, a repository and a service — worth reading this b
 - **`exports`** — append-only audit trail: filename, timestamp, line count, SAF URI.
 - **`magasins`** — local cache of `GET /magasins`, the only source of choosable dépôts. `nom_magasin` is **nullable** (the API really returns nulls); such a dépôt is listed but refused, since the libellé is what `POST /documents` sends. Replaced wholesale on each fetch (`MagasinDao.remplacerTout`) so a dépôt withdrawn server-side stops being offered; an empty response is rejected rather than written, to avoid emptying a working cache. The `ETag` lives in `ParametresSync`, and a `304` is a success, not an error.
 - **`stock`** (base v4) — local copy of `GET /stock?magasin=` for the **configured dépôt only** (user decision): `code_produit` PK, `quantite` (may be negative, shown as is). No FK to `articles`; joined by exact `code_produit` at display time (`StockDao.observerArticlesAvecStock`). An article without a stock row is **unknown**, never 0 — `StockNirgescomService.infos()` omits it from its map, callers must map the absence to `InfoStock.Inconnu`. Decisions are pure functions in `domain/service/StockNirgescom.kt` (JVM-tested); the 200 body is streamed (`DecodageStock`).
+  - The **online** consultation of any dépôt / of one article in all dépôts (`StockEnLigneService`, TASK-23) never touches this table: it is fetched on demand and discarded. It must not reuse `StockNirgescom.lignesStock` (which dedupes by `code_produit`); it hides zeros by default (counted, toggle-able), shows a null quantity as « inconnu », and names products from `nom_produit` then the local catalogue, dépôts from the `magasins` cache then the raw code.
   - Replaced wholesale (`StockDao.remplacerTout`). `ParametresSync.etagStock`, `stockArreteLe` (server read date, the displayed age) and `stockMagasinCode` are written only **after** a successful write; the ETag is cleared before writing and replayed only when the table is non-empty **and** comes from the configured dépôt.
   - An empty 200 (SPEC §9: unknown `code_magasin`) **replaces nothing** and the user is told which copy is kept. Lines with no code or a null quantity are skipped and counted.
   - `304` rewrites nothing but records `stockVerifieLe` (tablet clock); the displayed age is the later of the two dates.

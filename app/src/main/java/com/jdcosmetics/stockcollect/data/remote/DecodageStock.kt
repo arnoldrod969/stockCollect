@@ -4,14 +4,23 @@ import android.util.JsonReader
 import android.util.JsonToken
 
 /**
- * Une ligne de `GET /stock` (SPEC §9), réduite à ce que la tablette garde. `code_magasin` est
- * ignoré : la requête est déjà filtrée sur le dépôt réglé.
+ * Une ligne de `GET /stock` (SPEC §9).
  *
  * Tout est nullable, comme pour le catalogue : `quantite` vaut `null` côté API quand `stReel` est
  * `NULL` dans la vue. Ce qu'on fait d'une ligne incomplète se décide plus loin
- * (`StockNirgescom`), pas au décodage.
+ * (`StockNirgescom`, `StockEnLigne`), pas au décodage.
+ *
+ * [codeMagasin] et [nomProduit] ne servent qu'à la consultation en ligne (TASK-23, `StockEnLigne`) :
+ * la copie hors ligne (`StockNirgescom.lignesStock`) les ignore, sa requête étant déjà filtrée
+ * sur le dépôt réglé et le nom venant du catalogue local. `nom_produit` peut manquer (API
+ * antérieure) ou valoir `null`.
  */
-data class LigneStockDistante(val codeProduit: String?, val quantite: Double?)
+data class LigneStockDistante(
+    val codeProduit: String?,
+    val quantite: Double?,
+    val codeMagasin: String? = null,
+    val nomProduit: String? = null
+)
 
 /**
  * Corps d'un `200` de `GET /stock` : les lignes et `arrete_le`, la date de lecture côté serveur
@@ -57,17 +66,21 @@ internal object DecodageStock {
     private fun lireLigne(lecteur: JsonReader): LigneStockDistante {
         var codeProduit: String? = null
         var quantite: Double? = null
+        var codeMagasin: String? = null
+        var nomProduit: String? = null
         lecteur.beginObject()
         while (lecteur.hasNext()) {
             when (lecteur.nextName()) {
                 "code_produit" -> codeProduit = lireTexte(lecteur)
+                "code_magasin" -> codeMagasin = lireTexte(lecteur)
+                "nom_produit" -> nomProduit = lireTexte(lecteur)
                 // Négative possible : Nirgescom l'accepte, la tablette l'affiche telle quelle.
                 "quantite" -> quantite = lireNombre(lecteur)
                 else -> lecteur.skipValue()
             }
         }
         lecteur.endObject()
-        return LigneStockDistante(codeProduit, quantite)
+        return LigneStockDistante(codeProduit, quantite, codeMagasin, nomProduit)
     }
 
     /** Un nombre est rendu sous sa forme textuelle : un code purement numérique reste lisible. */

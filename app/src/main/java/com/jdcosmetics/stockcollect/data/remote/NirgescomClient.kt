@@ -348,9 +348,10 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
     /**
      * `GET /stock?magasin=<code>` — le stock réel du dépôt [magasinCode] (SPEC §9, TASK-20).
      *
-     * `magasin` est le **seul** paramètre envoyé (la route accepte aussi `code_produit`, dont
-     * l'app n'a pas l'usage : elle télécharge le bloc puis consulte hors ligne). Le code est
-     * encodé dans l'URL ([ReponsesNirgescom.cheminStock]) : c'est un texte opaque.
+     * `magasin` est le **seul** paramètre envoyé : la tablette télécharge le bloc puis consulte
+     * hors ligne. (La consultation en ligne, sans copie, passe par [consulterStockDepot] et
+     * [consulterStockArticle].) Le code est encodé dans l'URL ([ReponsesNirgescom.cheminStock]) :
+     * c'est un texte opaque.
      *
      * Même mécanique que le catalogue — même délai de lecture, `ETag` rejoué en
      * `If-None-Match` quand [etag] n'est pas vide, corps lu en flux ([DecodageStock]) : un dépôt
@@ -358,6 +359,25 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
      */
     suspend fun recupererStock(magasinCode: String, etag: String): ResultatReferentiel<StockDistant> =
         recupererReferentiel(ReponsesNirgescom.cheminStock(magasinCode), etag) { lecteur ->
+            DecodageStock.lire(lecteur)
+        }
+
+    /**
+     * `GET /stock?magasin=<code>` **en ligne** (TASK-23) : le stock de n'importe quel dépôt, la clé
+     * ne restreignant pas `/stock` (SPEC §9). Jamais d'`ETag` : rien n'est gardé, chaque
+     * consultation relit le serveur. Le corps est le même que pour [recupererStock].
+     */
+    suspend fun consulterStockDepot(magasinCode: String): ResultatReferentiel<StockDistant> =
+        recupererReferentiel(ReponsesNirgescom.cheminStock(magasinCode), "") { lecteur ->
+            DecodageStock.lire(lecteur)
+        }
+
+    /**
+     * `GET /stock?code_produit=<code>` **en ligne** (TASK-23) : un article dans tous les dépôts,
+     * une ligne par dépôt. Sans `ETag`, rien n'est gardé.
+     */
+    suspend fun consulterStockArticle(codeProduit: String): ResultatReferentiel<StockDistant> =
+        recupererReferentiel(ReponsesNirgescom.cheminStockArticle(codeProduit), "") { lecteur ->
             DecodageStock.lire(lecteur)
         }
 
