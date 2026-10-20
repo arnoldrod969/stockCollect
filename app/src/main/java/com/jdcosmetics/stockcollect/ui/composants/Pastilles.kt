@@ -1,0 +1,99 @@
+package com.jdcosmetics.stockcollect.ui.composants
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
+import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
+import com.jdcosmetics.stockcollect.ui.theme.CouleurStatut
+import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
+
+/**
+ * Libellé court d'un `StatutSession`, pour une pastille. Un statut inconnu s'affiche tel quel.
+ */
+fun libelleStatutSession(statut: String): String = when (statut) {
+    StatutSession.BROUILLON -> "Brouillon"
+    StatutSession.CLOTUREE -> "Clôturée"
+    StatutSession.EXPORTEE -> "Exportée"
+    else -> statut
+}
+
+/**
+ * Pastille tonale générique : [libelle] sur le conteneur de [couleur], ou sur le neutre
+ * `surfaceContainerHighest` quand [couleur] est `null`. Le libellé porte l'information, la couleur
+ * ne fait que l'appuyer (lisible sans distinguer les teintes).
+ */
+@Composable
+fun Pastille(libelle: String, couleur: CouleurStatut?, modifier: Modifier = Modifier) {
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = couleur?.conteneur ?: MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = couleur?.surConteneur ?: MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+    ) {
+        Text(
+            text = libelle,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/**
+ * Statut d'une session (`StatutSession.*`) : Brouillon ambre, Clôturée bleu, Exportée vert,
+ * couleurs de `StockCollectTheme.couleursStatut` (contraste vérifié en clair et en sombre).
+ */
+@Composable
+fun PastilleStatut(statut: String, modifier: Modifier = Modifier) {
+    Pastille(
+        libelle = libelleStatutSession(statut),
+        couleur = StockCollectTheme.couleursStatut.pourStatutSession(statut),
+        modifier = modifier,
+    )
+}
+
+/**
+ * Statut d'envoi à Nirgescom (`StatutSync.*`), colonne distincte du statut de session : une
+ * session peut être exportée **et** envoyée. Envoyée sarcelle, échec rouge, pas encore envoyée
+ * neutre. Libellés de `StatutSync.label` (vocabulaire de l'envoi), sauf [libelle] fourni — par
+ * exemple le message d'erreur court d'un échec.
+ */
+@Composable
+fun PastilleEnvoi(statutSync: String, modifier: Modifier = Modifier, libelle: String? = null) {
+    val couleurs = StockCollectTheme.couleursStatut
+    val couleur = when (statutSync) {
+        StatutSync.SYNCHRONISEE -> couleurs.synchronisee
+        StatutSync.ECHEC_SYNC -> couleurs.erreur
+        else -> null
+    }
+    Pastille(libelle = libelle ?: StatutSync.label(statutSync), couleur = couleur, modifier = modifier)
+}
+
+@ApercusClairSombre
+@Composable
+private fun ApercuPastilles() {
+    StockCollectTheme {
+        Surface {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PastilleStatut(StatutSession.BROUILLON)
+                    PastilleStatut(StatutSession.CLOTUREE)
+                    PastilleStatut(StatutSession.EXPORTEE)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PastilleEnvoi(StatutSync.NON_SYNCHRONISEE)
+                    PastilleEnvoi(StatutSync.SYNCHRONISEE)
+                }
+                PastilleEnvoi(StatutSync.ECHEC_SYNC)
+            }
+        }
+    }
+}

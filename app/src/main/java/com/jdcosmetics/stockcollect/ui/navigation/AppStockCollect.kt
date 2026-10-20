@@ -1,0 +1,229 @@
+package com.jdcosmetics.stockcollect.ui.navigation
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.jdcosmetics.stockcollect.ui.accueil.grapheAccueil
+import com.jdcosmetics.stockcollect.ui.composants.BandeauDefaults
+import com.jdcosmetics.stockcollect.ui.composants.LocalAnimationsReduites
+import com.jdcosmetics.stockcollect.ui.composants.lireAnimationsReduites
+import com.jdcosmetics.stockcollect.ui.historique.grapheSessions
+import com.jdcosmetics.stockcollect.ui.parametres.grapheReglagesEtStock
+import com.jdcosmetics.stockcollect.ui.session.grapheSession
+
+/** Une destination de la barre / du rail de navigation. */
+internal data class DestinationPrincipale(
+    val route: String,
+    val libelle: String,
+    val iconeChoisie: ImageVector,
+    val icone: ImageVector,
+)
+
+/** Les quatre onglets, dans l'ordre de [Routes.PRINCIPALES]. */
+internal val DESTINATIONS_PRINCIPALES = listOf(
+    DestinationPrincipale(Routes.ACCUEIL, "Accueil", Icons.Filled.Home, Icons.Outlined.Home),
+    DestinationPrincipale(Routes.SESSIONS, "Sessions", Icons.Filled.DateRange, Icons.Outlined.DateRange),
+    DestinationPrincipale(Routes.STOCK, "Stock", Icons.AutoMirrored.Filled.List, Icons.AutoMirrored.Outlined.List),
+    DestinationPrincipale(Routes.REGLAGES, "Réglages", Icons.Filled.Settings, Icons.Outlined.Settings),
+)
+
+/** Tag de test d'un onglet : `nav_accueil`, `nav_sessions`… */
+fun tagOngletNavigation(route: String): String = "nav_$route"
+
+/** Largeur à partir de laquelle la barre du bas devient un rail latéral (tablette, paysage). */
+private const val LARGEUR_RAIL_DP = 600
+
+/**
+ * Racine de l'interface (TASK-25) : `NavHost` + navigation adaptative, sans `Scaffold` (chaque
+ * écran a le sien, avec son [BandeauEntete][com.jdcosmetics.stockcollect.ui.composants.BandeauEntete]).
+ *
+ * - Barre de navigation en bas sous 600 dp de large, rail à gauche au-delà ; affichée seulement
+ *   sur les quatre destinations principales, jamais en profondeur.
+ * - Les marges système consommées par la barre ou le rail sont retirées de celles que voient les
+ *   écrans : un `Scaffold` d'écran n'ajoute pas une deuxième marge basse au-dessus de la barre.
+ * - Fournit [LocalAnimationsReduites] (relu à chaque retour au premier plan) et règle les icônes
+ *   des barres système sur la teinte du bandeau.
+ *
+ * Le `NavHost` n'appelle que quatre fonctions, chacune dans son propre fichier : [grapheAccueil],
+ * [grapheSession], [grapheSessions], [grapheReglagesEtStock].
+ */
+@Composable
+fun AppStockCollect(
+    modifier: Modifier = Modifier,
+    nav: NavHostController = rememberNavController(),
+) {
+    val contexte = LocalContext.current
+    var reduites by remember { mutableStateOf(lireAnimationsReduites(contexte)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reduites = lireAnimationsReduites(contexte) }
+
+    IconesBarresSysteme()
+
+    val entree by nav.currentBackStackEntryAsState()
+    val destination = entree?.destination
+    val afficherNavigation = destination == null || Routes.estPrincipale(destination.route)
+    val rail = LocalConfiguration.current.screenWidthDp >= LARGEUR_RAIL_DP
+    val decalage = with(LocalDensity.current) { 30.dp.roundToPx() }
+    val transitions = remember(reduites, decalage) { TransitionsNavigation(reduites, decalage) }
+
+    val margesConsommees = when {
+        !afficherNavigation -> WindowInsets(0)
+        rail -> WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start)
+        else -> WindowInsets.navigationBars
+    }
+
+    CompositionLocalProvider(LocalAnimationsReduites provides reduites) {
+        Surface(color = MaterialTheme.colorScheme.background, modifier = modifier.fillMaxSize()) {
+            Box {
+                Row(Modifier.fillMaxSize()) {
+                    if (rail && afficherNavigation) {
+                        NavigationRail {
+                            Spacer(Modifier.height(8.dp))
+                            DESTINATIONS_PRINCIPALES.forEach { d ->
+                                val choisie = destination.estDans(d.route)
+                                NavigationRailItem(
+                                    selected = choisie,
+                                    onClick = { nav.naviguerVersPrincipale(d.route) },
+                                    icon = { Icon(if (choisie) d.iconeChoisie else d.icone, contentDescription = null) },
+                                    label = { Text(d.libelle) },
+                                    modifier = Modifier.testTag(tagOngletNavigation(d.route)),
+                                )
+                            }
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        NavHost(
+                            navController = nav,
+                            startDestination = Routes.ACCUEIL,
+                            enterTransition = transitions.entree,
+                            exitTransition = transitions.sortie,
+                            popEnterTransition = transitions.entreeRetour,
+                            popExitTransition = transitions.sortieRetour,
+                            modifier = Modifier
+                                .weight(1f)
+                                .consumeWindowInsets(margesConsommees),
+                        ) {
+                            grapheAccueil(nav)
+                            grapheSession(nav)
+                            grapheSessions(nav)
+                            grapheReglagesEtStock(nav)
+                        }
+                        if (!rail && afficherNavigation) {
+                            NavigationBar {
+                                DESTINATIONS_PRINCIPALES.forEach { d ->
+                                    val choisie = destination.estDans(d.route)
+                                    NavigationBarItem(
+                                        selected = choisie,
+                                        onClick = { nav.naviguerVersPrincipale(d.route) },
+                                        icon = { Icon(if (choisie) d.iconeChoisie else d.icone, contentDescription = null) },
+                                        label = { Text(d.libelle) },
+                                        modifier = Modifier.testTag(tagOngletNavigation(d.route)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (rail && afficherNavigation) {
+                    // Le bandeau des écrans s'arrête au rail : la barre d'état garde la teinte du
+                    // bandeau sur toute la largeur, sinon l'heure (à gauche, au-dessus du rail)
+                    // serait claire sur fond clair.
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(BandeauDefaults.conteneur),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun NavDestination?.estDans(route: String): Boolean =
+    this?.hierarchy?.any { it.route == route } == true
+
+/**
+ * Icônes de la barre d'état claires ou sombres selon la teinte du bandeau qui passe dessous
+ * (et non selon le mode sombre, que `enableEdgeToEdge` suit par défaut) ; celles de la barre de
+ * navigation selon le fond.
+ */
+@Composable
+private fun IconesBarresSysteme() {
+    val vue = LocalView.current
+    if (vue.isInEditMode) return
+    val statutClair = BandeauDefaults.conteneur.luminance() > 0.5f
+    val navigationClaire = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    SideEffect {
+        val fenetre = vue.context.trouverActivite()?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(fenetre, vue).apply {
+            isAppearanceLightStatusBars = statutClair
+            isAppearanceLightNavigationBars = navigationClaire
+        }
+    }
+}
+
+private tailrec fun Context.trouverActivite(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.trouverActivite()
+    else -> null
+}

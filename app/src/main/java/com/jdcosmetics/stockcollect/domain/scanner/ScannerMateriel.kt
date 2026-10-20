@@ -14,18 +14,16 @@ import javax.inject.Singleton
  * publiés sur [codes]. Modèle de scanner inconnu par décision utilisateur — seule hypothèse : il
  * tape le code puis Entrée (ou Tab). La reconnaissance elle-même est dans [DetecteurScanClavier].
  *
- * **Pas encore branché.** Pour l'activer, dans l'activité (Hilt) :
+ * **Branché** (TASK-25) dans `MainActivity.dispatchKeyEvent` :
  *
  * ```
- * @Inject lateinit var scannerMateriel: ScannerMateriel
- *
  * override fun dispatchKeyEvent(event: KeyEvent): Boolean =
  *     scannerMateriel.intercepter(event, saisieTexteActive()) || super.dispatchKeyEvent(event)
  * ```
  *
- * puis, dans l'écran qui accepte un scan, collecter `scannerMateriel.codes` pendant qu'il est
- * visible (`repeatOnLifecycle(STARTED)` ou `LaunchedEffect`) et passer chaque code au même chemin
- * que la caméra (`ScanViewModel.onCodeBarreDetecte`). `codes` est un flux chaud **sans rejeu** : un
+ * Un écran Compose qui accepte un scan appelle `CollecterScansMateriels { code -> … }`
+ * (`ui/composants/ScansMateriels.kt`), qui collecte [codes] tant que sa destination est
+ * `RESUMED`, et passe chaque code au même chemin que la caméra. `codes` est un flux chaud **sans rejeu** : un
  * scan fait alors qu'aucun écran n'écoute est perdu, ce qui est voulu (pas de code fantôme
  * appliqué plus tard à la mauvaise session).
  *

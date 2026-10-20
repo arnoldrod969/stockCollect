@@ -11,24 +11,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.databinding.ItemLigneCollecteBinding
 import com.jdcosmetics.stockcollect.util.FormatUtils
-
-/**
- * La quantité à écrire pour le texte du champ, ou `null` s'il n'y a rien à écrire.
- *
- * Le champ affiche la quantité arrondie à une décimale : relire ce texte sans que l'utilisateur
- * l'ait touché réécrivait 1.25 en 1.3 au simple passage du focus. D'où [modifiee] : seul un champ
- * réellement édité depuis le bind est écrit. Comparer au texte affiché ne suffisait pas — retaper
- * exactement « 1.3 » pour corriger un 1.2999999999999998 (2.3 puis « − ») n'écrivait alors rien,
- * et la valeur restait non envoyable après une clôture irréversible.
- *
- * Fonction pure, hors du ViewHolder, pour être testée sans Android (LignesCollecteAdapterTest).
- */
-internal fun quantiteAEcrire(saisie: String?, quantiteEnBase: Double, modifiee: Boolean): Double? {
-    if (!modifiee) return null
-    val q = saisie?.trim().orEmpty().toDoubleOrNull() ?: return null
-    // Normalisée comme elle sera écrite : 1.2345 tapé sur une ligne à 1.235 ne change rien.
-    return FormatUtils.normaliserQuantite(q).takeIf { it >= 0 && it != quantiteEnBase }
-}
+import com.jdcosmetics.stockcollect.util.quantiteAEcrire
 
 class LignesCollecteAdapter(
     private val onQuantiteChanged: (LigneCollecteEntity, Double) -> Unit,

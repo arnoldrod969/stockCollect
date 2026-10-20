@@ -43,4 +43,8 @@
     <color name="scan_label_scrim">#CC000000</color>
     <color name="scan_corner">#185FA5</color>
     <color name="scan_line">#99185FA5</color>
+
+    <!-- Fond de la fenêtre avant la première image Compose : `background` M3 du bleu JD.
+         Variante sombre dans values-night. -->
+    <color name="fond_fenetre">#F9F9FF</color>
 </resources>

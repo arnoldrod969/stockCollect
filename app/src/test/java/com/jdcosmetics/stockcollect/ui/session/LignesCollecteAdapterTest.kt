@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.util.quantiteAEcrire
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
