@@ -18,10 +18,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
-import com.jdcosmetics.stockcollect.R
 import com.jdcosmetics.stockcollect.databinding.FragmentScanBinding
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.concurrent.ExecutorService
@@ -36,6 +32,9 @@ class ScanFragment : Fragment() {
     private val viewModel: ScanViewModel by viewModels()
     private lateinit var cameraExecutor: ExecutorService
     private var camera: Camera? = null
+
+    /** Un seul client ML Kit pour toute la vie de la vue, fermé dans [onDestroyView]. */
+    private var analyseur: AnalyseurCodeBarres? = null
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -54,6 +53,7 @@ class ScanFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         cameraExecutor = Executors.newSingleThreadExecutor()
+        analyseur = AnalyseurCodeBarres { codeBarre -> viewModel.onCodeBarreDetecte(codeBarre) }
         setupListeners()
         observeViewModel()
         verifierPermissionCamera()
@@ -113,6 +113,7 @@ class ScanFragment : Fragment() {
         val cameraProviderFuture = ProcessCameraProvider.getInstance(requireContext())
         cameraProviderFuture.addListener({
             if (_binding == null) return@addListener
+            val analyseurCourant = analyseur ?: return@addListener
             val cameraProvider = cameraProviderFuture.get()
 
             val preview = Preview.Builder().build().also {
@@ -122,11 +123,7 @@ class ScanFragment : Fragment() {
             val imageAnalyzer = ImageAnalysis.Builder()
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
-                .also { analysis ->
-                    analysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                        analyserImage(imageProxy)
-                    }
-                }
+                .also { analysis -> analysis.setAnalyzer(cameraExecutor, analyseurCourant) }
 
             try {
                 cameraProvider.unbindAll()
@@ -142,27 +139,6 @@ class ScanFragment : Fragment() {
         }, ContextCompat.getMainExecutor(requireContext()))
     }
 
-    @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
-    private fun analyserImage(imageProxy: ImageProxy) {
-        val mediaImage = imageProxy.image ?: run {
-            imageProxy.close()
-            return
-        }
-
-        val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-        val scanner = BarcodeScanning.getClient()
-
-        scanner.process(image)
-            .addOnSuccessListener { barcodes ->
-                barcodes.firstOrNull()?.rawValue?.let { codeBarre ->
-                    viewModel.onCodeBarreDetecte(codeBarre)
-                }
-            }
-            .addOnCompleteListener {
-                imageProxy.close()
-            }
-    }
-
     private fun vibrer(longue: Boolean = false) {
         val vibrator = requireContext().getSystemService(Vibrator::class.java)
         val duree = if (longue) 300L else 80L
@@ -171,6 +147,8 @@ class ScanFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        analyseur?.fermer()
+        analyseur = null
         cameraExecutor.shutdown()
         _binding = null
     }

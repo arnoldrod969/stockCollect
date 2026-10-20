@@ -46,6 +46,14 @@ android {
     buildFeatures {
         viewBinding = true
         buildConfig = true
+        // Compose cohabite avec ViewBinding le temps de la refonte (TASK-24) : les fragments
+        // actuels restent tels quels, les écrans Compose arriveront à côté.
+        compose = true
+    }
+
+    composeOptions {
+        // Lié à la version de Kotlin (1.9.23 → 1.5.11) : voir gradle/libs.versions.toml.
+        kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get()
     }
 
     // MigrationTestHelper lit les schémas exportés depuis les assets du test instrumenté.
@@ -73,6 +81,24 @@ dependencies {
     // Navigation
     implementation(libs.androidx.navigation.fragment.ktx)
     implementation(libs.androidx.navigation.ui.ktx)
+
+    // Jetpack Compose (TASK-24) — toutes les versions androidx.compose viennent du BOM.
+    // Pas de material-icons-extended (plusieurs Mo avant R8) : les icônes de base suffisent.
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.runtime.livedata)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    // Fournit l'activité vide que createComposeRule() lance ; inutile hors debug.
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     // Room (SQLite)
     implementation(libs.androidx.room.runtime)
@@ -106,6 +132,8 @@ dependencies {
     // MigrationTestHelper : rejoue une migration sur une vraie base et la confronte au schéma
     // exporté. Seul moyen de prouver qu'une migration ne casse pas les tablettes déjà déployées.
     androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(composeBom)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }
 
 // Supprime les warnings kapt inutiles
