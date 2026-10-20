@@ -1,11 +1,11 @@
 ---
 id: TASK-16
 title: Importer le catalogue et les codes-barres depuis l'API Nirgescom
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-09-25 10:49'
-updated_date: '2026-09-25 11:44'
+updated_date: '2026-10-20 14:54'
 labels: []
 dependencies:
   - TASK-11
@@ -25,7 +25,7 @@ Aujourd'hui le catalogue et la table de correspondance art_codebarre ne viennent
 <!-- AC:BEGIN -->
 - [x] #1 Depuis l'ecran d'import, l'utilisateur peut mettre a jour le catalogue depuis l'API (GET /catalog), avec ETag : un 304 est un succes sans reecriture
 - [x] #2 Le catalogue recu de l'API passe par la meme analyse et le meme arbitrage des conflits de codes-barres que l'import CSV, avant toute ecriture
-- [ ] #3 L'utilisateur peut mettre a jour les codes-barres secondaires depuis l'API (GET /codes-barres), avec les memes controles que l'import CSV de correspondance (regle un code-barre = un article)
+- [x] #3 L'utilisateur peut mettre a jour les codes-barres secondaires depuis l'API (GET /codes-barres), avec les memes controles que l'import CSV de correspondance (regle un code-barre = un article)
 - [x] #4 Une reponse vide de GET /codes-barres n'efface pas la correspondance existante ; l'utilisateur est informe
 - [x] #5 Les imports CSV restent disponibles et inchanges pour un usage hors ligne
 - [x] #6 Les erreurs reseau et HTTP (401, 403, 500, 503) ont un message propre, sur le modele de ReponsesNirgescom, couvert par des tests JVM sans appel reseau reel
@@ -58,4 +58,12 @@ Constats et decisions (implementation) :
 
 Revue : ajout d'un seul import a la fois sur l'ecran (ImportCatalogueViewModel.importEnCours) contre un ETag de codes-barres perime apres deux imports concurrents ; ETag du catalogue efface apres un arbitrage 'Ignorer' avec conflits (test catalogue_conflitImporteSansCodeBarre_etagEnregistre et assertion ajoutee). Emulateur : boutons Nirgescom masques et message vers Parametres quand rien n'est regle. Verification 25/09 : testDebugUnitTest, lintDebug et assembleRelease OK ; connectedDebugAndroidTest 67/67 sur emulateur (127.0.0.1:21503).
 AC3 laisse ouvert : l'ecart 'codes-barres d'articles hors depot ecartes au lieu d'etre des erreurs' (source API seulement) attend la validation de l'utilisateur.
+
+Decision utilisateur (20/10) pour AC3 : GET /codes-barres ne porte aucune indication de depot (code_barre, code_produit seulement), le seul critere possible est la presence de l'article au catalogue de la tablette. Un couple dont l'article est absent est ignore et compte, pas en erreur : valide. Limite acceptee : l'app ne distingue pas 'article d'un autre depot' de 'catalogue pas a jour' ; mettre a jour le catalogue avant les codes-barres. Verification 20/10 : ImportNirgescomTest 17/17 ; ImportNirgescomServiceTest (codesBarres_articlesDAutresDepots_ecartesSansFaireTomberLImport, codesBarres_toutHorsCatalogue_correspondanceConservee, codesBarres_remplacementComplet_etRegleUnCodeBarreUnArticle) passe dans le run instrumente du 25/09 (98/98).
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Catalogue (GET /catalog) et codes-barres secondaires (GET /codes-barres) importables depuis l'ecran d'import, avec ETag, par les memes analyses, seuil de 10 % et arbitrage que les imports CSV, qui restent inchanges. Reponse vide de codes-barres = correspondance conservee ; codes-barres d'articles absents du catalogue local ignores et comptes (decision utilisateur du 20/10). Verifie par tests JVM (ImportNirgescomTest, ReponsesNirgescomTest) et instrumentes Room en memoire (ImportNirgescomServiceTest, ImportCatalogueTest) ; reste a faire un essai sur l'API reelle.
+<!-- SECTION:FINAL_SUMMARY:END -->
