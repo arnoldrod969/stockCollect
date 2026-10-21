@@ -10,14 +10,20 @@ import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
+import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
+import com.jdcosmetics.stockcollect.domain.service.BarcodeScanService
 import com.jdcosmetics.stockcollect.domain.service.InfoStock
+import com.jdcosmetics.stockcollect.domain.service.ResolutionResult
 import com.jdcosmetics.stockcollect.domain.service.NumeroDocument
 import com.jdcosmetics.stockcollect.domain.service.StockNirgescom
 import com.jdcosmetics.stockcollect.domain.service.StockNirgescomService
 import com.jdcosmetics.stockcollect.domain.service.ValidationEnvoi
+import com.jdcosmetics.stockcollect.util.FormatUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 sealed class SaisieUiState {
@@ -50,11 +56,51 @@ sealed class SaisieUiState {
     data class Erreur(val message: String) : SaisieUiState()
 }
 
+/**
+ * Retour d'un scan ou d'un ajout sur l'écran de saisie (TASK-25), à rendre **une fois** : bip,
+ * vibration, ligne mise en évidence, Snackbar. File d'attente plutôt qu'état unique : deux scans
+ * de douchette dans la même image ne doivent pas en perdre un. Chaque retour a un [jeton] unique,
+ * que l'écran rend par [SaisieViewModel.retourTraite] une fois affiché.
+ */
+sealed class RetourSaisie {
+    abstract val jeton: Long
+
+    /** Article compté ou ajouté : [annulation] défait exactement cet ajout. */
+    data class Ajoute(
+        override val jeton: Long,
+        val nomProduit: String,
+        val annulation: AnnulationAjout,
+    ) : RetourSaisie()
+
+    /** Pré-commande : article reconnu, la feuille de quantité s'ouvre ([SaisieViewModel.articleAQuantifier]). */
+    data class Reconnu(override val jeton: Long) : RetourSaisie()
+
+    /** Code-barres absent du catalogue et des codes secondaires. */
+    data class Inconnu(override val jeton: Long, val codeBarre: String) : RetourSaisie()
+
+    /** Article refusé ([SaisieViewModel.ajoutRefuse] porte la raison). */
+    data class Refuse(override val jeton: Long) : RetourSaisie()
+}
+
+/**
+ * Article de pré-commande en attente de sa quantité (feuille « Ajouter à la commande »). Le prix
+ * montré est celui qui sera **figé** : celui de la ligne si l'article est déjà dans la commande
+ * (un cumul garde le prix déjà figé), sinon le prix rayon actuel.
+ */
+data class ArticleAQuantifier(
+    val article: ArticleEntity,
+    val codeBarre: String?,
+    val prixFige: Double?,
+    val quantiteDejaCommandee: Double?,
+    val libelleStock: String,
+)
+
 @HiltViewModel
 class SaisieViewModel @Inject constructor(
     private val repository: SessionRepository,
     private val parametres: ParametresSync,
-    private val stockService: StockNirgescomService
+    private val stockService: StockNirgescomService,
+    private val scanService: BarcodeScanService
 ) : ViewModel() {
 
     /** Le dépôt réglé, tel qu'il sera inscrit dans la session. Vide si rien n'est configuré. */
@@ -206,7 +252,7 @@ class SaisieViewModel @Inject constructor(
 
     /** Même ordre que [chargerSessionExistante], et même garde contre un changement de session. */
     private suspend fun reprendre(idSession: Long) {
-        _idSessionCourante = idSession
+        changerDeSession(idSession)
         observerLignes(idSession)
         chargerSession(idSession)
         if (idSession == _idSessionCourante) _uiState.value = SaisieUiState.SessionCreee(idSession)
@@ -218,11 +264,24 @@ class SaisieViewModel @Inject constructor(
      * revenaient, et le premier pouvait l'emporter — liste de A affichée sous la session B.
      */
     fun chargerSessionExistante(idSession: Long) {
-        _idSessionCourante = idSession
+        changerDeSession(idSession)
         observerLignes(idSession)
         viewModelScope.launch {
             chargerSession(idSession)
         }
+    }
+
+    /**
+     * L'ordre « derniers touchés », la feuille de quantité et les retours en attente appartiennent
+     * à une session : ils ne suivent pas l'utilisateur dans une autre.
+     */
+    private fun changerDeSession(idSession: Long) {
+        if (idSession != _idSessionCourante) {
+            _recents.value = emptyList()
+            _articleAQuantifier.value = null
+            _retours.value = emptyList()
+        }
+        _idSessionCourante = idSession
     }
 
     /** Une lecture revenue après un changement de session ne doit pas écraser la courante. */
@@ -283,10 +342,8 @@ class SaisieViewModel @Inject constructor(
         val commande = _sessionCourante.value?.typeOperation == TypeOperation.COMMANDE
         val dejaPresent = _lignes.value.orEmpty().any { it.codeProduit == article.codeProduit }
         if (commande && !dejaPresent) {
-            ValidationEnvoi.problemePrix(article.prix)?.let { probleme ->
-                _ajoutRefuse.value = "« ${article.nomProduit} » (${article.codeProduit}) ne peut " +
-                    "pas entrer dans une pré-commande : son prix $probleme. Le prix se corrige " +
-                    "dans Nirgescom, puis mettez à jour le catalogue de la tablette."
+            refusPrix(article)?.let { refus ->
+                _ajoutRefuse.value = refus
                 return
             }
         }
@@ -294,6 +351,206 @@ class SaisieViewModel @Inject constructor(
             repository.ajouterLigne(idSession, article, codeBarreScanne, quantite)
             chargerSession(idSession)
         }
+    }
+
+    /** Pourquoi [article] ne peut pas entrer dans une pré-commande (prix que l'API refuserait). */
+    private fun refusPrix(article: ArticleEntity): String? =
+        ValidationEnvoi.problemePrix(article.prix)?.let { probleme ->
+            "« ${article.nomProduit} » (${article.codeProduit}) ne peut " +
+                "pas entrer dans une pré-commande : son prix $probleme. Le prix se corrige " +
+                "dans Nirgescom, puis mettez à jour le catalogue de la tablette."
+        }
+
+    // ---- Écran de saisie Compose (TASK-25) : scan = +1, feuille de pré-commande, Annuler ----
+
+    /**
+     * Les scans sont traités **un par un** : `ajouterLigne` lit puis écrit, et deux scans du même
+     * article entrelacés (douchette en rafale) perdraient un +1.
+     */
+    private val verrouScans = Mutex()
+
+    private var prochainJeton = 0L
+
+    private val _retours = MutableLiveData<List<RetourSaisie>>(emptyList())
+    val retours: LiveData<List<RetourSaisie>> = _retours
+
+    /** L'écran a rendu ce retour (bip, Snackbar…) : il sort de la file. */
+    fun retourTraite(jeton: Long) {
+        _retours.value = _retours.value.orEmpty().filter { it.jeton != jeton }
+    }
+
+    private fun publier(fabrique: (Long) -> RetourSaisie) {
+        val retour = fabrique(prochainJeton++)
+        _retours.value = _retours.value.orEmpty() + retour
+    }
+
+    /** Articles touchés en dernier par un ajout, le plus récent d'abord ([ordonnerLignes]). */
+    private val _recents = MutableLiveData<List<String>>(emptyList())
+    val recents: LiveData<List<String>> = _recents
+
+    private val _articleAQuantifier = MutableLiveData<ArticleAQuantifier?>(null)
+    val articleAQuantifier: LiveData<ArticleAQuantifier?> = _articleAQuantifier
+
+    /** Feuille de quantité refermée sans ajout. */
+    fun fermerFeuilleCommande() { _articleAQuantifier.value = null }
+
+    /**
+     * Un code lu par la caméra ou la douchette. Inventaire : +1 sur l'article, sans quitter
+     * l'écran. Pré-commande : la feuille de quantité s'ouvre. Code inconnu : retour distinct,
+     * aucune création d'article (impasse voulue, CLAUDE.md).
+     *
+     * Ignoré pendant qu'une feuille de quantité est ouverte : la quantité en cours de choix ne
+     * doit pas être remplacée par l'article suivant sans que l'utilisateur l'ait confirmée.
+     */
+    fun traiterCode(code: String) {
+        val idSession = _idSessionCourante
+        if (idSession < 0 || code.isBlank()) return
+        viewModelScope.launch {
+            verrouScans.withLock {
+                if (_articleAQuantifier.value != null) return@withLock
+                when (val resolution = scanService.resoudre(code)) {
+                    is ResolutionResult.NonTrouve ->
+                        publier { RetourSaisie.Inconnu(it, resolution.codeBarre) }
+                    is ResolutionResult.Trouve ->
+                        articleChoisi(idSession, resolution.article, resolution.codeBarre)
+                }
+            }
+        }
+    }
+
+    /**
+     * Article choisi dans la recherche : même chemin qu'un scan (+1 en inventaire, feuille de
+     * quantité en pré-commande), sans code-barres scanné.
+     */
+    fun choisirArticle(article: ArticleEntity) {
+        val idSession = _idSessionCourante
+        if (idSession < 0) return
+        viewModelScope.launch {
+            verrouScans.withLock {
+                if (_articleAQuantifier.value != null) return@withLock
+                articleChoisi(idSession, article, null)
+            }
+        }
+    }
+
+    private suspend fun articleChoisi(idSession: Long, article: ArticleEntity, codeBarre: String?) {
+        val session = _sessionCourante.value?.takeIf { it.idSession == idSession }
+            ?: repository.getById(idSession)
+        if (idSession != _idSessionCourante || session == null) return
+        // Une session clôturée ne bouge plus : rien n'y est ajouté, même par un scan tardif.
+        if (session.statut != StatutSession.BROUILLON) return
+        if (session.typeOperation == TypeOperation.COMMANDE) {
+            val existante = repository.getLigne(idSession, article.codeProduit)
+            if (existante == null) {
+                refusPrix(article)?.let { refus ->
+                    _ajoutRefuse.value = refus
+                    publier { RetourSaisie.Refuse(it) }
+                    return
+                }
+            }
+            val stock = stockService.infos(listOf(article.codeProduit))[article.codeProduit]
+            _articleAQuantifier.value = ArticleAQuantifier(
+                article = article,
+                codeBarre = codeBarre,
+                prixFige = existante?.prixVenteSnap ?: article.prix,
+                quantiteDejaCommandee = existante?.quantite,
+                libelleStock = StockNirgescom.libelle(stock ?: InfoStock.Inconnu)
+            )
+            publier { RetourSaisie.Reconnu(it) }
+        } else {
+            ajouterTrace(idSession, article, codeBarre, 1.0)
+        }
+    }
+
+    /**
+     * « Ajouter à la commande » de la feuille : la quantité choisie pour [enAttente], puis la
+     * feuille se ferme. L'article est passé par l'écran plutôt que relu ici : la feuille se
+     * referme (animation, `onDismissRequest`) avant l'appel, et [fermerFeuilleCommande] a pu
+     * remettre [articleAQuantifier] à `null` entre-temps — l'ajout confirmé ne doit pas se perdre.
+     */
+    fun ajouterALaCommande(enAttente: ArticleAQuantifier, quantite: Double) {
+        val idSession = _idSessionCourante
+        if (idSession < 0 || quantite <= 0.0) return
+        viewModelScope.launch {
+            verrouScans.withLock {
+                // Seule la feuille de cet article se ferme : un scan arrivé juste après a pu en
+                // ouvrir une autre, qui reste.
+                if (_articleAQuantifier.value == enAttente) _articleAQuantifier.value = null
+                // Le prix a été contrôlé à l'ouverture de la feuille ; rejoué ici, au cas où
+                // l'article serait sorti de la commande entre-temps (« Annuler », balayage).
+                if (repository.getLigne(idSession, enAttente.article.codeProduit) == null) {
+                    refusPrix(enAttente.article)?.let { refus ->
+                        _ajoutRefuse.value = refus
+                        publier { RetourSaisie.Refuse(it) }
+                        return@withLock
+                    }
+                }
+                ajouterTrace(idSession, enAttente.article, enAttente.codeBarre, quantite)
+            }
+        }
+    }
+
+    private suspend fun ajouterTrace(
+        idSession: Long,
+        article: ArticleEntity,
+        codeBarre: String?,
+        quantite: Double
+    ) {
+        val ajout = repository.ajouterLigneTracee(idSession, article, codeBarre, quantite)
+        _recents.value = toucher(_recents.value.orEmpty(), article.codeProduit)
+        chargerSession(idSession)
+        publier {
+            RetourSaisie.Ajoute(
+                jeton = it,
+                nomProduit = article.nomProduit,
+                annulation = AnnulationAjout(
+                    idLigne = ajout.idLigne,
+                    codeProduit = article.codeProduit,
+                    quantiteAjoutee = FormatUtils.normaliserQuantite(quantite),
+                    ligneCreee = ajout.creee
+                )
+            )
+        }
+    }
+
+    /** « Annuler » d'un ajout : défait exactement celui-là ([decisionAnnulation]). */
+    fun annulerAjout(annulation: AnnulationAjout) {
+        val idSession = _idSessionCourante
+        if (idSession < 0) return
+        viewModelScope.launch {
+            verrouScans.withLock {
+                val ligne = repository.getLignesSync(idSession)
+                    .firstOrNull { it.idLigne == annulation.idLigne }
+                when (val decision = decisionAnnulation(ligne?.quantite, annulation)) {
+                    DecisionAnnulation.Rien -> Unit
+                    DecisionAnnulation.Supprimer -> repository.supprimerLigne(ligne!!)
+                    is DecisionAnnulation.Remplacer ->
+                        repository.mettreAJourQuantite(ligne!!, decision.quantite)
+                }
+                chargerSession(idSession)
+            }
+        }
+    }
+
+    /** « Annuler » après un balayage : la ligne revient telle qu'elle était. */
+    fun restaurerLigne(ligne: LigneCollecteEntity) {
+        viewModelScope.launch {
+            verrouScans.withLock {
+                repository.restaurerLigne(ligne)
+                chargerSession(ligne.idSession)
+            }
+        }
+    }
+
+    /**
+     * Pourquoi une pré-commande ne pourrait pas être créée avec les réglages actuels (dépôt,
+     * identifiant de tablette), ou `null` : affiché sur la carte Pré-commande avant le geste.
+     */
+    fun refusReglagesCommande(): String? {
+        if (parametres.magasinLibelle.isBlank()) {
+            return "Aucun dépôt n'est réglé sur la tablette. Choisissez-le dans Réglages."
+        }
+        return NumeroDocument.problemeReglages(parametres.magasinCode, parametres.identifiantTablette)
     }
 
     fun mettreAJourQuantite(ligne: LigneCollecteEntity, nouvelleQuantite: Double) {

@@ -1,34 +1,515 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.jdcosmetics.stockcollect.ui.composants.EcranProvisoire
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
+import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
+import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
+import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
+import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
+import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
+import com.jdcosmetics.stockcollect.ui.composants.ChampRecherche
+import com.jdcosmetics.stockcollect.ui.composants.ChiffreCle
+import com.jdcosmetics.stockcollect.ui.composants.CollecterScansMateriels
+import com.jdcosmetics.stockcollect.ui.composants.EtatVide
+import com.jdcosmetics.stockcollect.ui.composants.MouvementStockCollect
+import com.jdcosmetics.stockcollect.ui.composants.animationsReduites
+import com.jdcosmetics.stockcollect.ui.composants.libelleStatutSession
+import com.jdcosmetics.stockcollect.ui.composants.rememberRetourScan
+import com.jdcosmetics.stockcollect.util.FormatUtils
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Au-delà, la saisie passe en deux volets : liste à gauche, scan et recherche à droite. */
+private const val LARGEUR_DEUX_VOLETS_DP = 600
 
 /**
- * Saisie : scan (caméra ou douchette) = +1, quantité corrigeable sur la ligne, Clôturer.
+ * Saisie : le cœur du comptage.
  *
- * **Bouchon** (TASK-25) : rend un écran provisoire pour que la navigation fonctionne de bout en
- * bout. Corps et signature à remplacer par l'écran réel ; ce fichier et le graphe qui l'appelle
- * appartiennent au même lot.
+ * - **Inventaire** : chaque scan (caméra ou douchette) compte +1 sans quitter l'écran — bip et
+ *   vibration, la ligne remonte en tête, s'éclaire et affiche « +1 » ~1,2 s, Snackbar « Annuler »
+ *   qui défait exactement ce +1. Un article choisi dans la recherche compte +1 de la même façon :
+ *   un seul geste à apprendre, et la quantité se corrige juste après sur la ligne, au stepper.
+ * - **Pré-commande** : le scan (ou le choix dans la recherche) ouvre la feuille de quantité, au
+ *   prix rayon figé.
+ * - Code inconnu : vibration distincte et Snackbar « Code-barres inconnu », avec « Rechercher »
+ *   pour chercher l'article par son nom — jamais d'impasse muette.
+ * - Ligne balayée : retirée tout de suite, Snackbar « Annuler » qui la remet telle quelle.
+ *
+ * @param cameraDisponible faux pour les tests (pas de demande de permission caméra).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EcranSaisie(
+    vm: SaisieViewModel,
     idSession: Long,
     onRetour: () -> Unit,
     onCloturee: (idSession: Long) -> Unit,
+    cameraDisponible: Boolean = true,
 ) {
-    EcranProvisoire(
-        titre = "Saisie",
-        sousTitre = "Session $idSession",
-        onRetour = onRetour,
+    val session by vm.sessionCourante.observeAsState()
+    val lignes by vm.lignes.observeAsState(emptyList())
+    val recents by vm.recents.observeAsState(emptyList())
+    val stockLignes by vm.stockLignes.observeAsState(emptyMap())
+    val resultats by vm.searchResults.observeAsState(emptyList())
+    val retours by vm.retours.observeAsState(emptyList())
+    val aQuantifier by vm.articleAQuantifier.observeAsState()
+    val ajoutRefuse by vm.ajoutRefuse.observeAsState()
+    val etat by vm.uiState.observeAsState(SaisieUiState.Idle)
+
+    val retourScan = rememberRetourScan()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val focusRecherche = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val reduites = animationsReduites
+
+    var recherche by rememberSaveable { mutableStateOf("") }
+    var rechercheFocalisee by remember { mutableStateOf(false) }
+    var feuilleCloture by rememberSaveable { mutableStateOf(false) }
+    var sessionVide by rememberSaveable { mutableStateOf(false) }
+    var clotureEnCours by remember { mutableStateOf(false) }
+    var parti by remember { mutableStateOf(false) }
+    /** Ligne mise en évidence : code produit, libellé affiché (« +1 »), jeton du retour. */
+    var evidence by remember { mutableStateOf<Triple<String, String, Long>?>(null) }
+    val (cameraDepliee, changerCamera) = rememberCameraDepliee()
+
+    // Ouverte directement (Accueil → Reprendre), la saisie charge sa session elle-même.
+    LaunchedEffect(idSession) {
+        if (vm.getIdSessionCourante() != idSession) vm.chargerSessionExistante(idSession)
+    }
+    // Le stock a pu être téléchargé pendant qu'on était ailleurs.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.rafraichirStock() }
+
+    val sessionCourante = session?.takeIf { it.idSession == idSession }
+    val commande = sessionCourante?.typeOperation == TypeOperation.COMMANDE
+
+    fun partirVersFin() {
+        if (parti) return
+        parti = true
+        onCloturee(idSession)
+    }
+
+    // Une session déjà clôturée ne se saisit plus : direction la fin de clôture.
+    LaunchedEffect(sessionCourante?.statut) {
+        if (sessionCourante != null && sessionCourante.statut != StatutSession.BROUILLON) partirVersFin()
+    }
+
+    LaunchedEffect(etat) {
+        when (etat) {
+            SaisieUiState.SessionCloturee -> {
+                clotureEnCours = false
+                feuilleCloture = false
+                vm.resetState()
+                partirVersFin()
+            }
+            is SaisieUiState.Erreur -> clotureEnCours = false
+            else -> Unit
+        }
+    }
+
+    LaunchedEffect(recherche) {
+        // Petite attente : on ne relance pas une requête à chaque lettre tapée.
+        delay(150)
+        vm.rechercherArticles(recherche.trim())
+    }
+
+    suspend fun montrerSnackbar(message: String, action: String?, onAction: () -> Unit) {
+        // Un nouveau retour remplace l'ancien : on ne fait pas attendre le magasinier qui enchaîne.
+        snackbar.currentSnackbarData?.dismiss()
+        val resultat = snackbar.showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Short)
+        if (resultat == SnackbarResult.ActionPerformed) onAction()
+    }
+
+    // Retours de scan : bip / vibration, mise en évidence et Snackbar dans le même passage.
+    LaunchedEffect(retours) {
+        retours.forEach { r ->
+            when (r) {
+                is RetourSaisie.Ajoute -> {
+                    retourScan.succes()
+                    val ajout = "+" + formatUnites(r.annulation.quantiteAjoutee)
+                    evidence = Triple(r.annulation.codeProduit, ajout, r.jeton)
+                    scope.launch {
+                        montrerSnackbar("${r.nomProduit} : $ajout", "Annuler") { vm.annulerAjout(r.annulation) }
+                    }
+                }
+                is RetourSaisie.Reconnu -> retourScan.succes()
+                is RetourSaisie.Inconnu -> {
+                    retourScan.inconnu()
+                    scope.launch {
+                        montrerSnackbar("Code-barres inconnu : ${r.codeBarre}", "Rechercher") {
+                            recherche = ""
+                            runCatching { focusRecherche.requestFocus() }
+                        }
+                    }
+                }
+                is RetourSaisie.Refuse -> retourScan.inconnu()
+            }
+            vm.retourTraite(r.jeton)
+        }
+    }
+
+    LaunchedEffect(evidence) {
+        if (evidence != null) {
+            delay(DUREE_MISE_EN_EVIDENCE_MS)
+            evidence = null
+        }
+    }
+
+    val ordonnees = remember(lignes, recents) { ordonnerLignes(lignes, recents) }
+    // La ligne qui vient d'être comptée passe en tête : on y remonte pour qu'elle se voie. Sans
+    // cela, la liste garde à l'écran l'ancienne première ligne et la nouvelle reste au-dessus.
+    val premiere = ordonnees.firstOrNull()?.codeProduit
+    LaunchedEffect(premiere, evidence?.third) {
+        val code = evidence?.first ?: return@LaunchedEffect
+        if (code == premiere && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
+            if (reduites) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+        }
+    }
+
+    // La douchette compte tant que l'écran est au premier plan et qu'aucun champ n'a le focus
+    // (sinon elle tape dans le champ, règle de ScannerMateriel).
+    CollecterScansMateriels { code -> vm.traiterCode(code) }
+
+    val unites = totalUnites(lignes)
+    val total = if (commande) totalIndicatif(lignes) else null
+
+    Scaffold(
+        topBar = {
+            BandeauEntete(
+                titre = sessionCourante?.let { TypeOperation.label(it.typeOperation) } ?: "Saisie",
+                sousTitre = sessionCourante?.let(::contexteSession),
+                onRetour = onRetour,
+                actions = {
+                    TextButton(
+                        onClick = {
+                            // Une quantité tapée sans « Entrée » s'écrit à la perte du focus.
+                            focus.clearFocus()
+                            if (lignes.isEmpty()) sessionVide = true else feuilleCloture = true
+                        },
+                        enabled = sessionCourante?.statut == StatutSession.BROUILLON,
+                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag(TagsSaisie.CLOTURER),
+                    ) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text("Clôturer")
+                    }
+                },
+                chiffreCle = {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ChiffreCle(lignes.size.toString(), if (lignes.size > 1) "articles" else "article")
+                        ChiffreCle(formatUnites(unites), libelleUnites(unites))
+                        if (total != null) ChiffreCle(FormatUtils.formatPrix(total), "indicatif")
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { marges ->
+        val deuxVolets = LocalConfiguration.current.screenWidthDp >= LARGEUR_DEUX_VOLETS_DP
+        val enRecherche = recherche.trim().length >= 2
+        // Caméra en pause derrière toute feuille ou tout dialogue : un code lu à travers ne doit
+        // rien compter que le magasinier ne voie.
+        val cameraActive = aQuantifier == null && !feuilleCloture && ajoutRefuse == null && !sessionVide &&
+            etat !is SaisieUiState.Erreur
+
+        val panneauScan: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BandeScan(
+                    cameraDisponible = cameraDisponible,
+                    cameraDepliee = cameraDepliee,
+                    onCameraDepliee = changerCamera,
+                    cameraActive = cameraActive,
+                    scannerPret = !rechercheFocalisee,
+                    hauteurCamera = if (deuxVolets) 240.dp else 160.dp,
+                    onCode = { code -> vm.traiterCode(code) },
+                )
+                ChampRecherche(
+                    valeur = recherche,
+                    onValeurChange = { recherche = it },
+                    indication = "Rechercher par nom ou code",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRecherche)
+                        .onFocusChanged { rechercheFocalisee = it.isFocused },
+                )
+            }
+        }
+
+        val choisir: (ArticleEntity) -> Unit = { article ->
+            recherche = ""
+            focus.clearFocus()
+            vm.choisirArticle(article)
+        }
+
+        val listeLignes: @Composable (Modifier) -> Unit = { modifier ->
+            ListeLignes(
+                lignes = ordonnees,
+                stock = stockLignes,
+                evidence = evidence,
+                commande = commande,
+                listState = listState,
+                onQuantite = { ligne, q -> vm.mettreAJourQuantite(ligne, q) },
+                onSupprimer = { ligne ->
+                    vm.supprimerLigne(ligne)
+                    scope.launch {
+                        montrerSnackbar("${ligne.nomProduitSnap} retiré", "Annuler") { vm.restaurerLigne(ligne) }
+                    }
+                },
+                modifier = modifier,
+            )
+        }
+
+        if (deuxVolets) {
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(marges),
+            ) {
+                listeLignes(Modifier.weight(1f).fillMaxHeight())
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(
+                    Modifier
+                        .width(380.dp)
+                        .fillMaxHeight()
+                        .padding(top = 16.dp),
+                ) {
+                    panneauScan(Modifier.padding(horizontal = 16.dp))
+                    if (enRecherche) {
+                        ListeResultats(resultats, vm, commande, choisir, Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(marges),
+            ) {
+                panneauScan(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+                if (enRecherche) {
+                    ListeResultats(resultats, vm, commande, choisir, Modifier.weight(1f))
+                } else {
+                    listeLignes(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+
+    aQuantifier?.let { enAttente ->
+        FeuilleQuantiteCommande(
+            enAttente = enAttente,
+            onAjouter = { q -> vm.ajouterALaCommande(enAttente, q) },
+            onFermer = vm::fermerFeuilleCommande,
+        )
+    }
+
+    if (feuilleCloture) {
+        FeuilleCloture(
+            session = sessionCourante,
+            lignes = ordonnees,
+            enCours = clotureEnCours,
+            onConfirmer = {
+                clotureEnCours = true
+                vm.cloturer()
+            },
+            onFermer = { feuilleCloture = false },
+        )
+    }
+
+    if (sessionVide) {
+        AlertDialog(
+            onDismissRequest = { sessionVide = false },
+            title = { Text("Aucun article dans cette session") },
+            text = {
+                Text(
+                    "Il n'y a rien à clôturer. Scannez un code-barres, ou cherchez un article par " +
+                        "son nom, pour l'ajouter à la session."
+                )
+            },
+            confirmButton = { TextButton(onClick = { sessionVide = false }) { Text("Continuer la saisie") } },
+        )
+    }
+
+    ajoutRefuse?.let { message ->
+        AlertDialog(
+            onDismissRequest = vm::resetAjoutRefuse,
+            title = { Text("Article non ajouté") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = vm::resetAjoutRefuse) { Text("Fermer") } },
+        )
+    }
+
+    (etat as? SaisieUiState.Erreur)?.let { erreur ->
+        AlertDialog(
+            onDismissRequest = vm::resetState,
+            title = { Text("La clôture n'a pas eu lieu") },
+            text = { Text(erreur.message) },
+            confirmButton = { TextButton(onClick = vm::resetState) { Text("Fermer") } },
+        )
+    }
+}
+
+/** « Dépôt · Brouillon », ou pour une pré-commande « Client · CMD-… · Brouillon ». */
+private fun contexteSession(session: SessionEntity): String {
+    val statut = libelleStatutSession(session.statut)
+    return if (session.typeOperation == TypeOperation.COMMANDE) {
+        listOfNotNull(session.nomClient, session.numDocument, statut).joinToString(" · ")
+    } else {
+        listOfNotNull(session.lieu?.takeIf { it.isNotBlank() } ?: "Sans dépôt", statut).joinToString(" · ")
+    }
+}
+
+@Composable
+private fun ListeLignes(
+    lignes: List<LigneCollecteEntity>,
+    stock: Map<String, String>,
+    evidence: Triple<String, String, Long>?,
+    commande: Boolean,
+    listState: LazyListState,
+    onQuantite: (LigneCollecteEntity, Double) -> Unit,
+    onSupprimer: (LigneCollecteEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (lignes.isEmpty()) {
+        Box(modifier.fillMaxWidth()) {
+            EtatVide(
+                icone = Icons.AutoMirrored.Filled.List,
+                titre = "Aucun article pour l'instant",
+                message = if (commande) {
+                    "Scannez un article ou cherchez-le par son nom : vous choisirez ensuite la " +
+                        "quantité commandée."
+                } else {
+                    "Scannez un code-barres : chaque scan compte 1. Vous pouvez aussi chercher un " +
+                        "article par son nom ; la quantité se corrige sur la ligne."
+                },
+            )
+        }
+        return
+    }
+    val reduites = animationsReduites
+    LazyColumn(
+        state = listState,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(TagsSaisie.LISTE),
     ) {
-        OutlinedButton(onClick = { onCloturee(idSession) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text("Clôturer (provisoire)")
+        items(lignes, key = { it.idLigne }) { ligne ->
+            Column(
+                Modifier.animateItem(
+                    fadeInSpec = tween(MouvementStockCollect.FONDU_COURT_MS),
+                    placementSpec = if (reduites) null else MouvementStockCollect.ressort(),
+                    fadeOutSpec = tween(MouvementStockCollect.FONDU_COURT_MS),
+                ),
+            ) {
+                LigneSaisieBalayable(
+                    ligne = ligne,
+                    libelleStock = stock[ligne.codeProduit],
+                    ajoutAffiche = evidence?.takeIf { it.first == ligne.codeProduit }?.second,
+                    onQuantite = { q -> onQuantite(ligne, q) },
+                    onSupprimer = { onSupprimer(ligne) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListeResultats(
+    resultats: List<ArticleEntity>,
+    vm: SaisieViewModel,
+    commande: Boolean,
+    onChoisir: (ArticleEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (resultats.isEmpty()) {
+        Box(modifier.fillMaxWidth()) {
+            EtatVide(
+                icone = Icons.Filled.Search,
+                titre = "Aucun article trouvé",
+                message = "Vérifiez l'orthographe ou cherchez par code produit. Un article absent " +
+                    "du catalogue se crée dans Nirgescom, puis mettez à jour le catalogue.",
+            )
+        }
+        return
+    }
+    LazyColumn(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .testTag(TagsSaisie.RESULTATS),
+    ) {
+        items(resultats, key = { it.codeProduit }) { article ->
+            ResultatRecherche(
+                article = article,
+                libelleStock = vm.libelleStockRecherche(article.codeProduit),
+                commande = commande,
+                onChoisir = { onChoisir(article) },
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }

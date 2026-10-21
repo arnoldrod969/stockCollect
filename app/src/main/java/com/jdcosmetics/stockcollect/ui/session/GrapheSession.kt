@@ -1,11 +1,14 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
+import com.jdcosmetics.stockcollect.ui.export.ExportViewModel
 import com.jdcosmetics.stockcollect.ui.navigation.Routes
 import com.jdcosmetics.stockcollect.ui.navigation.argumentIdSession
+import com.jdcosmetics.stockcollect.ui.navigation.entreeGrapheSession
 import com.jdcosmetics.stockcollect.ui.navigation.idSession
 import com.jdcosmetics.stockcollect.ui.navigation.retourDepuis
 import com.jdcosmetics.stockcollect.ui.navigation.revenirAccueil
@@ -26,7 +29,9 @@ import com.jdcosmetics.stockcollect.ui.navigation.revenirAccueil
 fun NavGraphBuilder.grapheSession(nav: NavHostController) {
     navigation(startDestination = Routes.NOUVELLE_SESSION, route = Routes.GRAPHE_SESSION) {
         composable(Routes.NOUVELLE_SESSION) { entree ->
+            val vm: SaisieViewModel = hiltViewModel(entreeGrapheSession(nav, entree))
             EcranNouvelleSession(
+                vm = vm,
                 onRetour = { nav.retourDepuis(entree) },
                 onSessionCreee = { id ->
                     nav.navigate(Routes.saisie(id)) {
@@ -36,7 +41,9 @@ fun NavGraphBuilder.grapheSession(nav: NavHostController) {
             )
         }
         composable(Routes.SAISIE, arguments = argumentIdSession) { entree ->
+            val vm: SaisieViewModel = hiltViewModel(entreeGrapheSession(nav, entree))
             EcranSaisie(
+                vm = vm,
                 idSession = entree.idSession,
                 onRetour = { nav.retourDepuis(entree) },
                 onCloturee = { id ->
@@ -47,7 +54,11 @@ fun NavGraphBuilder.grapheSession(nav: NavHostController) {
             )
         }
         composable(Routes.FIN_SESSION, arguments = argumentIdSession) { entree ->
+            val vmFin: FinSessionViewModel = hiltViewModel()
+            val vmExport: ExportViewModel = hiltViewModel()
             EcranFinSession(
+                vmFin = vmFin,
+                vmExport = vmExport,
                 idSession = entree.idSession,
                 onTerminer = { nav.revenirAccueil() },
             )

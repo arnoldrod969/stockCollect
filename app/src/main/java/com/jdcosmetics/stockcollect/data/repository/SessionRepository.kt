@@ -154,6 +154,47 @@ class SessionRepository @Inject constructor(
         return id
     }
 
+    /**
+     * [ajouterLigne], en disant en plus si la ligne vient d'être **créée** ou si la quantité s'est
+     * ajoutée à une ligne existante : c'est ce qu'il faut savoir pour annuler exactement cet ajout
+     * (« Annuler » du scan +1 — retirer la ligne créée, ou retrancher la quantité ajoutée).
+     */
+    suspend fun ajouterLigneTracee(
+        idSession: Long,
+        article: ArticleEntity,
+        codeBarreScanne: String?,
+        quantite: Double
+    ): AjoutLigne {
+        val existait = ligneDao.getLigneBySessionAndProduit(idSession, article.codeProduit) != null
+        val id = ajouterLigne(idSession, article, codeBarreScanne, quantite)
+        return AjoutLigne(idLigne = id, creee = !existait)
+    }
+
+    /** La ligne de [codeProduit] dans la session, ou `null` : lecture ponctuelle, hors Flow. */
+    suspend fun getLigne(idSession: Long, codeProduit: String): LigneCollecteEntity? =
+        ligneDao.getLigneBySessionAndProduit(idSession, codeProduit)
+
+    /**
+     * Remet une ligne supprimée (« Annuler » après un balayage), **telle qu'elle était** : même
+     * quantité, même nom, même code-barres, même prix figé — rien n'est relu dans le catalogue,
+     * qui a pu changer entre-temps.
+     *
+     * Si l'article a été recompté entre la suppression et l'annulation, une ligne neuve existe
+     * déjà pour lui : la quantité restaurée s'y ajoute (une seule ligne par article, comme
+     * [ajouterLigne]), et la ligne existante garde son prix figé.
+     */
+    suspend fun restaurerLigne(ligne: LigneCollecteEntity) {
+        val existante = ligneDao.getLigneBySessionAndProduit(ligne.idSession, ligne.codeProduit)
+        if (existante != null) {
+            ligneDao.update(
+                existante.copy(quantite = FormatUtils.normaliserQuantite(existante.quantite + ligne.quantite))
+            )
+            return
+        }
+        ligneDao.insert(ligne.copy(quantite = FormatUtils.normaliserQuantite(ligne.quantite)))
+        sessionDao.updateNbLignes(ligne.idSession, ligneDao.countBySession(ligne.idSession))
+    }
+
     /** Saisie au clavier ou boutons ± de la liste : même normalisation que [ajouterLigne]. */
     suspend fun mettreAJourQuantite(ligne: LigneCollecteEntity, nouvelleQuantite: Double) {
         ligneDao.update(ligne.copy(quantite = FormatUtils.normaliserQuantite(nouvelleQuantite)))
@@ -170,3 +211,6 @@ class SessionRepository @Inject constructor(
 
     suspend fun getNbArticles(): Int = articleDao.count()
 }
+
+/** Résultat de [SessionRepository.ajouterLigneTracee] : la ligne touchée, et si elle est neuve. */
+data class AjoutLigne(val idLigne: Long, val creee: Boolean)
