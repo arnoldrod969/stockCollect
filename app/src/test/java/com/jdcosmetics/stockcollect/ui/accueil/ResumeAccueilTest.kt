@@ -82,7 +82,7 @@ class ResumeAccueilTest {
     @Test
     fun resume_du_comptage_et_du_catalogue() {
         assertEquals("47 articles · 312 unités", ResumeAccueil.resumeComptage(47, 312.0))
-        assertEquals("1 article · 1.5 unité", ResumeAccueil.resumeComptage(1, 1.5))
+        assertEquals("1 article · 1,5 unité", ResumeAccueil.resumeComptage(1, 1.5))
         assertEquals("0 article · 0 unité", ResumeAccueil.resumeComptage(0, 0.0))
         assertEquals("1 article au catalogue", ResumeAccueil.resumeCatalogue(1, null))
         assertEquals(

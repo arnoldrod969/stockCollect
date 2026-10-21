@@ -163,16 +163,11 @@ object StockNirgescom {
     }
 
     /**
-     * Quantité de stock : entière sans décimale (`12`, `-3`), sinon comme ailleurs dans l'app
-     * ([FormatUtils.formatQuantite]). Le stock réel est presque toujours entier ; « 12.0 » à côté
-     * d'un compté « 12.0 » ferait croire à une saisie.
+     * Quantité de stock **à l'écran** : entière sans décimale (`12`, `-3`), sinon à la virgule
+     * française (`1,25`), comme toute quantité affichée ([FormatUtils.formatQuantiteAffichage]).
+     * Jamais envoyée ni exportée.
      */
-    fun formatQuantite(quantite: Double): String =
-        if (quantite == Math.rint(quantite) && Math.abs(quantite) < 1e15) {
-            quantite.toLong().toString()
-        } else {
-            FormatUtils.formatQuantite(quantite)
-        }
+    fun formatQuantite(quantite: Double): String = FormatUtils.formatQuantiteAffichage(quantite)
 
     /** « Stock Nirgescom : 12 (au 25/09 14:20) » ou « Stock inconnu ». */
     fun libelle(info: InfoStock, maintenant: LocalDateTime = LocalDateTime.now()): String = when (info) {
@@ -181,6 +176,26 @@ object StockNirgescom {
                 if (info.au.isBlank()) "" else " (au ${formatDate(info.au, maintenant)})"
         InfoStock.Inconnu -> "Stock inconnu"
     }
+
+    /**
+     * « Stock 12 » ou « Stock inconnu », sans la date : sur chaque ligne de la saisie, la date
+     * (la même pour toutes, celle de la copie) est dite une seule fois au-dessus de la liste.
+     */
+    fun libelleCourt(info: InfoStock): String = when (info) {
+        is InfoStock.Connu -> "Stock ${formatQuantite(info.quantite)}"
+        InfoStock.Inconnu -> "Stock inconnu"
+    }
+
+    /**
+     * « Stock Nirgescom au 25/09 14:20 » pour les stocks connus de [infos] (la date la plus
+     * récente), `null` s'il n'y en a aucun ou qu'aucune date n'est connue.
+     */
+    fun libelleDateCopie(infos: Collection<InfoStock>, maintenant: LocalDateTime = LocalDateTime.now()): String? =
+        infos.filterIsInstance<InfoStock.Connu>()
+            .map { it.au }
+            .filter { it.isNotBlank() }
+            .maxOrNull()
+            ?.let { "Stock Nirgescom au ${formatDate(it, maintenant)}" }
 
     /**
      * Âge de la copie pour l'écran Stock et l'accueil : « Arrêté le 25/09 14:20 », « jamais

@@ -60,4 +60,31 @@ class FormatQuantiteTest {
         assertEquals("1.3", FormatUtils.formatQuantite(2.3 - 1))
         assertEquals("3.3", FormatUtils.formatQuantite(1.1 + 2.2))
     }
+
+    @Test
+    fun `affichage ecran - entiers sans decimale`() {
+        assertEquals("15", FormatUtils.formatQuantiteAffichage(15.0))
+        assertEquals("0", FormatUtils.formatQuantiteAffichage(0.0))
+        assertEquals("0", FormatUtils.formatQuantiteAffichage(-0.0))
+        assertEquals("-3", FormatUtils.formatQuantiteAffichage(-3.0))
+        assertEquals("1000000", FormatUtils.formatQuantiteAffichage(1_000_000.0))   // jamais « 1E+6 »
+    }
+
+    @Test
+    fun `affichage ecran - virgule decimale et trois decimales au plus`() {
+        assertEquals("1,5", FormatUtils.formatQuantiteAffichage(1.5))
+        assertEquals("1,25", FormatUtils.formatQuantiteAffichage(1.25))
+        assertEquals("0,125", FormatUtils.formatQuantiteAffichage(0.125))
+        assertEquals("1,235", FormatUtils.formatQuantiteAffichage(1.2345))
+        assertEquals("-6,5", FormatUtils.formatQuantiteAffichage(-6.5))
+        assertEquals("3,3", FormatUtils.formatQuantiteAffichage(1.1 + 2.2))
+        assertEquals("2", FormatUtils.formatQuantiteAffichage(1.9999))
+    }
+
+    @Test
+    fun `affichage ecran relu par le champ de saisie`() {
+        // Le stepper affiche « 1,25 » et doit relire ce qu'il affiche.
+        assertEquals(1.25, normaliserSaisieDecimale(FormatUtils.formatQuantiteAffichage(1.25)).toDouble(), 0.0)
+        assertEquals(true, saisieQuantiteAcceptable(FormatUtils.formatQuantiteAffichage(1.25)))
+    }
 }

@@ -92,7 +92,7 @@ class LogiqueSaisieTest {
     fun formatUnites_entierSansDecimale_sinonCommePartout() {
         assertEquals("312", formatUnites(312.0))
         assertEquals("0", formatUnites(0.0))
-        assertEquals("1.25", formatUnites(1.25))
+        assertEquals("1,25", formatUnites(1.25))
     }
 
     @Test
@@ -128,5 +128,20 @@ class LogiqueSaisieTest {
         )
         val partiel = messageEnvoiReussi(ResultatSync.Ok(inserees = 3, ignorees = 2))
         assertTrue(partiel, "3 lignes de plus" in partiel && "2 y étaient déjà" in partiel)
+    }
+
+    @Test
+    fun `numero de pre-commande raccourci a son compteur`() {
+        assertEquals("CMD-…-0001", numDocumentCourt("CMD-22020104-TAB01-20261021-0001"))
+        assertEquals("CMD-…-0042", numDocumentCourt("CMD-220301A1-T2-20261021-0042"))
+        assertEquals("SANSTIRET", numDocumentCourt("SANSTIRET"))
+        assertEquals("A-B", numDocumentCourt("A-B"))
+    }
+
+    @Test
+    fun `texte long coupe avec points de suspension`() {
+        assertEquals("Pharmacie du Marché", couperTexte("Pharmacie du Marché", 24))
+        assertEquals("Pharmacie du Grand Marc…", couperTexte("Pharmacie du Grand Marché Central", 24))
+        assertEquals(24, couperTexte("Pharmacie du Grand Marché Central", 24).length)
     }
 }

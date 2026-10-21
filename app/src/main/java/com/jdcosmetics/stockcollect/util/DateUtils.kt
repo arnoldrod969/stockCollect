@@ -92,6 +92,24 @@ object FormatUtils {
         return (if (d.scale() < 1) d.setScale(1) else d).toPlainString()
     }
 
+    /**
+     * Quantité **pour l'écran seulement** : entière sans décimale (« 15 », « -3 »), sinon avec la
+     * virgule décimale française et [DECIMALES_QUANTITE] décimales au plus (« 1,5 », « 1,25 »).
+     * À composer avec des chiffres tabulaires (`fontFeatureSettings = "tnum"`).
+     *
+     * **Jamais pour le CSV ni l'API** : l'export garde [formatQuantite] (« 12.0 », « 1.25 »), que
+     * le consommateur tiers attend octet pour octet. Le champ de saisie relit indifféremment la
+     * virgule et le point (`normaliserSaisieDecimale`).
+     */
+    fun formatQuantiteAffichage(q: Double): String {
+        if (q.isNaN() || q.isInfinite()) return q.toString()
+        val d = BigDecimal(q.toString())
+            .setScale(DECIMALES_QUANTITE, RoundingMode.HALF_UP)
+            .stripTrailingZeros()
+        val texte = (if (d.scale() < 0) d.setScale(0) else d).toPlainString()
+        return if (texte == "-0") "0" else texte.replace('.', ',')
+    }
+
     /** Formate un prix FCFA : 1500.0 → "1 500 FCFA" */
     fun formatPrix(prix: Double): String {
         return "${"%,.0f".format(prix).replace(",", " ")} FCFA"

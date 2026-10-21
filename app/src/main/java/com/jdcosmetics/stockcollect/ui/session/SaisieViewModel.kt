@@ -128,6 +128,13 @@ class SaisieViewModel @Inject constructor(
     private val _stockLignes = MutableLiveData<Map<String, String>>(emptyMap())
     val stockLignes: LiveData<Map<String, String>> = _stockLignes
 
+    /**
+     * « Stock Nirgescom au 21/10 07:30 » : la date de la copie, dite une fois au-dessus des lignes
+     * (chaque ligne ne porte que la quantité, [stockLignes]). `null` sans stock connu.
+     */
+    private val _dateStockLignes = MutableLiveData<String?>(null)
+    val dateStockLignes: LiveData<String?> = _dateStockLignes
+
     /** Articles dont [stockLignes] a été calculé : une quantité qui bouge ne relit pas le stock. */
     private var codesStockCalcules: Set<String> = emptySet()
 
@@ -319,7 +326,8 @@ class SaisieViewModel @Inject constructor(
         // Un appel plus récent (autre session, rafraîchissement) a pu passer pendant la lecture :
         // publier ce résultat-ci effacerait le sien, et la garde ci-dessus bloquerait la suite.
         if (codes != codesStockCalcules) return
-        _stockLignes.value = codes.associateWith { StockNirgescom.libelle(infos[it] ?: InfoStock.Inconnu) }
+        _stockLignes.value = codes.associateWith { StockNirgescom.libelleCourt(infos[it] ?: InfoStock.Inconnu) }
+        _dateStockLignes.value = StockNirgescom.libelleDateCopie(infos.values)
     }
 
     /** À rappeler au retour sur la saisie : le stock a pu être mis à jour entre-temps. */

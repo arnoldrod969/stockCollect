@@ -9,6 +9,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.jdcosmetics.stockcollect.ui.session.formatUnites
+import com.jdcosmetics.stockcollect.ui.session.libelleUnites
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -226,6 +230,7 @@ fun rememberLanceurExportCsv(nomFichier: () -> String, onFichierChoisi: (Uri) ->
 /**
  * L'écran sans ViewModel (aperçus, tests) : bandeau, contenu, actions.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetailSession(
     etat: DonneesDetail,
@@ -250,11 +255,15 @@ fun DetailSession(
                 onRetour = onRetour,
                 chiffreCle = if (session != null && session.statut != StatutSession.BROUILLON) {
                     {
-                        ChiffreCle(
-                            valeur = etat.lignes.size.toString(),
-                            libelle = (if (etat.lignes.size > 1) "articles" else "article") + " · " +
-                                FormatUtils.formatQuantite(PresentationDetail.totalUnites(etat.lignes)) + " unités",
-                        )
+                        // Même lecture que le bandeau de la Saisie : articles, puis unités.
+                        val unites = PresentationDetail.totalUnites(etat.lignes)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            ChiffreCle(etat.lignes.size.toString(), if (etat.lignes.size > 1) "articles" else "article")
+                            ChiffreCle(formatUnites(unites), libelleUnites(unites))
+                        }
                     }
                 } else null,
                 repli = repli,
@@ -506,7 +515,7 @@ private fun LigneDetail(ligne: LigneCollecteEntity, commande: Boolean) {
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                FormatUtils.formatQuantite(ligne.quantite),
+                FormatUtils.formatQuantiteAffichage(ligne.quantite),
                 style = MaterialTheme.typography.titleMedium.chiffres(),
             )
             if (commande) {

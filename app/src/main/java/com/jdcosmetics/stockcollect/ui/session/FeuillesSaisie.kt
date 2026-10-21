@@ -84,6 +84,9 @@ internal fun FeuilleQuantiteCommande(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
         ) {
+            // Douchette : le focus reste ici, jamais sur « Ajouter à la commande » qu'un Entrée
+            // égaré déclencherait.
+            CibleFocusFeuille()
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     enAttente.article.nomProduit,
@@ -175,6 +178,7 @@ internal fun FeuilleCloture(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
         ) {
+            CibleFocusFeuille()
             Text(
                 "Clôturer ${if (commande) "la pré-commande" else "l'inventaire"} ?",
                 style = MaterialTheme.typography.headlineSmall,
@@ -230,7 +234,7 @@ internal fun FeuilleCloture(
                         )
                     }
                     Text(
-                        FormatUtils.formatQuantite(ligne.quantite),
+                        FormatUtils.formatQuantiteAffichage(ligne.quantite),
                         style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     )
                 }

@@ -112,6 +112,7 @@ private fun estSchemaSombre(): Boolean = MaterialTheme.colorScheme.background.lu
  *
  * @param titre titre de l'écran, annoncé comme en-tête par TalkBack.
  * @param sousTitre ligne de contexte (dépôt, statut, client…), sous le titre.
+ * @param sousTitreLignes lignes au plus pour [sousTitre] (1 : une ligne, coupée par « … »).
  * @param onRetour affiche la flèche de retour ; `null` sur une destination principale.
  * @param actions icônes d'action à droite (`IconButton`, 48 dp) ; elles héritent de la couleur
  *   du bandeau par `LocalContentColor`.
@@ -124,6 +125,7 @@ private fun estSchemaSombre(): Boolean = MaterialTheme.colorScheme.background.lu
 fun BandeauEntete(
     titre: String,
     sousTitre: String? = null,
+    sousTitreLignes: Int = 2,
     onRetour: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     logo: Boolean = false,
@@ -174,7 +176,7 @@ fun BandeauEntete(
                             text = sousTitre,
                             style = MaterialTheme.typography.bodyMedium,
                             color = LocalContentColor.current.copy(alpha = BandeauDefaults.OPACITE_SECONDAIRE),
-                            maxLines = 2,
+                            maxLines = sousTitreLignes,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

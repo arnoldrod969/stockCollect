@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -47,10 +48,13 @@ import com.jdcosmetics.stockcollect.util.normaliserSaisieDecimale
 import com.jdcosmetics.stockcollect.util.quantiteAEcrire
 import com.jdcosmetics.stockcollect.util.saisieQuantiteAcceptable
 
-/** Deux gabarits : dans une ligne de liste, ou au gros chiffre (feuille de pré-commande). */
-enum class TailleStepper(internal val bouton: Dp, internal val champMin: Dp) {
-    Ligne(bouton = 48.dp, champMin = 64.dp),
-    Grande(bouton = 56.dp, champMin = 112.dp),
+/**
+ * Deux gabarits : dans une ligne de liste, ou au gros chiffre (feuille de pré-commande). Le champ
+ * d'une ligne est plafonné à [champMax] : une quantité à 7 chiffres ne doit pas manger le nom.
+ */
+enum class TailleStepper(internal val bouton: Dp, internal val champMin: Dp, internal val champMax: Dp) {
+    Ligne(bouton = 48.dp, champMin = 64.dp, champMax = 72.dp),
+    Grande(bouton = 56.dp, champMin = 112.dp, champMax = 224.dp),
 }
 
 /**
@@ -73,6 +77,9 @@ enum class TailleStepper(internal val bouton: Dp, internal val champMin: Dp) {
  * quantité.
  *
  * @param libelle nom lu par TalkBack pour le champ (« Quantité de SÉRUM ÉCLAT »).
+ * @param couleurBoutons fond des boutons « − » / « + » ; par défaut le tonal de Material. À
+ *   fixer quand le fond de la ligne change (ligne mise en évidence en `primaryContainer`, où le
+ *   tonal par défaut se confond avec elle) : `colorScheme.surface`.
  */
 @Composable
 fun StepperQuantite(
@@ -84,17 +91,18 @@ fun StepperQuantite(
     taille: TailleStepper = TailleStepper.Ligne,
     libelle: String = "Quantité",
     enabled: Boolean = true,
+    couleurBoutons: Color = Color.Unspecified,
 ) {
     val onChangeCourant by rememberUpdatedState(onChange)
     val quantiteCourante by rememberUpdatedState(quantite)
     val focus = LocalFocusManager.current
 
-    var texte by remember { mutableStateOf(TextFieldValue(FormatUtils.formatQuantite(quantite))) }
+    var texte by remember { mutableStateOf(TextFieldValue(FormatUtils.formatQuantiteAffichage(quantite))) }
     var modifiee by remember { mutableStateOf(false) }
     var rafaleRejetee by remember { mutableStateOf(false) }
 
     fun afficher(valeur: Double) {
-        texte = TextFieldValue(FormatUtils.formatQuantite(valeur))
+        texte = TextFieldValue(FormatUtils.formatQuantiteAffichage(valeur))
     }
 
     fun emettre(valeur: Double) {
@@ -143,6 +151,11 @@ fun StepperQuantite(
         color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
     )
     var focalise by remember { mutableStateOf(false) }
+    val couleursBoutons = if (couleurBoutons == Color.Unspecified) {
+        IconButtonDefaults.filledTonalIconButtonColors()
+    } else {
+        IconButtonDefaults.filledTonalIconButtonColors(containerColor = couleurBoutons)
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -152,6 +165,7 @@ fun StepperQuantite(
         FilledTonalIconButton(
             onClick = { avancer(-pas) },
             enabled = enabled && quantite > minimum,
+            colors = couleursBoutons,
             modifier = Modifier.size(taille.bouton),
         ) {
             Icon(IconesStockCollect.Retirer, contentDescription = "Retirer ${libellePas(pas)}")
@@ -187,7 +201,7 @@ fun StepperQuantite(
                 focus.clearFocus()
             }),
             modifier = Modifier
-                .widthIn(min = taille.champMin, max = taille.champMin * 2)
+                .widthIn(min = taille.champMin, max = taille.champMax)
                 .heightIn(min = taille.bouton)
                 .semantics { contentDescription = libelle }
                 .onFocusChanged { etat ->
@@ -218,6 +232,7 @@ fun StepperQuantite(
         FilledTonalIconButton(
             onClick = { avancer(pas) },
             enabled = enabled,
+            colors = couleursBoutons,
             modifier = Modifier.size(taille.bouton),
         ) {
             Icon(Icons.Filled.Add, contentDescription = "Ajouter ${libellePas(pas)}")
@@ -225,9 +240,8 @@ fun StepperQuantite(
     }
 }
 
-/** « 1 » pour un pas entier, « 0.5 » sinon : lu par TalkBack sur les boutons. */
-private fun libellePas(pas: Double): String =
-    if (pas % 1.0 == 0.0) pas.toLong().toString() else FormatUtils.formatQuantite(pas)
+/** « 1 » pour un pas entier, « 0,5 » sinon : lu par TalkBack sur les boutons. */
+private fun libellePas(pas: Double): String = FormatUtils.formatQuantiteAffichage(pas)
 
 @ApercusClairSombre
 @Composable

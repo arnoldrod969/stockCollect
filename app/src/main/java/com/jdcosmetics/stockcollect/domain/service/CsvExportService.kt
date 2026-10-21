@@ -31,6 +31,15 @@ sealed class ExportResult {
 fun estExportable(statut: String): Boolean =
     statut == StatutSession.CLOTUREE || statut == StatutSession.EXPORTEE
 
+/**
+ * Une ligne du CSV d'export, CRLF compris : virgules du nom remplacées par des espaces, quantité
+ * par [FormatUtils.formatQuantite] (« 12.0 », « 1.25 ») — **jamais** le format d'affichage de
+ * l'écran (« 12 », « 1,25 ») : le consommateur tiers lit ce format octet pour octet
+ * (`CsvExportLigneTest`).
+ */
+internal fun ligneCsvExport(codeBarre: String, codeProduit: String, nomProduit: String, quantite: Double): String =
+    "$codeBarre,$codeProduit,${nomProduit.replace(",", " ")},${FormatUtils.formatQuantite(quantite)}\r\n"
+
 @Singleton
 class CsvExportService @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -77,12 +86,7 @@ class CsvExportService @Inject constructor(
                             ?: articleDao.findByCodeProduit(ligne.codeProduit)?.codeBarrePrincipal
                             ?: ""
 
-                        val nomProduit = ligne.nomProduitSnap
-                            .replace(",", " ")
-
-                        val quantite = FormatUtils.formatQuantite(ligne.quantite)
-
-                        writer.write("$codeBarre,${ligne.codeProduit},$nomProduit,$quantite\r\n")
+                        writer.write(ligneCsvExport(codeBarre, ligne.codeProduit, ligne.nomProduitSnap, ligne.quantite))
                     }
                 }
 

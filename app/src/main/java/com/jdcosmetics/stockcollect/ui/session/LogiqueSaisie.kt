@@ -71,12 +71,31 @@ fun totalUnites(lignes: List<LigneCollecteEntity>): Double =
     lignes.fold(BigDecimal.ZERO) { total, l -> total + BigDecimal(l.quantite.toString()) }.toDouble()
 
 /**
- * Quantité pour le bandeau et les récapitulatifs : entière sans décimale (« 312 »), sinon comme
- * partout ([FormatUtils.formatQuantite]). « 312.0 unités » ferait lire une saisie, pas un total.
+ * Quantité pour le bandeau et les récapitulatifs : entière sans décimale (« 312 »), sinon à la
+ * virgule française (« 1,25 ») — [FormatUtils.formatQuantiteAffichage], l'affichage de toute l'app.
  */
-fun formatUnites(quantite: Double): String =
-    if (quantite == Math.rint(quantite) && Math.abs(quantite) < 1e15) quantite.toLong().toString()
-    else FormatUtils.formatQuantite(quantite)
+fun formatUnites(quantite: Double): String = FormatUtils.formatQuantiteAffichage(quantite)
+
+/** Longueur au-delà de laquelle le nom du client est coupé dans le bandeau de la saisie. */
+internal const val CLIENT_BANDEAU_MAX = 24
+
+/**
+ * `CMD-22020104-TAB01-20261021-0001` → `CMD-…-0001` : le compteur suffit à distinguer les
+ * pré-commandes du jour dans le bandeau ; le numéro complet est affiché dans Détail et Fin de
+ * session. Un texte sans tiret est rendu tel quel.
+ */
+fun numDocumentCourt(numDocument: String): String {
+    val debut = numDocument.substringBefore('-', missingDelimiterValue = "")
+    val fin = numDocument.substringAfterLast('-', missingDelimiterValue = "")
+    if (debut.isEmpty() || fin.isEmpty() || numDocument.count { it == '-' } < 2) return numDocument
+    return "$debut-…-$fin"
+}
+
+/** [texte] coupé à [max] caractères, « … » compris ; inchangé s'il tient. */
+fun couperTexte(texte: String, max: Int): String {
+    val propre = texte.trim()
+    return if (propre.length <= max) propre else propre.take(max - 1).trimEnd() + "…"
+}
 
 /** « 1 article », « 47 articles » — l'accord au singulier compte, une ligne n'est pas rare. */
 fun pluriel(nb: Int, singulier: String, pluriel: String = singulier + "s"): String =

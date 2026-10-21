@@ -45,6 +45,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -186,7 +189,7 @@ internal fun LigneSaisie(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .heightIn(min = 72.dp)
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -200,7 +203,7 @@ internal fun LigneSaisie(
                     listOfNotNull(ligne.codeProduit, libelleStock).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = secondaire,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 ligne.prixVenteSnap?.let { prix ->
@@ -229,6 +232,8 @@ internal fun LigneSaisie(
                 quantite = ligne.quantite,
                 onChange = onQuantite,
                 libelle = "Quantité de ${ligne.nomProduitSnap}",
+                // Sur primaryContainer, le tonal par défaut des « − » / « + » disparaît en clair.
+                couleurBoutons = if (evidence) couleurs.surface else Color.Unspecified,
             )
         }
     }
@@ -318,6 +323,29 @@ internal fun ResultatRecherche(
         }
         Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     }
+}
+
+/**
+ * Cible de focus invisible, posée à la racine d'un écran ou d'une feuille et focalisée à
+ * l'ouverture. Une douchette en mode clavier fait quitter à Android le mode tactile : sans cible,
+ * le focus irait au premier élément focalisable — la flèche Retour, cerclée de gris, qu'un Entrée
+ * égaré « cliquerait ». Ici le focus est tenu par un nœud qui ne fait rien.
+ */
+@Composable
+internal fun CibleFocusRacine(requete: FocusRequester) {
+    Box(
+        Modifier
+            .focusRequester(requete)
+            .focusTarget(),
+    )
+}
+
+/** [CibleFocusRacine] focalisée dès son affichage (feuilles modales, qui ont leur propre fenêtre). */
+@Composable
+internal fun CibleFocusFeuille() {
+    val requete = remember { FocusRequester() }
+    CibleFocusRacine(requete)
+    LaunchedEffect(requete) { runCatching { requete.requestFocus() } }
 }
 
 /** Quantité × prix en décimal (3 × 0.1 ne donne pas 0.30000000000000004). */

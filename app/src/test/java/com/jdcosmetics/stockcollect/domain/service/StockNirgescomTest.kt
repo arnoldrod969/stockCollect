@@ -146,7 +146,7 @@ class StockNirgescomTest {
         assertEquals("12", StockNirgescom.formatQuantite(12.0))
         assertEquals("-3", StockNirgescom.formatQuantite(-3.0))
         assertEquals("0", StockNirgescom.formatQuantite(0.0))
-        assertEquals("1.25", StockNirgescom.formatQuantite(1.25))
+        assertEquals("1,25", StockNirgescom.formatQuantite(1.25))
     }
 
     @Test

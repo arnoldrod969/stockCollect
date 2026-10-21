@@ -18,7 +18,7 @@ class AffichageStockTest {
         assertEquals("inconnu", AffichageStock.quantite(null))
         assertEquals("0", AffichageStock.quantite(0.0))
         assertEquals("-3", AffichageStock.quantite(-3.0))
-        assertEquals("1.25", AffichageStock.quantite(1.25))
+        assertEquals("1,25", AffichageStock.quantite(1.25))
         assertTrue(AffichageStock.estNegative(-0.5))
         assertFalse(AffichageStock.estNegative(null))
         assertFalse(AffichageStock.estNegative(0.0))

@@ -53,7 +53,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
@@ -117,6 +119,8 @@ fun EcranSaisie(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val focusRecherche = remember { FocusRequester() }
+    val focusRacine = remember { FocusRequester() }
+    val dateStock by vm.dateStockLignes.observeAsState()
     val listState = rememberLazyListState()
     val reduites = animationsReduites
 
@@ -134,8 +138,17 @@ fun EcranSaisie(
     LaunchedEffect(idSession) {
         if (vm.getIdSessionCourante() != idSession) vm.chargerSessionExistante(idSession)
     }
-    // Le stock a pu être téléchargé pendant qu'on était ailleurs.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.rafraichirStock() }
+    /** Focus rendu à la cible invisible de l'écran (voir [CibleFocusRacine]). */
+    fun focusSurRacine() {
+        runCatching { focusRacine.requestFocus() }
+    }
+
+    // Le stock a pu être téléchargé pendant qu'on était ailleurs. Et le focus va à la cible
+    // invisible : une douchette (mode non tactile) ne doit jamais cercler ni « cliquer » Retour.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.rafraichirStock()
+        focusSurRacine()
+    }
 
     val sessionCourante = session?.takeIf { it.idSession == idSession }
     val commande = sessionCourante?.typeOperation == TypeOperation.COMMANDE
@@ -225,7 +238,14 @@ fun EcranSaisie(
 
     // La douchette compte tant que l'écran est au premier plan et qu'aucun champ n'a le focus
     // (sinon elle tape dans le champ, règle de ScannerMateriel).
-    CollecterScansMateriels { code -> vm.traiterCode(code) }
+    // Une rafale mal terminée (Entrée trop tardif, code trop court) est signalée, jamais laissée
+    // activer un bouton.
+    CollecterScansMateriels(
+        onIllisible = {
+            retourScan.inconnu()
+            scope.launch { montrerSnackbar("Code-barres mal lu : scannez à nouveau", null) {} }
+        },
+    ) { code -> vm.traiterCode(code) }
 
     val unites = totalUnites(lignes)
     val total = if (commande) totalIndicatif(lignes) else null
@@ -235,12 +255,14 @@ fun EcranSaisie(
             BandeauEntete(
                 titre = sessionCourante?.let { TypeOperation.label(it.typeOperation) } ?: "Saisie",
                 sousTitre = sessionCourante?.let(::contexteSession),
+                sousTitreLignes = 1,
                 onRetour = onRetour,
                 actions = {
                     TextButton(
                         onClick = {
                             // Une quantité tapée sans « Entrée » s'écrit à la perte du focus.
                             focus.clearFocus()
+                            focusSurRacine()
                             if (lignes.isEmpty()) sessionVide = true else feuilleCloture = true
                         },
                         enabled = sessionCourante?.statut == StatutSession.BROUILLON,
@@ -268,6 +290,7 @@ fun EcranSaisie(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { marges ->
+        CibleFocusRacine(focusRacine)
         val deuxVolets = LocalConfiguration.current.screenWidthDp >= LARGEUR_DEUX_VOLETS_DP
         val enRecherche = recherche.trim().length >= 2
         // Caméra en pause derrière toute feuille ou tout dialogue : un code lu à travers ne doit
@@ -301,6 +324,7 @@ fun EcranSaisie(
         val choisir: (ArticleEntity) -> Unit = { article ->
             recherche = ""
             focus.clearFocus()
+            focusSurRacine()
             vm.choisirArticle(article)
         }
 
@@ -308,6 +332,7 @@ fun EcranSaisie(
             ListeLignes(
                 lignes = ordonnees,
                 stock = stockLignes,
+                dateStock = dateStock,
                 evidence = evidence,
                 commande = commande,
                 listState = listState,
@@ -412,11 +437,19 @@ fun EcranSaisie(
     }
 }
 
-/** « Dépôt · Brouillon », ou pour une pré-commande « Client · CMD-… · Brouillon ». */
+/**
+ * « Dépôt · Brouillon », ou pour une pré-commande « Client · CMD-…-0001 · Brouillon » : sur une
+ * seule ligne du bandeau, le numéro raccourci à son compteur ([numDocumentCourt]) et un nom de
+ * client long coupé — le numéro complet reste dans Détail et Fin de session.
+ */
 private fun contexteSession(session: SessionEntity): String {
     val statut = libelleStatutSession(session.statut)
     return if (session.typeOperation == TypeOperation.COMMANDE) {
-        listOfNotNull(session.nomClient, session.numDocument, statut).joinToString(" · ")
+        listOfNotNull(
+            session.nomClient?.let { couperTexte(it, CLIENT_BANDEAU_MAX) },
+            session.numDocument?.let(::numDocumentCourt),
+            statut,
+        ).joinToString(" · ")
     } else {
         listOfNotNull(session.lieu?.takeIf { it.isNotBlank() } ?: "Sans dépôt", statut).joinToString(" · ")
     }
@@ -426,6 +459,7 @@ private fun contexteSession(session: SessionEntity): String {
 private fun ListeLignes(
     lignes: List<LigneCollecteEntity>,
     stock: Map<String, String>,
+    dateStock: String?,
     evidence: Triple<String, String, Long>?,
     commande: Boolean,
     listState: LazyListState,
@@ -450,6 +484,33 @@ private fun ListeLignes(
         return
     }
     val reduites = animationsReduites
+    Column(modifier.fillMaxWidth()) {
+        if (dateStock != null) {
+            // La date de la copie, une fois pour toutes les lignes (chacune ne dit que sa quantité).
+            Text(
+                dateStock,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+            )
+        }
+        LignesAnimees(lignes, stock, evidence, reduites, listState, onQuantite, onSupprimer, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun LignesAnimees(
+    lignes: List<LigneCollecteEntity>,
+    stock: Map<String, String>,
+    evidence: Triple<String, String, Long>?,
+    reduites: Boolean,
+    listState: LazyListState,
+    onQuantite: (LigneCollecteEntity, Double) -> Unit,
+    onSupprimer: (LigneCollecteEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -457,17 +518,21 @@ private fun ListeLignes(
             .testTag(TagsSaisie.LISTE),
     ) {
         items(lignes, key = { it.idLigne }) { ligne ->
+            val misEnEvidence = evidence?.first == ligne.codeProduit
             Column(
-                Modifier.animateItem(
-                    fadeInSpec = tween(MouvementStockCollect.FONDU_COURT_MS),
-                    placementSpec = if (reduites) null else MouvementStockCollect.ressort(),
-                    fadeOutSpec = tween(MouvementStockCollect.FONDU_COURT_MS),
-                ),
+                Modifier
+                    // La ligne qui remonte passe au-dessus de ses voisines, pas dessous.
+                    .zIndex(if (misEnEvidence) 1f else 0f)
+                    .animateItem(
+                        fadeInSpec = tween(MouvementStockCollect.FONDU_COURT_MS),
+                        placementSpec = if (reduites) null else MouvementStockCollect.ressort(),
+                        fadeOutSpec = tween(MouvementStockCollect.FONDU_COURT_MS),
+                    ),
             ) {
                 LigneSaisieBalayable(
                     ligne = ligne,
                     libelleStock = stock[ligne.codeProduit],
-                    ajoutAffiche = evidence?.takeIf { it.first == ligne.codeProduit }?.second,
+                    ajoutAffiche = evidence?.takeIf { misEnEvidence }?.second,
                     onQuantite = { q -> onQuantite(ligne, q) },
                     onSupprimer = { onSupprimer(ligne) },
                 )
