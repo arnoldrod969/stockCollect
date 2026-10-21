@@ -20,18 +20,28 @@ data class PeriodeRecettes(val du: LocalDate, val au: LocalDate) {
     val nbJours: Long get() = ChronoUnit.DAYS.between(du, au) + 1
 }
 
-/** Les raccourcis de période de l'écran Recettes, tous terminés aujourd'hui. */
-enum class PeriodeRapide(val libelle: String) {
-    AUJOURDHUI("Aujourd'hui"),
-    SEPT_JOURS("7 jours"),
-    TRENTE_JOURS("30 jours"),
-    CE_MOIS("Ce mois");
+/**
+ * Les raccourcis de période de l'écran Recettes (feuille « Période »), dans l'ordre d'affichage.
+ * [unite] dit de combien les flèches ‹ › décalent ensuite la période ([FiltresRecettes.decaler]).
+ */
+enum class PeriodeRapide(val libelle: String, val unite: UnitePeriode) {
+    AUJOURDHUI("Aujourd'hui", UnitePeriode.JOURS),
+    HIER("Hier", UnitePeriode.JOURS),
+    SEPT_JOURS("7 derniers jours", UnitePeriode.JOURS),
+    CETTE_SEMAINE("Cette semaine", UnitePeriode.SEMAINE),
+    CE_MOIS("Ce mois", UnitePeriode.MOIS),
+    MOIS_DERNIER("Mois dernier", UnitePeriode.MOIS),
+    TRENTE_JOURS("30 derniers jours", UnitePeriode.JOURS);
 
     fun periode(aujourdhui: LocalDate): PeriodeRecettes = when (this) {
         AUJOURDHUI -> PeriodeRecettes(aujourdhui, aujourdhui)
+        HIER -> aujourdhui.minusDays(1).let { PeriodeRecettes(it, it) }
         SEPT_JOURS -> PeriodeRecettes(aujourdhui.minusDays(6), aujourdhui)
-        TRENTE_JOURS -> PeriodeRecettes(aujourdhui.minusDays(29), aujourdhui)
+        // La semaine commence le lundi (usage français), aujourd'hui compris.
+        CETTE_SEMAINE -> PeriodeRecettes(FiltresRecettes.lundi(aujourdhui), aujourdhui)
         CE_MOIS -> PeriodeRecettes(aujourdhui.withDayOfMonth(1), aujourdhui)
+        MOIS_DERNIER -> FiltresRecettes.moisEntier(aujourdhui.minusMonths(1))
+        TRENTE_JOURS -> PeriodeRecettes(aujourdhui.minusDays(29), aujourdhui)
     }
 }
 
@@ -216,13 +226,6 @@ object RecettesEnLigne {
         lignes.groupBy { it.codeCaisse }
             .map { (code, ls) -> CaisseRecettes(code, ls.firstNotNullOfOrNull { it.nomCaisse }) }
             .sortedWith(compareBy<CaisseRecettes, String>(String.CASE_INSENSITIVE_ORDER) { it.libelle }.thenBy { it.code })
-
-    /**
-     * Les caisses à proposer au filtre : celles de la période, plus la caisse [choisie] si elle n'y
-     * figure pas (elle reste sélectionnée d'une période à l'autre, et doit rester visible).
-     */
-    fun caissesProposees(caisses: List<CaisseRecettes>, choisie: CaisseRecettes?): List<CaisseRecettes> =
-        if (choisie == null || caisses.any { it.code == choisie.code }) caisses else caisses + choisie
 
     /** Les lignes de la caisse [codeCaisse] (`null` : toutes), totalisées et groupées par jour. */
     fun selection(lignes: List<RecetteCaisse>, codeCaisse: String?): SelectionRecettes {

@@ -1,12 +1,13 @@
 package com.jdcosmetics.stockcollect.ui.recettes
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,56 +20,81 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.jdcosmetics.stockcollect.domain.service.CaisseMontant
 import com.jdcosmetics.stockcollect.domain.service.CaisseRecettes
+import com.jdcosmetics.stockcollect.domain.service.FiltresRecettes
 import com.jdcosmetics.stockcollect.domain.service.JourneeRecettes
 import com.jdcosmetics.stockcollect.domain.service.Montants
 import com.jdcosmetics.stockcollect.domain.service.MoyenPaiement
 import com.jdcosmetics.stockcollect.domain.service.PeriodeRapide
-import com.jdcosmetics.stockcollect.domain.service.PeriodeRecettes
 import com.jdcosmetics.stockcollect.domain.service.RecetteCaisse
 import com.jdcosmetics.stockcollect.domain.service.RecettesConsultees
 import com.jdcosmetics.stockcollect.domain.service.RecettesEnLigne
@@ -83,14 +109,31 @@ import com.jdcosmetics.stockcollect.ui.composants.MessageErreur
 import com.jdcosmetics.stockcollect.ui.composants.rememberRepliBandeau
 import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
 import com.jdcosmetics.stockcollect.util.FormatUtils
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /** Tags de test de l'écran Recettes. */
 object TagsRecettes {
-    const val PUCE_PERIODE_PREFIXE = "recettes_periode_"
-    const val PUCE_AUTRE_PERIODE = "recettes_periode_autre"
-    const val PUCE_TOUTES_CAISSES = "recettes_caisse_toutes"
-    const val PUCE_CAISSE_PREFIXE = "recettes_caisse_"
+    // Période
+    const val PERIODE_PRECEDENTE = "recettes_periode_precedente"
+    const val PERIODE_SUIVANTE = "recettes_periode_suivante"
+    const val PERIODE_LIBELLE = "recettes_periode_libelle"
+    const val FEUILLE_PERIODE = "recettes_feuille_periode"
+    const val RACCOURCI_PREFIXE = "recettes_raccourci_"
+    const val CHAMP_DU = "recettes_champ_du"
+    const val CHAMP_AU = "recettes_champ_au"
+    const val ERREUR_DATES = "recettes_erreur_dates"
+    const val APPLIQUER = "recettes_appliquer"
+
+    // Caisse
+    const val CHAMP_CAISSE = "recettes_champ_caisse"
+    const val CAISSE_TOUTES = "recettes_caisse_toutes"
+    const val CAISSE_PREFIXE = "recettes_caisse_"
+    const val RECENTE_PREFIXE = "recettes_caisse_recente_"
+    const val TITRE_RECENTES = "recettes_titre_recentes"
+    const val AUCUNE_CAISSE = "recettes_aucune_caisse"
+
+    // Contenu
     const val CHIFFRE_TOTAL = "recettes_chiffre_total"
     const val TOTAUX = "recettes_totaux"
     const val JOUR = "recettes_jour"
@@ -100,17 +143,22 @@ object TagsRecettes {
     const val LISTE = "recettes_liste"
     const val NON_CONFIGURE = "recettes_non_configure"
 
-    fun pucePeriode(rapide: PeriodeRapide) = PUCE_PERIODE_PREFIXE + rapide.name
-    fun puceCaisse(code: String) = PUCE_CAISSE_PREFIXE + code
+    fun raccourci(rapide: PeriodeRapide) = RACCOURCI_PREFIXE + rapide.name
+    fun caisse(code: String) = CAISSE_PREFIXE + code
+    fun recente(code: String) = RECENTE_PREFIXE + code
 }
 
 /** Largeur de lecture de la liste sur téléphone (sur tablette : 40 % filtres et totaux, 60 % liste). */
 private val LARGEUR_LISTE = 720.dp
 
+/** Hauteur du menu des caisses : un peu moins de six lignes, le reste défile. */
+private val HAUTEUR_MENU_CAISSES = 360.dp
+
 /**
  * Recettes des caisses (TASK-26) : consultation **en ligne** de `GET /recettes`, rien n'est gardé.
- * Période courte par défaut (7 jours), raccourcis et période libre, filtre par caisse local,
- * totaux par moyen de paiement puis la liste jour par jour.
+ * Sous le bandeau, deux filtres compacts (TASK-27) : la période (‹ libellé ›, feuille de
+ * raccourcis et de dates précises) et la caisse (liste déroulante avec recherche, filtre local) ;
+ * puis les totaux par moyen de paiement et la liste jour par jour.
  */
 @Composable
 fun EcranRecettes(
@@ -126,6 +174,7 @@ fun EcranRecettes(
         onConnexion = onConnexion,
         onPeriodeRapide = vm::choisirPeriodeRapide,
         onPeriode = vm::choisirPeriode,
+        onDecaler = vm::decaler,
         onCaisse = vm::choisirCaisse,
         onActualiser = vm::actualiser,
         onOublierRefusPeriode = vm::oublierRefusPeriode,
@@ -142,23 +191,21 @@ internal fun ContenuRecettes(
     onPeriode: (du: LocalDate, au: LocalDate) -> Unit,
     onCaisse: (CaisseRecettes?) -> Unit,
     onActualiser: () -> Unit,
+    onDecaler: (sens: Int) -> Unit = {},
     onOublierRefusPeriode: () -> Unit = {},
     windowInsetsBandeau: WindowInsets? = null,
 ) {
     val recettes = (etat.resultat as? ResultatRecettes.Succes)?.recettes
     val selection = remember(recettes, etat.caisse) { recettes?.selection(etat.caisse?.code) }
     val caisses = remember(recettes, etat.caisse) {
-        RecettesEnLigne.caissesProposees(recettes?.caisses.orEmpty(), etat.caisse)
+        FiltresRecettes.caissesParMontant(recettes?.lignes.orEmpty(), etat.caisse)
     }
     var choixPeriode by rememberSaveable { mutableStateOf(false) }
     if (choixPeriode) {
-        DialogueChoixPeriode(
-            periode = etat.periode,
-            aujourdhui = etat.aujourdhui,
-            onChoisir = { du, au ->
-                choixPeriode = false
-                onPeriode(du, au)
-            },
+        FeuillePeriode(
+            etat = etat,
+            onRaccourci = onPeriodeRapide,
+            onDates = onPeriode,
             onFermer = { choixPeriode = false },
         )
     }
@@ -203,8 +250,8 @@ internal fun ContenuRecettes(
                 FiltresRecettes(
                     etat = etat,
                     caisses = caisses,
-                    onPeriodeRapide = onPeriodeRapide,
-                    onAutrePeriode = { choixPeriode = true },
+                    onOuvrirPeriode = { choixPeriode = true },
+                    onDecaler = onDecaler,
                     onCaisse = onCaisse,
                     onOublierRefusPeriode = onOublierRefusPeriode,
                 )
@@ -236,12 +283,12 @@ internal fun ContenuRecettes(
                         .fillMaxSize(),
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .weight(0.4f)
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = 8.dp),
                     ) {
                         filtres()
                         if (selection != null && !selection.estVide) {
@@ -259,22 +306,28 @@ internal fun ContenuRecettes(
                     }
                 }
             } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(bottom = 16.dp),
-                    modifier = Modifier
+                // Téléphone : les filtres restent sous le bandeau, totaux et journées défilent.
+                Column(
+                    Modifier
                         .widthIn(max = LARGEUR_LISTE)
-                        .fillMaxSize()
-                        .testTag(TagsRecettes.LISTE),
+                        .fillMaxSize(),
                 ) {
-                    item(key = "filtres") {
-                        Column(Modifier.padding(top = 12.dp)) { filtres() }
-                    }
-                    if (selection != null && !selection.estVide) {
-                        item(key = "totaux") {
-                            CarteTotaux(selection, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+                    Column(Modifier.padding(vertical = 8.dp)) { filtres() }
+                    HorizontalDivider()
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag(TagsRecettes.LISTE),
+                    ) {
+                        if (selection != null && !selection.estVide) {
+                            item(key = "totaux") {
+                                CarteTotaux(selection, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
+                            }
                         }
+                        listeRecettes(etat, selection, onActualiser)
                     }
-                    listeRecettes(etat, selection, onActualiser)
                 }
             }
         }
@@ -283,46 +336,21 @@ internal fun ContenuRecettes(
 
 // ---- Filtres -------------------------------------------------------------------------------
 
-/** Période (raccourcis, période libre) puis caisse (« Toutes » et les caisses de la période). */
-@OptIn(ExperimentalLayoutApi::class)
+/** La barre de filtres : sélecteur de période, refus éventuel, champ « Caisse ». */
 @Composable
 private fun FiltresRecettes(
     etat: EtatRecettes,
-    caisses: List<CaisseRecettes>,
-    onPeriodeRapide: (PeriodeRapide) -> Unit,
-    onAutrePeriode: () -> Unit,
+    caisses: List<CaisseMontant>,
+    onOuvrirPeriode: () -> Unit,
+    onDecaler: (Int) -> Unit,
     onCaisse: (CaisseRecettes?) -> Unit,
     onOublierRefusPeriode: () -> Unit,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(horizontal = 16.dp),
     ) {
-        TitreFiltre("Période")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            PeriodeRapide.entries.forEach { rapide ->
-                Puce(
-                    libelle = rapide.libelle,
-                    choisie = etat.rapide == rapide,
-                    modifier = Modifier.testTag(TagsRecettes.pucePeriode(rapide)),
-                ) { onPeriodeRapide(rapide) }
-            }
-            val libre = etat.rapide == null
-            FilterChip(
-                selected = libre,
-                onClick = onAutrePeriode,
-                label = {
-                    Text(
-                        if (libre) RecettesEnLigne.descriptionPeriode(etat.periode, etat.aujourdhui) else "Autre période",
-                        maxLines = 1,
-                    )
-                },
-                leadingIcon = {
-                    Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
-                },
-                modifier = Modifier.testTag(TagsRecettes.PUCE_AUTRE_PERIODE),
-            )
-        }
+        SelecteurPeriode(etat, onOuvrirPeriode, onDecaler)
         val refus = etat.refusPeriode
         if (refus != null) {
             MessageErreur(
@@ -330,110 +358,472 @@ private fun FiltresRecettes(
                 message = refus,
                 libelleAction = "OK",
                 onAction = onOublierRefusPeriode,
-                modifier = Modifier.padding(vertical = 4.dp),
             )
         }
-        if (caisses.isNotEmpty()) {
-            TitreFiltre("Caisse", Modifier.padding(top = 8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Puce(
-                    libelle = "Toutes",
-                    choisie = etat.caisse == null,
-                    modifier = Modifier.testTag(TagsRecettes.PUCE_TOUTES_CAISSES),
-                ) { onCaisse(null) }
-                caisses.forEach { caisse ->
-                    Puce(
-                        libelle = caisse.libelle,
-                        choisie = etat.caisse?.code == caisse.code,
-                        modifier = Modifier.testTag(TagsRecettes.puceCaisse(caisse.code)),
-                    ) { onCaisse(caisse) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TitreFiltre(texte: String, modifier: Modifier = Modifier) {
-    Text(
-        text = texte,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.semantics { heading() },
-    )
-}
-
-@Composable
-private fun Puce(libelle: String, choisie: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    FilterChip(
-        selected = choisie,
-        onClick = onClick,
-        label = { Text(libelle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = if (choisie) {
-            { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-        } else {
-            null
-        },
-        modifier = modifier,
-    )
-}
-
-/**
- * Période libre : le `DateRangePicker` Material, jours futurs exclus. Une seule date touchée vaut
- * une journée. L'API expérimentale reste confinée à cette fonction privée.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DialogueChoixPeriode(
-    periode: PeriodeRecettes,
-    aujourdhui: LocalDate,
-    onChoisir: (du: LocalDate, au: LocalDate) -> Unit,
-    onFermer: () -> Unit,
-) {
-    val limite = RecettesEnLigne.millisUtc(aujourdhui)
-    val etat = rememberDateRangePickerState(
-        initialSelectedStartDateMillis = RecettesEnLigne.millisUtc(periode.du),
-        initialSelectedEndDateMillis = RecettesEnLigne.millisUtc(periode.au),
-        initialDisplayedMonthMillis = RecettesEnLigne.millisUtc(periode.au),
-        yearRange = ANNEE_MIN..aujourdhui.year,
-        selectableDates = remember(limite) {
-            object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= limite
-                override fun isSelectableYear(year: Int): Boolean = year <= aujourdhui.year
-            }
-        },
-    )
-    val debut = etat.selectedStartDateMillis
-    val fin = etat.selectedEndDateMillis
-    DatePickerDialog(
-        onDismissRequest = onFermer,
-        confirmButton = {
-            TextButton(
-                enabled = debut != null,
-                onClick = {
-                    if (debut != null) {
-                        onChoisir(RecettesEnLigne.dateUtc(debut), RecettesEnLigne.dateUtc(fin ?: debut))
-                    }
-                },
-            ) { Text("Valider") }
-        },
-        dismissButton = { TextButton(onClick = onFermer) { Text("Annuler") } },
-    ) {
-        DateRangePicker(
-            state = etat,
-            title = {
-                Text(
-                    "Période des recettes",
-                    modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp),
-                )
+        ChampCaisse(
+            choisie = etat.caisse,
+            caisses = caisses,
+            recentes = remember(etat.caissesRecentes, caisses) {
+                FiltresRecettes.recentes(etat.caissesRecentes, caisses)
             },
-            modifier = Modifier.weight(1f),
+            onCaisse = onCaisse,
         )
     }
 }
 
-/** Les recettes de Nirgescom commencent en 2023 ; un peu de marge avant. */
-private const val ANNEE_MIN = 2020
+/** `‹  15 – 21 oct.  ›` : les flèches décalent la période, le libellé ouvre la feuille « Période ». */
+@Composable
+private fun SelecteurPeriode(etat: EtatRecettes, onOuvrir: () -> Unit, onDecaler: (Int) -> Unit) {
+    val libelle = FiltresRecettes.libellePeriode(etat.periode, etat.aujourdhui)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        IconButton(
+            onClick = { onDecaler(-1) },
+            enabled = etat.precedente != null,
+            modifier = Modifier.testTag(TagsRecettes.PERIODE_PRECEDENTE),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Période précédente")
+        }
+        Surface(
+            onClick = onOuvrir,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .semantics { contentDescription = "Période : $libelle. Changer la période" }
+                .testTag(TagsRecettes.PERIODE_LIBELLE),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            ) {
+                Icon(
+                    Icons.Filled.DateRange,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    libelle,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .weight(1f, fill = false),
+                )
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+        }
+        IconButton(
+            onClick = { onDecaler(1) },
+            enabled = etat.suivante != null,
+            modifier = Modifier.testTag(TagsRecettes.PERIODE_SUIVANTE),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Période suivante")
+        }
+    }
+}
+
+/**
+ * Feuille « Période » : les raccourcis (le courant coché), puis des dates précises « Du » / « Au ».
+ * L'API expérimentale de la feuille reste confinée à cette fonction privée.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeuillePeriode(
+    etat: EtatRecettes,
+    onRaccourci: (PeriodeRapide) -> Unit,
+    onDates: (du: LocalDate, au: LocalDate) -> Unit,
+    onFermer: () -> Unit,
+) {
+    val etatFeuille = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var du by rememberSaveable { mutableLongStateOf(etat.periode.du.toEpochDay()) }
+    var au by rememberSaveable { mutableLongStateOf(etat.periode.au.toEpochDay()) }
+    // Ferme la feuille puis applique le choix (sans attendre, un double appui appliquerait deux fois).
+    var choisi by remember { mutableStateOf(false) }
+    fun fermerPuis(action: () -> Unit) {
+        if (choisi) return
+        choisi = true
+        scope.launch { etatFeuille.hide() }.invokeOnCompletion {
+            onFermer()
+            action()
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onFermer,
+        sheetState = etatFeuille,
+        modifier = Modifier.testTag(TagsRecettes.FEUILLE_PERIODE),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                "Période",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 8.dp)
+                    .semantics { heading() },
+            )
+            val courant = etat.rapide
+            PeriodeRapide.entries.forEach { rapide ->
+                val choisie = rapide == courant
+                ListItem(
+                    headlineContent = { Text(rapide.libelle) },
+                    supportingContent = {
+                        Text(
+                            FiltresRecettes.libellePeriode(rapide.periode(etat.aujourdhui), etat.aujourdhui),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        )
+                    },
+                    trailingContent = if (choisie) {
+                        { Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                    } else {
+                        null
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier
+                        .selectable(selected = choisie, role = Role.RadioButton) {
+                            fermerPuis { onRaccourci(rapide) }
+                        }
+                        .padding(horizontal = 8.dp)
+                        .testTag(TagsRecettes.raccourci(rapide)),
+                )
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            DatesPrecises(
+                du = LocalDate.ofEpochDay(du),
+                au = LocalDate.ofEpochDay(au),
+                aujourdhui = etat.aujourdhui,
+                onDu = { du = it.toEpochDay() },
+                onAu = { au = it.toEpochDay() },
+                onAppliquer = {
+                    val debut = LocalDate.ofEpochDay(du)
+                    val fin = LocalDate.ofEpochDay(au)
+                    fermerPuis { onDates(debut, fin) }
+                },
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * « Dates précises » : deux champs « Du » et « Au » qui ouvrent chacun un calendrier (jours futurs
+ * exclus), le refus éventuel sous les champs, et « Appliquer », seul bouton plein de la feuille.
+ */
+@Composable
+internal fun DatesPrecises(
+    du: LocalDate,
+    au: LocalDate,
+    aujourdhui: LocalDate,
+    onDu: (LocalDate) -> Unit,
+    onAu: (LocalDate) -> Unit,
+    onAppliquer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var calendrier by rememberSaveable { mutableStateOf<String?>(null) }
+    when (calendrier) {
+        "du" -> DialogueDate("Du", du, aujourdhui, onChoisir = { onDu(it); calendrier = null }, onFermer = { calendrier = null })
+        "au" -> DialogueDate("Au", au, aujourdhui, onChoisir = { onAu(it); calendrier = null }, onFermer = { calendrier = null })
+    }
+    val probleme = FiltresRecettes.validerDates(du, au, aujourdhui)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = modifier.fillMaxWidth()) {
+        Text(
+            "Dates précises",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            ChampDate("Du", du, TagsRecettes.CHAMP_DU, Modifier.weight(1f)) { calendrier = "du" }
+            ChampDate("Au", au, TagsRecettes.CHAMP_AU, Modifier.weight(1f)) { calendrier = "au" }
+        }
+        if (probleme != null) {
+            Text(
+                probleme,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag(TagsRecettes.ERREUR_DATES),
+            )
+        }
+        Button(
+            onClick = onAppliquer,
+            enabled = probleme == null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag(TagsRecettes.APPLIQUER),
+        ) { Text("Appliquer") }
+    }
+}
+
+/** Un champ de date en lecture seule, à l'allure d'un champ de saisie : un appui ouvre le calendrier. */
+@Composable
+private fun ChampDate(libelle: String, date: LocalDate, tag: String, modifier: Modifier, onClick: () -> Unit) {
+    val texte = FiltresRecettes.libelleChamp(date)
+    Box(modifier) {
+        OutlinedTextField(
+            value = texte,
+            onValueChange = {},
+            enabled = false,
+            singleLine = true,
+            label = { Text(libelle) },
+            trailingIcon = { Icon(Icons.Filled.DateRange, contentDescription = null) },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+            colors = OutlinedTextFieldDefaults.colors(
+                disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledBorderColor = MaterialTheme.colorScheme.outline,
+                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clearAndSetSemantics {},
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(top = 8.dp)
+                .clickable(onClickLabel = "Choisir la date", role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = "$libelle : $texte" }
+                .testTag(tag),
+        )
+    }
+}
+
+/** Le calendrier Material d'une seule date, jours futurs exclus. API expérimentale confinée ici. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DialogueDate(
+    titre: String,
+    date: LocalDate,
+    aujourdhui: LocalDate,
+    onChoisir: (LocalDate) -> Unit,
+    onFermer: () -> Unit,
+) {
+    val limite = RecettesEnLigne.millisUtc(aujourdhui)
+    val minimum = RecettesEnLigne.millisUtc(FiltresRecettes.DATE_MIN)
+    val etat = rememberDatePickerState(
+        initialSelectedDateMillis = RecettesEnLigne.millisUtc(date),
+        initialDisplayedMonthMillis = RecettesEnLigne.millisUtc(date),
+        yearRange = FiltresRecettes.DATE_MIN.year..aujourdhui.year,
+        selectableDates = remember(limite) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis in minimum..limite
+                override fun isSelectableYear(year: Int): Boolean = year <= aujourdhui.year
+            }
+        },
+    )
+    val choisie = etat.selectedDateMillis
+    DatePickerDialog(
+        onDismissRequest = onFermer,
+        confirmButton = {
+            TextButton(
+                enabled = choisie != null,
+                onClick = { if (choisie != null) onChoisir(RecettesEnLigne.dateUtc(choisie)) },
+            ) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onFermer) { Text("Annuler") } },
+    ) {
+        DatePicker(
+            state = etat,
+            title = {
+                Text(titre, modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp))
+            },
+        )
+    }
+}
+
+/**
+ * Le champ « Caisse » : une liste déroulante où l'on tape pour chercher (nom ou code, sans
+ * accents ni casse). Menu : « Toutes les caisses », les récentes, puis les caisses de la période
+ * de la plus grosse recette à la plus petite. Filtre local, aucun appel au serveur.
+ * L'API expérimentale de la liste déroulante reste confinée à cette fonction privée.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChampCaisse(
+    choisie: CaisseRecettes?,
+    caisses: List<CaisseMontant>,
+    recentes: List<CaisseMontant>,
+    onCaisse: (CaisseRecettes?) -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    val clavier = LocalSoftwareKeyboardController.current
+    var ouvert by remember { mutableStateOf(false) }
+    // `null` hors saisie : le champ montre alors la caisse choisie.
+    var requete by remember { mutableStateOf<String?>(null) }
+    val enRecherche = !requete.isNullOrBlank()
+    val trouvees = remember(caisses, recentes, requete) {
+        if (enRecherche) FiltresRecettes.rechercher(caisses, recentes, requete.orEmpty()) else caisses
+    }
+    fun choisir(caisse: CaisseRecettes?) {
+        ouvert = false
+        requete = null
+        focus.clearFocus()
+        onCaisse(caisse)
+    }
+    ExposedDropdownMenuBox(
+        expanded = ouvert,
+        onExpandedChange = { ouvert = it },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        OutlinedTextField(
+            value = requete ?: FiltresRecettes.libelleChoix(choisie),
+            onValueChange = {
+                requete = it
+                ouvert = true
+            },
+            singleLine = true,
+            label = { Text("Caisse") },
+            placeholder = { Text("Nom ou code de la caisse", maxLines = 1) },
+            trailingIcon = {
+                if (enRecherche) {
+                    IconButton(onClick = { requete = "" }) {
+                        Icon(Icons.Filled.Clear, contentDescription = "Effacer la recherche")
+                    }
+                } else {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = ouvert)
+                }
+            },
+            keyboardOptions = KeyboardOptions(autoCorrect = false, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                val seule = trouvees.singleOrNull()
+                if (enRecherche && seule != null) choisir(seule.caisse) else clavier?.hide()
+            }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryEditable)
+                .onFocusChanged { etatFocus ->
+                    if (etatFocus.isFocused) {
+                        if (requete == null) requete = ""
+                    } else {
+                        requete = null
+                        ouvert = false
+                    }
+                }
+                .testTag(TagsRecettes.CHAMP_CAISSE),
+        )
+        ExposedDropdownMenu(
+            expanded = ouvert,
+            onDismissRequest = {
+                ouvert = false
+                focus.clearFocus()
+            },
+            modifier = Modifier.heightIn(max = HAUTEUR_MENU_CAISSES),
+        ) {
+            if (!enRecherche) {
+                ElementCaisse(
+                    libelle = FiltresRecettes.TOUTES_LES_CAISSES,
+                    code = null,
+                    montant = null,
+                    choisie = choisie == null,
+                    tag = TagsRecettes.CAISSE_TOUTES,
+                ) { choisir(null) }
+                if (recentes.isNotEmpty()) {
+                    TitreMenu("Récentes", Modifier.testTag(TagsRecettes.TITRE_RECENTES))
+                    recentes.forEach { r ->
+                        ElementCaisse(r, choisie, TagsRecettes.recente(r.caisse.code)) { choisir(r.caisse) }
+                    }
+                    if (trouvees.isNotEmpty()) TitreMenu("Caisses de la période")
+                }
+            }
+            if (trouvees.isEmpty() && enRecherche) {
+                Text(
+                    "Aucune caisse ne correspond",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag(TagsRecettes.AUCUNE_CAISSE),
+                )
+            }
+            trouvees.forEach { c ->
+                ElementCaisse(c, choisie, TagsRecettes.caisse(c.caisse.code)) { choisir(c.caisse) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitreMenu(texte: String, modifier: Modifier = Modifier) {
+    Text(
+        texte,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+            .semantics { heading() },
+    )
+}
+
+@Composable
+private fun ElementCaisse(c: CaisseMontant, choisie: CaisseRecettes?, tag: String, onClick: () -> Unit) {
+    ElementCaisse(
+        libelle = c.caisse.libelle,
+        code = c.caisse.code.takeIf { it.isNotEmpty() && it != c.caisse.libelle },
+        montant = if (c.presente) FormatUtils.formatPrix(c.total) else "Aucune recette",
+        choisie = choisie?.code == c.caisse.code,
+        tag = tag,
+        onClick = onClick,
+    )
+}
+
+/** Une ligne du menu des caisses : coche, nom et code, total de la période à droite. */
+@Composable
+private fun ElementCaisse(
+    libelle: String,
+    code: String?,
+    montant: String?,
+    choisie: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(libelle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (code != null) {
+                    Text(
+                        code,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        leadingIcon = {
+            if (choisie) {
+                Icon(Icons.Filled.Check, contentDescription = "Choisie", tint = MaterialTheme.colorScheme.primary)
+            } else {
+                Spacer(Modifier.size(24.dp))
+            }
+        },
+        trailingIcon = if (montant != null) {
+            {
+                Text(
+                    montant,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            null
+        },
+        onClick = onClick,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag(tag),
+    )
+}
 
 // ---- Totaux --------------------------------------------------------------------------------
 

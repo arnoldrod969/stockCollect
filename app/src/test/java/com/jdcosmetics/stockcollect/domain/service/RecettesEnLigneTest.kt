@@ -155,15 +155,6 @@ class RecettesEnLigneTest {
     }
 
     @Test
-    fun `une caisse choisie absente de la periode reste proposee`() {
-        val presentes = listOf(CaisseRecettes("C1", "CAISSE CENTRE"))
-        val absente = CaisseRecettes("C7", null)
-        assertEquals(presentes + absente, RecettesEnLigne.caissesProposees(presentes, absente))
-        assertEquals(presentes, RecettesEnLigne.caissesProposees(presentes, CaisseRecettes("C1", null)))
-        assertEquals(presentes, RecettesEnLigne.caissesProposees(presentes, null))
-    }
-
-    @Test
     fun `periode sans recette est une selection vide, pas une erreur`() {
         val s = convertir().selection(null)
         assertTrue(s.estVide)
