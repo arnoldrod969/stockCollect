@@ -105,6 +105,7 @@ object TagsDetail {
     const val EXPORTER = "detail_exporter"
     const val ETAT_NIRGESCOM = "detail_etat_nirgescom"
     const val MESSAGE = "detail_message"
+    const val ABANDON = "detail_abandon"
 }
 
 /**
@@ -325,6 +326,31 @@ private fun CorpsEtActions(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
+            PresentationDetail.estAbandonnee(session) -> {
+                // Trace en lecture seule (TASK-31) : les articles, et pourquoi rien ne s'offre.
+                ListeDetail(
+                    session, etat.lignes, margesContenu,
+                    Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                )
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .windowInsetsPadding(insetsActions)
+                            .padding(horizontal = 16.dp, vertical = 16.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .testTag(TagsDetail.ABANDON),
+                    ) {
+                        Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            PresentationDetail.MESSAGE_ABANDON,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             else -> {
                 ListeDetail(
                     session, etat.lignes, margesContenu,
@@ -393,7 +419,7 @@ private fun ListeDetail(
                 EtatVide(
                     icone = Icons.AutoMirrored.Filled.List,
                     titre = "Aucun article",
-                    message = "Cette session a été clôturée sans article : il n'y a rien à envoyer ni à exporter.",
+                    message = PresentationDetail.messageAucunArticle(session),
                 )
             }
         }
@@ -419,7 +445,7 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
             LigneInfo("N° pré-commande", session.numDocument.orEmpty(), selectionnable = true, chiffres = true)
         }
         LigneInfo("Ouverte le", DateUtils.toDisplay(session.dateHeureDebut), chiffres = true)
-        session.dateHeureCloture?.let { LigneInfo("Clôturée le", DateUtils.toDisplay(it), chiffres = true) }
+        session.dateHeureCloture?.let { LigneInfo(PresentationDetail.libelleDateFin(session), DateUtils.toDisplay(it), chiffres = true) }
         session.observations?.takeIf { it.isNotBlank() }?.let { LigneInfo("Observations", it) }
         if (PresentationDetail.estCommande(session)) {
             val total = totalIndicatif(lignes)

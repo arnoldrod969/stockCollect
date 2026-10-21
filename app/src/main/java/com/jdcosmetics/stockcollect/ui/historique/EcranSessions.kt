@@ -80,6 +80,7 @@ import com.jdcosmetics.stockcollect.util.DateUtils
 object TagsSessions {
     const val PUCE_TOUS = "sessions_puce_tous"
     const val PUCE_A_ENVOYER = "sessions_puce_a_envoyer"
+    const val PUCE_ABANDONNEES = "sessions_puce_abandonnees"
     fun puceType(type: String) = "sessions_puce_$type"
     fun session(id: Long) = "sessions_session_$id"
 }
@@ -144,6 +145,7 @@ fun EcranSessions(
                         etat = etat,
                         onFiltreType = viewModel::filtrer,
                         onAEnvoyer = viewModel::filtrerAEnvoyer,
+                        onAbandonnees = viewModel::filtrerAbandonnees,
                         onSession = { s ->
                             if (s.statut == StatutSession.BROUILLON) onOuvrirSession(s) else selection = s.idSession
                         },
@@ -175,6 +177,7 @@ fun EcranSessions(
                     etat = etat,
                     onFiltreType = viewModel::filtrer,
                     onAEnvoyer = viewModel::filtrerAEnvoyer,
+                        onAbandonnees = viewModel::filtrerAbandonnees,
                     onSession = onOuvrirSession,
                     onNouvelleSession = onNouvelleSession,
                     idSelectionne = null,
@@ -198,6 +201,7 @@ fun ContenuSessions(
     onNouvelleSession: () -> Unit,
     idSelectionne: Long?,
     modifier: Modifier = Modifier,
+    onAbandonnees: (Boolean) -> Unit = {},
 ) {
     Column(modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         // Pas de return@Column : un retour anticipé dans un lambda composable inline déséquilibre
@@ -205,7 +209,7 @@ fun ContenuSessions(
         if (etat == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         } else {
-            ListeOuVide(etat, onFiltreType, onAEnvoyer, onSession, onNouvelleSession, idSelectionne)
+            ListeOuVide(etat, onFiltreType, onAEnvoyer, onAbandonnees, onSession, onNouvelleSession, idSelectionne)
         }
     }
 }
@@ -215,14 +219,18 @@ private fun ListeOuVide(
     etat: EtatSessions,
     onFiltreType: (String?) -> Unit,
     onAEnvoyer: (Boolean) -> Unit,
+    onAbandonnees: (Boolean) -> Unit,
     onSession: (SessionEntity) -> Unit,
     onNouvelleSession: () -> Unit,
     idSelectionne: Long?,
 ) {
-    if (etat.nbTotal > 0) Filtres(etat, onFiltreType, onAEnvoyer)
+    if (etat.nbTotal > 0) Filtres(etat, onFiltreType, onAEnvoyer, onAbandonnees)
 
     if (etat.sessions.isEmpty()) {
-        val vide = PresentationSessions.etatVide(etat.filtreType, etat.aEnvoyerSeulement, aucuneSession = etat.nbTotal == 0)
+        val vide = PresentationSessions.etatVide(
+            etat.filtreType, etat.aEnvoyerSeulement, aucuneSession = etat.nbTotal == 0,
+            abandonneesSeulement = etat.abandonneesSeulement,
+        )
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EtatVide(
                 icone = if (etat.aEnvoyerSeulement) Icons.Filled.CheckCircle
@@ -233,7 +241,7 @@ private fun ListeOuVide(
                     etat.nbTotal == 0 -> { { Button(onClick = onNouvelleSession) { Text("Nouvelle session") } } }
                     vide.proposerTout -> {
                         {
-                            TextButton(onClick = { onFiltreType(null); onAEnvoyer(false) }) {
+                            TextButton(onClick = { onFiltreType(null); onAEnvoyer(false); onAbandonnees(false) }) {
                                 Text("Voir toutes les sessions")
                             }
                         }
@@ -267,7 +275,12 @@ private fun ListeOuVide(
 /** Puces de filtre, renvoyées à la ligne plutôt que rognées au bord d'un volet étroit. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Filtres(etat: EtatSessions, onFiltreType: (String?) -> Unit, onAEnvoyer: (Boolean) -> Unit) {
+private fun Filtres(
+    etat: EtatSessions,
+    onFiltreType: (String?) -> Unit,
+    onAEnvoyer: (Boolean) -> Unit,
+    onAbandonnees: (Boolean) -> Unit,
+) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
@@ -285,6 +298,14 @@ private fun Filtres(etat: EtatSessions, onFiltreType: (String?) -> Unit, onAEnvo
             choisie = etat.aEnvoyerSeulement,
             modifier = Modifier.testTag(TagsSessions.PUCE_A_ENVOYER),
         ) { onAEnvoyer(!etat.aEnvoyerSeulement) }
+        // Seulement si la tablette en porte (TASK-31), comme les puces Entrée / Sortie.
+        if (etat.nbAbandonnees > 0) {
+            Puce(
+                libelle = "Abandonnées (${etat.nbAbandonnees})",
+                choisie = etat.abandonneesSeulement,
+                modifier = Modifier.testTag(TagsSessions.PUCE_ABANDONNEES),
+            ) { onAbandonnees(!etat.abandonneesSeulement) }
+        }
     }
 }
 
@@ -304,7 +325,9 @@ private fun Puce(libelle: String, choisie: Boolean, modifier: Modifier = Modifie
 @Composable
 private fun ElementSession(session: SessionEntity, selectionne: Boolean, onClick: () -> Unit) {
     val commande = session.typeOperation == TypeOperation.COMMANDE
-    val envoyable = session.statut != StatutSession.BROUILLON && PresentationSessions.estEnvoyable(session)
+    // Ni un brouillon ni un brouillon abandonné n'ont d'état d'envoi à montrer.
+    val envoyable = (session.statut == StatutSession.CLOTUREE || session.statut == StatutSession.EXPORTEE) &&
+        PresentationSessions.estEnvoyable(session)
     val fond = if (selectionne) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),

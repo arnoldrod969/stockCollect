@@ -22,12 +22,7 @@ import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
 /**
  * Libellé court d'un `StatutSession`, pour une pastille. Un statut inconnu s'affiche tel quel.
  */
-fun libelleStatutSession(statut: String): String = when (statut) {
-    StatutSession.BROUILLON -> "Brouillon"
-    StatutSession.CLOTUREE -> "Clôturée"
-    StatutSession.EXPORTEE -> "Exportée"
-    else -> statut
-}
+fun libelleStatutSession(statut: String): String = StatutSession.label(statut)
 
 /**
  * Pastille tonale générique : [libelle] sur le conteneur de [couleur], ou sur le neutre
@@ -60,7 +55,8 @@ fun Pastille(libelle: String, couleur: CouleurStatut?, modifier: Modifier = Modi
 
 /**
  * Statut d'une session (`StatutSession.*`) : Brouillon ambre, Clôturée bleu, Exportée ardoise
- * (bleu-gris discret : le CSV est un repli), couleurs de `StockCollectTheme.couleursStatut`
+ * (bleu-gris discret : le CSV est un repli), Abandonnée gris neutre (une trace, rien à faire),
+ * couleurs de `StockCollectTheme.couleursStatut`
  * (contraste vérifié en clair et en sombre). Le vert est réservé à « Envoyée » ([PastilleEnvoi]).
  */
 @Composable
@@ -99,6 +95,7 @@ private fun ApercuPastilles() {
                     PastilleStatut(StatutSession.BROUILLON)
                     PastilleStatut(StatutSession.CLOTUREE)
                     PastilleStatut(StatutSession.EXPORTEE)
+                    PastilleStatut(StatutSession.ABANDONNEE)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PastilleEnvoi(StatutSync.NON_SYNCHRONISEE)

@@ -27,6 +27,8 @@ colors:
   sur-statut-cloturee-bleu: "#043C71"
   statut-exportee-ardoise: "#D6E5EE"
   sur-statut-exportee-ardoise: "#303D44"
+  statut-abandonnee-gris: "#ECE0DA"
+  sur-statut-abandonnee-gris: "#413A36"
   statut-envoyee-vert: "#B8F1AD"
   sur-statut-envoyee-vert: "#114514"
   statut-echec-rouge: "#FFDAD6"
@@ -154,6 +156,12 @@ components:
     typography: "{typography.label-medium}"
     rounded: "{rounded.small}"
     padding: "4dp 10dp"
+  pastille-abandonnee:
+    backgroundColor: "{colors.statut-abandonnee-gris}"
+    textColor: "{colors.sur-statut-abandonnee-gris}"
+    typography: "{typography.label-medium}"
+    rounded: "{rounded.small}"
+    padding: "4dp 10dp"
   pastille-envoyee:
     backgroundColor: "{colors.statut-envoyee-vert}"
     textColor: "{colors.sur-statut-envoyee-vert}"
@@ -261,6 +269,7 @@ Teintes HCT fixes (`SchemaCouleurs.paletteStatut`), tons 90/25 en clair et 30/90
 - **Ambre brouillon** (`statut-brouillon-ambre`, teinte 75) : session Brouillon, et les encadrés de prudence (clôture irréversible, copie de stock masquée).
 - **Bleu clôturée** (`statut-cloturee-bleu`, teinte 260) : session Clôturée, y compris le tampon « Clôturée » de la Fin de session.
 - **Ardoise exportée** (`statut-exportee-ardoise`, teinte 230, chroma 12) : session Exportée en CSV, un repli discret, pas une arrivée.
+- **Gris abandonnée** (`statut-abandonnee-gris`, teinte 60, chroma 4) : brouillon Abandonné, gardé pour trace, sans action possible. Neutre à peine chaud : ni l'ambre du brouillon, ni l'ardoise de l'export.
 - **Vert envoyée** (`statut-envoyee-vert`, teinte 145) : « Envoyée à Nirgescom », le seul état vert ; aussi les confirmations de réussite (connexion réglée, scanner prêt).
 - **Rouge échec** (`statut-echec-rouge`, teinte 25) : « Envoi échoué », toujours suivi d'une ligne de message rouge (`colorScheme.error`).
 - Neutre : « Pas encore envoyée », sur `surface-conteneur-plus-haut`.
@@ -326,7 +335,7 @@ Arrondis Material modérés (`FormesStockCollect`) : 4 dp sur les tout petits é
 
 ### Pastilles (chips de statut)
 - **Style :** `Pastille`, conteneur tonal du statut, texte `surConteneur`, `labelMedium`, coins 8 dp, marges 4/10 dp, icône 16 dp facultative (tampon « Clôturée » avec coche).
-- **Variantes :** `PastilleStatut` (Brouillon / Clôturée / Exportée), `PastilleEnvoi` (Envoyée / Envoi échoué / Pas encore envoyée). Le libellé porte toujours l'information.
+- **Variantes :** `PastilleStatut` (Brouillon / Clôturée / Exportée / Abandonnée), `PastilleEnvoi` (Envoyée / Envoi échoué / Pas encore envoyée). Le libellé porte toujours l'information.
 - **Filtres :** les puces de filtre des Sessions sont des `FilterChip` Material standard.
 
 ### Cards / Containers

@@ -26,10 +26,10 @@ object PresentationSessions {
      * pas encore arrivée chez Nirgescom, et **envoyable** — un type que le contrat accepte et un
      * dépôt connu. Une session d'avant le réglage du dépôt, ou une ENTREE / SORTIE, resterait
      * sinon « à envoyer » pour toujours sans qu'aucun envoi puisse aboutir (SyncService les
-     * refuse et renvoie vers l'export CSV).
+     * refuse et renvoie vers l'export CSV). Un brouillon abandonné n'est jamais à envoyer.
      */
     fun estAEnvoyer(session: SessionEntity): Boolean =
-        session.statut != StatutSession.BROUILLON &&
+        (session.statut == StatutSession.CLOTUREE || session.statut == StatutSession.EXPORTEE) &&
             session.statutSync != StatutSync.SYNCHRONISEE &&
             estEnvoyable(session)
 
@@ -43,15 +43,35 @@ object PresentationSessions {
         return TYPES_COURANTS + TYPES_ANCIENS.filter { it in presents }
     }
 
-    /** [type] `null` = tous les types. Garde l'ordre reçu (les plus récentes d'abord). */
-    fun filtrer(sessions: List<SessionEntity>, type: String?, aEnvoyerSeulement: Boolean): List<SessionEntity> =
+    /** Brouillon abandonné (TASK-31) : gardé pour trace, en lecture seule. */
+    fun estAbandonnee(session: SessionEntity): Boolean = session.statut == StatutSession.ABANDONNEE
+
+    /**
+     * La puce « Abandonnées » n'apparaît que si la tablette en porte au moins une, comme les
+     * puces Entrée / Sortie.
+     */
+    fun proposerAbandonnees(sessions: List<SessionEntity>): Boolean = sessions.any(::estAbandonnee)
+
+    /**
+     * [type] `null` = tous les types. Garde l'ordre reçu (les plus récentes d'abord).
+     * [abandonneesSeulement] ne garde que les brouillons abandonnés ; « Tous » les montre aussi.
+     */
+    fun filtrer(
+        sessions: List<SessionEntity>,
+        type: String?,
+        aEnvoyerSeulement: Boolean,
+        abandonneesSeulement: Boolean = false,
+    ): List<SessionEntity> =
         sessions.filter { s ->
-            (type == null || s.typeOperation == type) && (!aEnvoyerSeulement || estAEnvoyer(s))
+            (type == null || s.typeOperation == type) &&
+                (!aEnvoyerSeulement || estAEnvoyer(s)) &&
+                (!abandonneesSeulement || estAbandonnee(s))
         }
 
     /**
      * Où mène une session touchée dans la liste : un brouillon se **reprend** (Saisie), le reste
-     * se consulte (Détail). Un brouillon n'atteint jamais le Détail.
+     * se consulte (Détail). Un brouillon n'atteint jamais le Détail ; un brouillon abandonné, lui,
+     * ne se reprend pas : il se consulte au Détail, en lecture seule.
      */
     fun routeOuverture(session: SessionEntity): String =
         if (session.statut == StatutSession.BROUILLON) Routes.saisie(session.idSession)
@@ -71,11 +91,22 @@ object PresentationSessions {
      * Ce que dit la liste quand le filtre ne retient rien : titre, message, et s'il y a lieu de
      * proposer de revenir à toutes les sessions.
      */
-    fun etatVide(type: String?, aEnvoyerSeulement: Boolean, aucuneSession: Boolean): MessageVide = when {
+    fun etatVide(
+        type: String?,
+        aEnvoyerSeulement: Boolean,
+        aucuneSession: Boolean,
+        abandonneesSeulement: Boolean = false,
+    ): MessageVide = when {
         aucuneSession -> MessageVide(
             titre = "Aucune session",
             message = "Les inventaires et pré-commandes apparaîtront ici dès la première collecte.",
             proposerTout = false,
+        )
+        abandonneesSeulement -> MessageVide(
+            titre = "Aucun brouillon abandonné",
+            message = if (type == null) "Aucun brouillon n'a été abandonné sur cette tablette."
+            else "Aucune session « ${TypeOperation.label(type)} » abandonnée.",
+            proposerTout = true,
         )
         aEnvoyerSeulement && type == null -> MessageVide(
             titre = "Rien à envoyer",

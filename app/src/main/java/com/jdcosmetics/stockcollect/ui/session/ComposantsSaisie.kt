@@ -86,6 +86,9 @@ object TagsSaisie {
     const val AJOUTER_COMMANDE = "saisie_ajouter_commande"
     const val CONFIRMER_CLOTURE = "saisie_confirmer_cloture"
     const val CLOTURER = "saisie_cloturer"
+    const val MENU = "saisie_menu"
+    const val ABANDONNER = "saisie_abandonner"
+    const val CONFIRMER_ABANDON = "saisie_confirmer_abandon"
 }
 
 /** Durée de la mise en évidence d'une ligne après un ajout (contrat de direction : ~1,2 s). */

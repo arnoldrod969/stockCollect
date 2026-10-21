@@ -104,6 +104,13 @@ class SessionRepository @Inject constructor(
         return nb > 0
     }
 
+    /**
+     * Abandonne le brouillon [idSession] (TASK-31) : `false` s'il n'en était plus un. Les lignes
+     * restent, la session devient une trace en lecture seule.
+     */
+    suspend fun abandonner(idSession: Long): Boolean =
+        sessionDao.abandonner(idSession, DateUtils.nowIso()) > 0
+
     suspend fun getLastBrouillon(): SessionEntity? = sessionDao.getLastBrouillon()
 
     suspend fun getLastBrouillonDuType(typeOperation: String): SessionEntity? =

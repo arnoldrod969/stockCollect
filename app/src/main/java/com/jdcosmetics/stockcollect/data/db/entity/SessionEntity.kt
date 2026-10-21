@@ -26,11 +26,11 @@ data class SessionEntity(
     @ColumnInfo(name = "date_heure_debut")
     val dateHeureDebut: String,
 
-    // Null si brouillon, renseigné à la clôture
+    // Null si brouillon, renseigné à la clôture — ou à l'abandon (date affichée « Abandonnée le »)
     @ColumnInfo(name = "date_heure_cloture")
     val dateHeureCloture: String? = null,
 
-    // BROUILLON | CLOTUREE | EXPORTEE
+    // BROUILLON | CLOTUREE | EXPORTEE | ABANDONNEE
     @ColumnInfo(name = "statut")
     val statut: String = StatutSession.BROUILLON,
 
@@ -91,10 +91,31 @@ data class SessionEntity(
     val numDocument: String? = null
 )
 
+/**
+ * Cycle de vie d'une session, à sens unique : `BROUILLON → CLOTUREE → EXPORTEE`, ou
+ * `BROUILLON → ABANDONNEE` (TASK-31). Aucun retour au brouillon.
+ */
 object StatutSession {
     const val BROUILLON = "BROUILLON"
     const val CLOTUREE = "CLOTUREE"
     const val EXPORTEE = "EXPORTEE"
+
+    /**
+     * Brouillon abandonné par l'utilisateur, **gardé** comme trace avec ses lignes : ni modifiable,
+     * ni clôturable, ni exportable, ni envoyable. Une pré-commande abandonnée garde son
+     * `num_document`, qui n'est donc jamais réattribué (le compteur du jour prend le maximum).
+     * Colonne `statut` en TEXT sans contrainte : pas de changement de schéma.
+     */
+    const val ABANDONNEE = "ABANDONNEE"
+
+    /** Libellé court (pastille, bandeau). Un statut inconnu s'affiche tel quel. */
+    fun label(statut: String): String = when (statut) {
+        BROUILLON -> "Brouillon"
+        CLOTUREE -> "Clôturée"
+        EXPORTEE -> "Exportée"
+        ABANDONNEE -> "Abandonnée"
+        else -> statut
+    }
 }
 
 /**

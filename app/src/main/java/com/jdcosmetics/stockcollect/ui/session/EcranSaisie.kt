@@ -21,10 +21,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -103,6 +108,7 @@ fun EcranSaisie(
     onRetour: () -> Unit,
     onCloturee: (idSession: Long) -> Unit,
     cameraDisponible: Boolean = true,
+    onAbandonnee: () -> Unit = {},
 ) {
     val session by vm.sessionCourante.observeAsState()
     val lignes by vm.lignes.observeAsState(emptyList())
@@ -129,6 +135,8 @@ fun EcranSaisie(
     var feuilleCloture by rememberSaveable { mutableStateOf(false) }
     var sessionVide by rememberSaveable { mutableStateOf(false) }
     var clotureEnCours by remember { mutableStateOf(false) }
+    var menuOuvert by remember { mutableStateOf(false) }
+    var confirmerAbandon by rememberSaveable { mutableStateOf(false) }
     var parti by remember { mutableStateOf(false) }
     /** Ligne mise en évidence : code produit, libellé affiché (« +1 »), jeton du retour. */
     var evidence by remember { mutableStateOf<Triple<String, String, Long>?>(null) }
@@ -159,9 +167,20 @@ fun EcranSaisie(
         onCloturee(idSession)
     }
 
-    // Une session déjà clôturée ne se saisit plus : direction la fin de clôture.
+    fun partirVersAccueil() {
+        if (parti) return
+        parti = true
+        onAbandonnee()
+    }
+
+    // Une session déjà clôturée ne se saisit plus : direction la fin de clôture. Un brouillon
+    // abandonné (ouvert par un lien périmé) ne mène pas à la fin de clôture, mais à l'Accueil.
     LaunchedEffect(sessionCourante?.statut) {
-        if (sessionCourante != null && sessionCourante.statut != StatutSession.BROUILLON) partirVersFin()
+        when (sessionCourante?.statut) {
+            null, StatutSession.BROUILLON -> Unit
+            StatutSession.ABANDONNEE -> partirVersAccueil()
+            else -> partirVersFin()
+        }
     }
 
     LaunchedEffect(etat) {
@@ -173,6 +192,11 @@ fun EcranSaisie(
                 partirVersFin()
             }
             is SaisieUiState.Erreur -> clotureEnCours = false
+            SaisieUiState.SessionAbandonnee -> {
+                confirmerAbandon = false
+                vm.resetState()
+                partirVersAccueil()
+            }
             else -> Unit
         }
     }
@@ -275,6 +299,31 @@ fun EcranSaisie(
                         Spacer(Modifier.size(8.dp))
                         Text("Clôturer")
                     }
+                    // Abandonner reste caché derrière le menu : c'est l'exception, pas l'acte suivant.
+                    Box {
+                        IconButton(
+                            onClick = { menuOuvert = true },
+                            enabled = sessionCourante?.statut == StatutSession.BROUILLON,
+                            modifier = Modifier.testTag(TagsSaisie.MENU),
+                        ) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Plus d'actions")
+                        }
+                        DropdownMenu(expanded = menuOuvert, onDismissRequest = { menuOuvert = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Abandonner le brouillon") },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                onClick = {
+                                    menuOuvert = false
+                                    focus.clearFocus()
+                                    focusSurRacine()
+                                    confirmerAbandon = true
+                                },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag(TagsSaisie.ABANDONNER),
+                            )
+                        }
+                    }
                 },
                 chiffreCle = {
                     FlowRow(
@@ -296,7 +345,7 @@ fun EcranSaisie(
         // Caméra en pause derrière toute feuille ou tout dialogue : un code lu à travers ne doit
         // rien compter que le magasinier ne voie.
         val cameraActive = aQuantifier == null && !feuilleCloture && ajoutRefuse == null && !sessionVide &&
-            etat !is SaisieUiState.Erreur
+            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert
 
         val panneauScan: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -424,6 +473,39 @@ fun EcranSaisie(
             title = { Text("Article non ajouté") },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = vm::resetAjoutRefuse) { Text("Fermer") } },
+        )
+    }
+
+    if (confirmerAbandon && sessionCourante != null) {
+        AlertDialog(
+            onDismissRequest = { confirmerAbandon = false },
+            title = { Text(TITRE_ABANDON) },
+            text = { Text(texteAbandon(sessionCourante, lignes.size)) },
+            confirmButton = {
+                TextButton(
+                    onClick = vm::abandonner,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag(TagsSaisie.CONFIRMER_ABANDON),
+                ) { Text("Abandonner") }
+            },
+            dismissButton = { TextButton(onClick = { confirmerAbandon = false }) { Text("Garder") } },
+        )
+    }
+
+    (etat as? SaisieUiState.AbandonImpossible)?.let { refus ->
+        AlertDialog(
+            onDismissRequest = {
+                confirmerAbandon = false
+                vm.resetState()
+            },
+            title = { Text("L'abandon n'a pas eu lieu") },
+            text = { Text(refus.message) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmerAbandon = false
+                    vm.resetState()
+                }) { Text("Fermer") }
+            },
         )
     }
 

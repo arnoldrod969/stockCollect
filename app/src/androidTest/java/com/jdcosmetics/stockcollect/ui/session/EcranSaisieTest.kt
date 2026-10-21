@@ -56,6 +56,7 @@ class EcranSaisieTest {
     private lateinit var store: ViewModelStore
     private lateinit var vm: SaisieViewModel
     private var clotureeAvec: Long? = null
+    private var abandonnee = false
 
     @Before
     fun preparer() {
@@ -122,6 +123,7 @@ class EcranSaisieTest {
                     onRetour = {},
                     onCloturee = { clotureeAvec = it },
                     cameraDisponible = false,
+                    onAbandonnee = { abandonnee = true },
                 )
             }
         }
@@ -308,6 +310,39 @@ class EcranSaisieTest {
         regle.waitUntil(5_000) { clotureeAvec == id }
         val statut = runBlocking { db.sessionDao().getById(id)?.statut }
         assertEquals(StatutSession.CLOTUREE, statut)
+    }
+
+    @Test
+    fun abandon_parLeMenu_confirme_marqueAbandonnee_etRevientALAccueil() {
+        val id = session(TypeOperation.COMMANDE)
+        afficher(id)
+        runBlocking {
+            db.ligneCollecteDao().insert(
+                com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity(
+                    idSession = id, codeProduit = "P1", nomProduitSnap = "SERUM ECLAT",
+                    quantite = 2.0, dateSaisie = "2026-10-21T09:05:00", prixVenteSnap = 12500.0,
+                )
+            )
+        }
+        regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+
+        regle.onNodeWithTag(TagsSaisie.MENU).performClick()
+        regle.onNodeWithTag(TagsSaisie.ABANDONNER).performClick()
+        regle.onNodeWithText(TITRE_ABANDON).assertIsDisplayed()
+        regle.onNodeWithText("Pré-commande de Mme Ngo", substring = true).assertIsDisplayed()
+
+        // « Garder » ne change rien.
+        regle.onNodeWithText("Garder").performClick()
+        assertEquals(StatutSession.BROUILLON, runBlocking { db.sessionDao().getById(id) }!!.statut)
+
+        regle.onNodeWithTag(TagsSaisie.MENU).performClick()
+        regle.onNodeWithTag(TagsSaisie.ABANDONNER).performClick()
+        regle.onNodeWithTag(TagsSaisie.CONFIRMER_ABANDON).performClick()
+
+        regle.waitUntil(5_000) { abandonnee }
+        assertEquals(StatutSession.ABANDONNEE, runBlocking { db.sessionDao().getById(id) }!!.statut)
+        assertEquals("Lignes gardées", 2.0, quantiteEnBase(id)!!, 0.0)
+        assertEquals(null, clotureeAvec)
     }
 
     @Test

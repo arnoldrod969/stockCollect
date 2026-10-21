@@ -26,7 +26,8 @@ sealed class ExportResult {
 /**
  * Une session s'exporte une fois clôturée, et **reste** exportable une fois exportée : le fichier
  * a pu être perdu (clé USB, dossier effacé) alors que la collecte n'existe plus que sur la
- * tablette. Un brouillon, dont le contenu bouge encore, ne l'est jamais — ni un statut inconnu.
+ * tablette. Un brouillon, dont le contenu bouge encore, ne l'est jamais — ni un brouillon
+ * abandonné (`ABANDONNEE`), ni un statut inconnu.
  */
 fun estExportable(statut: String): Boolean =
     statut == StatutSession.CLOTUREE || statut == StatutSession.EXPORTEE
