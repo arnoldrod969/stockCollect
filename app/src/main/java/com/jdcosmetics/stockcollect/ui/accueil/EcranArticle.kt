@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
@@ -90,6 +91,7 @@ object TagsArticle {
     const val CODE_BARRE_PRINCIPAL = "article_code_barre_principal"
     const val STOCK_LOCAL = "article_stock_local"
     const val VOIR_TOUS_DEPOTS = "article_voir_tous_depots"
+    const val HORS_CATALOGUE = "article_hors_catalogue"
 }
 
 /**
@@ -320,12 +322,7 @@ private fun PanneauFiche(etat: EtatArticle, onChargerTousDepots: () -> Unit, onB
                 message = "Ni au catalogue, ni parmi les codes-barres secondaires. Vérifiez le code, ou " +
                     "mettez le catalogue à jour dans Réglages > Import.",
             )
-            is FicheArticle.ProduitInconnu -> EtatVide(
-                icone = Icons.Filled.Warning,
-                titre = "Article introuvable : ${fiche.codeProduit}",
-                message = "Ce code produit n'est pas au catalogue de la tablette. Mettez le catalogue à jour " +
-                    "dans Réglages > Import.",
-            )
+            is FicheArticle.ProduitInconnu -> FicheHorsCatalogue(fiche, etat, onChargerTousDepots, onBasculerZeros)
             is FicheArticle.Trouvee -> FicheDetaillee(fiche, etat, onChargerTousDepots, onBasculerZeros)
         }
     }
@@ -360,6 +357,43 @@ private fun FicheDetaillee(
             }
             HorizontalDivider()
             LigneInfo("Prix rayon", FormatUtils.formatPrix(article.prix))
+        }
+        CarteStockLocal(fiche.stock, etat.magasin)
+        SectionTousDepots(etat, onChargerTousDepots, onBasculerZeros)
+    }
+}
+
+/**
+ * Article absent du catalogue de la tablette (ouvert depuis une ligne « Autre dépôt », TASK-30) :
+ * pas d'impasse « introuvable » — le code, le nom lu en ligne une fois consulté, la copie hors ligne
+ * du dépôt réglé et le stock dans tous les dépôts. Prix et codes-barres, eux, ne sont pas connus.
+ */
+@Composable
+private fun FicheHorsCatalogue(
+    fiche: FicheArticle.ProduitInconnu,
+    etat: EtatArticle,
+    onChargerTousDepots: () -> Unit,
+    onBasculerZeros: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(
+            text = etat.nomEnLigne ?: fiche.codeProduit,
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.semantics { heading() }.testTag(TagsArticle.NOM),
+        )
+        LigneInfo("Code produit", fiche.codeProduit)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .testTag(TagsArticle.HORS_CATALOGUE),
+        ) {
+            Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            TexteAttenue(
+                "Absent du catalogue de la tablette : prix et codes-barres inconnus. Mettez le catalogue " +
+                    "à jour dans Réglages > Import.",
+            )
         }
         CarteStockLocal(fiche.stock, etat.magasin)
         SectionTousDepots(etat, onChargerTousDepots, onBasculerZeros)

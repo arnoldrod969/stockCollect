@@ -9,6 +9,7 @@ import com.jdcosmetics.stockcollect.domain.service.BarcodeScanService
 import com.jdcosmetics.stockcollect.domain.service.InfoStock
 import com.jdcosmetics.stockcollect.domain.service.ResolutionResult
 import com.jdcosmetics.stockcollect.domain.service.ResultatStockEnLigne
+import com.jdcosmetics.stockcollect.domain.service.StockEnLigne
 import com.jdcosmetics.stockcollect.domain.service.StockEnLigneService
 import com.jdcosmetics.stockcollect.domain.service.StockNirgescomService
 import com.jdcosmetics.stockcollect.ui.navigation.Routes
@@ -34,8 +35,13 @@ sealed class FicheArticle {
     /** Code-barres absent du catalogue **et** des codes-barres secondaires. */
     data class CodeInconnu(val codeBarre: String) : FicheArticle()
 
-    /** Code produit demandé (ouverture depuis une liste) absent du catalogue local. */
-    data class ProduitInconnu(val codeProduit: String) : FicheArticle()
+    /**
+     * Code produit demandé (ouverture depuis une liste, TASK-30 : ligne « Autre dépôt ») absent du
+     * catalogue local. Pas une impasse : la fiche montre le code, la copie hors ligne du dépôt
+     * réglé et « Dans tous les dépôts » (en ligne, à la demande) ; le nom vient de ce résultat
+     * ([EtatArticle.nomEnLigne]).
+     */
+    data class ProduitInconnu(val codeProduit: String, val stock: InfoStock = InfoStock.Inconnu) : FicheArticle()
 
     /**
      * @property codeBarreScanne le code lu, `null` si l'article vient d'une recherche ou d'un code
@@ -70,7 +76,16 @@ data class EtatArticle(
     val magasin: String = "",
     /** Adresse et clé réglées : la consultation en ligne est possible (réseau mis à part). */
     val enLigneConfigure: Boolean = false,
+    /** Nom lu en ligne d'un article hors catalogue ([FicheArticle.ProduitInconnu]), sinon `null`. */
+    val nomEnLigne: String? = null,
 )
+
+/** Le code produit de la fiche affichée, s'il y en a un (trouvée au catalogue ou non). */
+internal fun FicheArticle.codeProduit(): String? = when (this) {
+    is FicheArticle.Trouvee -> article.codeProduit
+    is FicheArticle.ProduitInconnu -> codeProduit
+    else -> null
+}
 
 /**
  * Fiche article consultée **hors de toute session** (TASK-25).
@@ -155,10 +170,13 @@ class ArticleViewModel @Inject constructor(
     fun ouvrirProduit(codeProduit: String) {
         nouvelleFiche {
             val article = articleDao.findByCodeProduit(codeProduit)
-            publier(
-                if (article == null) FicheArticle.ProduitInconnu(codeProduit)
-                else FicheArticle.Trouvee(article, null, false, stockService.info(article.codeProduit))
-            )
+            if (article == null) {
+                // Pas d'appel réseau implicite, comme pour un article connu : « Voir le stock en
+                // ligne » reste un geste, et son résultat apporte le nom.
+                publier(FicheArticle.ProduitInconnu(codeProduit, stockService.info(codeProduit)))
+            } else {
+                publier(FicheArticle.Trouvee(article, null, false, stockService.info(article.codeProduit)))
+            }
         }
     }
 
@@ -177,7 +195,7 @@ class ArticleViewModel @Inject constructor(
         _etat.update {
             it.copy(
                 fiche = FicheArticle.Chargement, requete = "", resultats = emptyList(), rechercheEnCours = false,
-                tousDepots = StockTousDepots.NonDemande, afficherZeros = false,
+                tousDepots = StockTousDepots.NonDemande, afficherZeros = false, nomEnLigne = null,
             )
         }
         jobFiche = viewModelScope.launch { charger() }
@@ -206,16 +224,20 @@ class ArticleViewModel @Inject constructor(
 
     /** Stock de l'article affiché dans tous les dépôts, lu en ligne ; rien n'est gardé. */
     fun chargerTousDepots() {
-        val fiche = _etat.value.fiche as? FicheArticle.Trouvee ?: return
+        val code = _etat.value.fiche.codeProduit() ?: return
         if (_etat.value.tousDepots is StockTousDepots.Chargement) return
-        val code = fiche.article.codeProduit
         _etat.update { it.copy(tousDepots = StockTousDepots.Chargement, enLigneConfigure = stockEnLigneService.estConfigure) }
         jobEnLigne = viewModelScope.launch {
             val resultat = stockEnLigneService.consulterArticle(code)
             _etat.update { e ->
                 // Un autre article a pu être scanné entre-temps : ce résultat ne le concerne pas.
-                if ((e.fiche as? FicheArticle.Trouvee)?.article?.codeProduit == code) {
-                    e.copy(tousDepots = StockTousDepots.Resultat(resultat))
+                if (e.fiche.codeProduit() == code) {
+                    e.copy(
+                        tousDepots = StockTousDepots.Resultat(resultat),
+                        nomEnLigne = if (e.fiche is FicheArticle.ProduitInconnu) {
+                            StockEnLigne.nomArticle(resultat) ?: e.nomEnLigne
+                        } else null,
+                    )
                 } else e
             }
         }

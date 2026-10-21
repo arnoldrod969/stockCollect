@@ -253,6 +253,17 @@ object StockEnLigne {
         )
     }
 
+    /**
+     * Le nom d'un article d'après sa consultation dans tous les dépôts, ou `null` (échec, vide,
+     * aucun nom). Sert à la fiche d'un article absent du catalogue de la tablette (TASK-30) :
+     * ouverte depuis une ligne « Autre dépôt », elle n'a que le code produit.
+     */
+    fun nomArticle(resultat: ResultatStockEnLigne): String? {
+        val stock = (resultat as? ResultatStockEnLigne.Succes)?.stock ?: return null
+        if (stock.mode != ModeStockEnLigne.ARTICLE) return null
+        return stock.toutes.firstNotNullOfOrNull { it.nomProduit?.takeIf { n -> n.isNotBlank() } }
+    }
+
     /** Toute réponse autre qu'un `200` lisible. */
     fun echec(resultat: ResultatReferentiel<*>): ResultatStockEnLigne.Echec =
         ResultatStockEnLigne.Echec(messageEchec(resultat))

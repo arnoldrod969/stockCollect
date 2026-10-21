@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.stock
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -44,10 +47,37 @@ object TagsStock {
     const val LIGNE = "stock_ligne"
 }
 
+/** Libellé lu par TalkBack pour l'action d'une ligne de stock touchable (TASK-30). */
+internal const val LIBELLE_OUVRIR_FICHE = "Ouvrir la fiche article"
+
+/**
+ * Une ligne de stock qui ouvre la fiche de son article : toute la ligne est touchable (ripple,
+ * ≥ 56 dp par `ListItem`), TalkBack annonce l'action « Ouvrir la fiche article ».
+ */
+internal fun Modifier.ouvreLaFiche(onOuvrir: (() -> Unit)?): Modifier =
+    if (onOuvrir == null) this else this.clickable(onClickLabel = LIBELLE_OUVRIR_FICHE, onClick = onOuvrir)
+
+/** Quantité suivie du chevron qui dit « cette ligne s'ouvre » (absent si elle ne s'ouvre pas). */
+@Composable
+internal fun QuantiteEtChevron(quantite: Double?, ouvrable: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TexteQuantite(quantite)
+        if (ouvrable) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /**
  * Le résultat d'une consultation en ligne, en éléments de liste paresseuse : chargement, liste
  * (zéros masqués mais comptés, filtre local en mode dépôt), « vide », échec, non configuré.
  *
+ * @param onOuvrirArticle en mode dépôt, une ligne touchée ouvre la fiche de son article (TASK-30) ;
+ *   en mode article les lignes sont des dépôts et ne s'ouvrent pas.
  * @param invite ce que l'écran dit tant que rien n'est consulté (aucun dépôt, aucun article).
  */
 internal fun LazyListScope.resultatEnLigne(
@@ -59,6 +89,7 @@ internal fun LazyListScope.resultatEnLigne(
     onFiltre: (String) -> Unit,
     onReessayer: () -> Unit,
     onConnexion: () -> Unit,
+    onOuvrirArticle: ((codeProduit: String) -> Unit)? = null,
     invite: @Composable () -> Unit,
 ) {
     when (val resultat = consultation.resultat) {
@@ -127,7 +158,13 @@ internal fun LazyListScope.resultatEnLigne(
                 // Clé par position : la consultation en ligne ne dédoublonne pas (une même paire
                 // dépôt/produit peut revenir deux fois), et une clé en double ferait planter la liste.
                 itemsIndexed(visibles, key = { i, _ -> "ligne_$i" }) { _, ligne ->
-                    LigneEnLigne(ligne, mode)
+                    LigneEnLigne(
+                        ligne = ligne,
+                        mode = mode,
+                        onOuvrir = onOuvrirArticle
+                            ?.takeIf { mode == ModeStockEnLigne.DEPOT }
+                            ?.let { ouvrir -> { ouvrir(ligne.codeProduit) } },
+                    )
                 }
             }
         }
@@ -209,7 +246,7 @@ internal fun TexteQuantite(quantite: Double?, modifier: Modifier = Modifier) {
  * en `primaryContainer` avec « Mon dépôt » écrit (la couleur n'est qu'un appui).
  */
 @Composable
-private fun LigneEnLigne(ligne: LigneStockEnLigne, mode: ModeStockEnLigne) {
+private fun LigneEnLigne(ligne: LigneStockEnLigne, mode: ModeStockEnLigne, onOuvrir: (() -> Unit)? = null) {
     val miseEnAvant = mode == ModeStockEnLigne.ARTICLE && ligne.estDepotRegle
     ListItem(
         headlineContent = {
@@ -219,7 +256,7 @@ private fun LigneEnLigne(ligne: LigneStockEnLigne, mode: ModeStockEnLigne) {
             val code = if (mode == ModeStockEnLigne.DEPOT) ligne.codeProduit else ligne.codeMagasin
             Text(if (miseEnAvant) "$code · Mon dépôt" else code)
         },
-        trailingContent = { TexteQuantite(ligne.quantite) },
+        trailingContent = { QuantiteEtChevron(ligne.quantite, ouvrable = onOuvrir != null) },
         colors = if (miseEnAvant) {
             ListItemDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -231,6 +268,7 @@ private fun LigneEnLigne(ligne: LigneStockEnLigne, mode: ModeStockEnLigne) {
             ListItemDefaults.colors()
         },
         modifier = Modifier
+            .ouvreLaFiche(onOuvrir)
             .testTag(TagsStock.LIGNE)
             .semantics(mergeDescendants = true) {},
     )
