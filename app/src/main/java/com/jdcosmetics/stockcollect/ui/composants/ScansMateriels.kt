@@ -31,6 +31,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.jdcosmetics.stockcollect.domain.scanner.ScannerMateriel
 import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
 import dagger.hilt.EntryPoint
+import kotlinx.coroutines.launch
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
@@ -67,15 +68,19 @@ fun rememberScannerMateriel(): ScannerMateriel? {
  * Passer chaque code au même chemin que la caméra (`ApercuCamera(onCode = …)`). Quand un champ de
  * texte a le focus, la douchette tape dans le champ et rien n'arrive ici (`ScannerMateriel`).
  *
+ * @param onIllisible appelé quand une rafale de douchette se termine sans code lisible (sa touche
+ *   Entrée a été consommée) ; `null` pour l'ignorer.
  * @param onCode appelé sur le thread principal, une fois par scan.
  */
 @Composable
-fun CollecterScansMateriels(onCode: (String) -> Unit) {
+fun CollecterScansMateriels(onIllisible: (() -> Unit)? = null, onCode: (String) -> Unit) {
     val scanner = rememberScannerMateriel() ?: return
     val onCodeCourant by rememberUpdatedState(onCode)
+    val onIllisibleCourant by rememberUpdatedState(onIllisible)
     val cycleDeVie = LocalLifecycleOwner.current
     LaunchedEffect(scanner, cycleDeVie) {
         cycleDeVie.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            launch { scanner.illisibles.collect { onIllisibleCourant?.invoke() } }
             scanner.codes.collect { onCodeCourant(it) }
         }
     }

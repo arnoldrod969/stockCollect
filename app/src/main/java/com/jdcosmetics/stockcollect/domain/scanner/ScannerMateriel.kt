@@ -30,9 +30,11 @@ import javax.inject.Singleton
  * **Règle : ne jamais avaler une touche quand un champ de texte a le focus.** Le code arrive alors
  * dans le champ, comme sur un vrai clavier, et c'est l'action IME du champ (Entrée) qui le traite —
  * c'est déjà ce que fait le champ code-barres de l'écran Scan. [intercepter] ne consomme d'ailleurs
- * que la touche de **validation** d'un scan reconnu (et son relâchement) : les caractères ne sont
- * jamais retenus, et Entrée n'est pris que s'il termine bien une rafale — sans quoi il irait
- * « cliquer » le bouton qui a le focus.
+ * que la touche de **validation** d'une rafale (et son relâchement) : les caractères ne sont
+ * jamais retenus, et Entrée/Tab n'est pris que s'il termine une rafale. Il l'est alors **toujours**,
+ * code valide ou non : une rafale ratée (terminateur tardif, code trop court) est publiée sur
+ * [illisibles] au lieu de laisser Entrée « cliquer » le bouton qui a le focus — un scan raté
+ * faisait ainsi quitter la Saisie par la flèche Retour. Hors rafale, Entrée/Tab passe normalement.
  */
 @Singleton
 class ScannerMateriel @Inject constructor() {
@@ -46,6 +48,17 @@ class ScannerMateriel @Inject constructor() {
 
     /** Codes reconnus, dans l'ordre. Émis sur le thread des `KeyEvent` (principal). */
     val codes: SharedFlow<String> = _codes.asSharedFlow()
+
+    private val _illisibles = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 4,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /**
+     * Une rafale de douchette s'est terminée sans code lisible ; sa touche de validation a été
+     * consommée. Même absence de rejeu que [codes].
+     */
+    val illisibles: SharedFlow<Unit> = _illisibles.asSharedFlow()
 
     /** Touche de validation consommée à l'appui, dont il faut aussi consommer le relâchement. */
     private var validationConsommee: Int? = null
@@ -73,13 +86,19 @@ class ScannerMateriel @Inject constructor() {
 
         val keyCode = event.keyCode
         if (keyCode in TOUCHES_VALIDATION) {
-            val decision = detecteur.surValidation(event.eventTime)
-            if (decision is DetecteurScanClavier.Decision.Code) {
-                _codes.tryEmit(decision.valeur)
-                validationConsommee = keyCode
-                return true
+            return when (val decision = detecteur.surValidation(event.eventTime)) {
+                is DetecteurScanClavier.Decision.Code -> {
+                    _codes.tryEmit(decision.valeur)
+                    validationConsommee = keyCode
+                    true
+                }
+                DetecteurScanClavier.Decision.Illisible -> {
+                    _illisibles.tryEmit(Unit)
+                    validationConsommee = keyCode
+                    true
+                }
+                else -> false
             }
-            return false
         }
         // Les scanneurs envoient Maj autour des majuscules : ni caractère ni interruption.
         if (KeyEvent.isModifierKey(keyCode)) return false

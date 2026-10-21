@@ -2,6 +2,7 @@ package com.jdcosmetics.stockcollect.domain.scanner
 
 import com.jdcosmetics.stockcollect.domain.scanner.DetecteurScanClavier.Decision
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,7 +38,8 @@ class DetecteurScanClavierTest {
         // 3 caractères rapides, une pause, puis 3 rapides : jamais 4 d'affilée.
         val t1 = d.taper("123", debut = 0, pas = 10)
         val t2 = d.taper("456", debut = t1 + 200, pas = 10)
-        assertEquals(Decision.Ignore, d.surValidation(t2 + 10))
+        // Rafale de 3 en attente : Entrée lui appartient, consommé sans code.
+        assertEquals(Decision.Illisible, d.surValidation(t2 + 10))
     }
 
     @Test
@@ -49,10 +51,10 @@ class DetecteurScanClavierTest {
     }
 
     @Test
-    fun `rafale trop courte ignoree`() {
+    fun `rafale trop courte illisible`() {
         val d = DetecteurScanClavier(longueurMin = 4)
         val fin = d.taper("123", debut = 0, pas = 5)
-        assertEquals(Decision.Ignore, d.surValidation(fin + 5))
+        assertEquals(Decision.Illisible, d.surValidation(fin + 5))
     }
 
     @Test
@@ -63,10 +65,49 @@ class DetecteurScanClavierTest {
     }
 
     @Test
-    fun `Entree arrivee trop tard ignoree`() {
-        val d = DetecteurScanClavier(ecartMaxMs = 50)
+    fun `Entree un peu tardive encore lue`() {
+        // Le terminateur a sa propre marge, plus large que l'écart entre caractères.
+        val d = DetecteurScanClavier(ecartMaxMs = 50, ecartValidationMaxMs = 250)
         val fin = d.taper("12345678", debut = 0, pas = 5)
-        assertEquals(Decision.Ignore, d.surValidation(fin + 51))
+        assertEquals(Decision.Code("12345678"), d.surValidation(fin + 51))
+        val f2 = d.taper("87654321", debut = fin + 1_000, pas = 5)
+        assertEquals(Decision.Code("87654321"), d.surValidation(f2 + 250))
+    }
+
+    @Test
+    fun `Entree trop tardive illisible mais pas laissee passer`() {
+        val d = DetecteurScanClavier(ecartMaxMs = 50, ecartValidationMaxMs = 250, fenetreRafaleMs = 1_000)
+        val fin = d.taper("12345678", debut = 0, pas = 5)
+        assertEquals(Decision.Illisible, d.surValidation(fin + 251))
+    }
+
+    @Test
+    fun `Entree bien apres la rafale redevient une frappe ordinaire`() {
+        val d = DetecteurScanClavier(ecartMaxMs = 50, ecartValidationMaxMs = 250, fenetreRafaleMs = 1_000)
+        val fin = d.taper("12345678", debut = 0, pas = 5)
+        assertEquals(Decision.Ignore, d.surValidation(fin + 1_001))
+    }
+
+    @Test
+    fun `rafale en attente seulement apres deux caracteres rapides`() {
+        val d = DetecteurScanClavier()
+        assertFalse(d.rafaleEnAttente(0))
+        d.surCaractere('1', 0)
+        // Un seul caractère : peut-être un humain, Entrée n'est pas retenu.
+        assertFalse(d.rafaleEnAttente(10))
+        assertEquals(Decision.Ignore, d.surValidation(10))
+        d.surCaractere('1', 100)
+        d.surCaractere('2', 105)
+        assertTrue(d.rafaleEnAttente(110))
+        assertTrue(d.rafaleEnAttente(105 + 1_000))
+        assertFalse(d.rafaleEnAttente(105 + 1_001))
+    }
+
+    @Test
+    fun `frappe humaine lente puis Entree laissee passer`() {
+        val d = DetecteurScanClavier()
+        val fin = d.taper("ab", debut = 0, pas = 150)
+        assertEquals(Decision.Ignore, d.surValidation(fin + 100))
     }
 
     @Test
@@ -114,7 +155,7 @@ class DetecteurScanClavierTest {
     fun `rafale trop longue rejetee entiere y compris sa fin`() {
         val d = DetecteurScanClavier(longueurMax = 10)
         val fin = d.taper("1".repeat(25), debut = 0, pas = 2)
-        assertEquals(Decision.Ignore, d.surValidation(fin + 2))
+        assertEquals(Decision.Illisible, d.surValidation(fin + 2))
         // Après une pause, un vrai scan repasse.
         val f2 = d.taper("12345678", debut = fin + 500, pas = 2)
         assertEquals(Decision.Code("12345678"), d.surValidation(f2 + 2))
@@ -146,5 +187,10 @@ class DetecteurScanClavierTest {
     @Test(expected = IllegalArgumentException::class)
     fun `parametres incoherents refuses`() {
         DetecteurScanClavier(longueurMin = 10, longueurMax = 5)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `marge du terminateur plus courte que l ecart refusee`() {
+        DetecteurScanClavier(ecartMaxMs = 50, ecartValidationMaxMs = 40)
     }
 }
