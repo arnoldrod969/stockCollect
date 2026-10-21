@@ -80,6 +80,7 @@ import com.jdcosmetics.stockcollect.ui.composants.libelleStatutSession
 import com.jdcosmetics.stockcollect.ui.composants.rememberRetourScan
 import com.jdcosmetics.stockcollect.util.FormatUtils
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** Au-delà, la saisie passe en deux volets : liste à gauche, scan et recherche à droite. */
@@ -201,17 +202,24 @@ fun EcranSaisie(
         }
     }
 
+    val jobSnackbar = remember { mutableStateOf<Job?>(null) }
+
     LaunchedEffect(recherche) {
         // Petite attente : on ne relance pas une requête à chaque lettre tapée.
         delay(150)
         vm.rechercherArticles(recherche.trim())
     }
 
-    suspend fun montrerSnackbar(message: String, action: String?, onAction: () -> Unit) {
-        // Un nouveau retour remplace l'ancien : on ne fait pas attendre le magasinier qui enchaîne.
-        snackbar.currentSnackbarData?.dismiss()
-        val resultat = snackbar.showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Short)
-        if (resultat == SnackbarResult.ActionPerformed) onAction()
+    fun montrerSnackbar(message: String, action: String?, onAction: () -> Unit) {
+        // Un nouveau retour remplace l'ancien, y compris ceux encore en file : sans l'annulation
+        // du job précédent, cinq scans rapides empilaient cinq « +1 / Annuler » et le « Annuler »
+        // d'un retrait de ligne, arrivé derrière, défaisait un ancien +1 au lieu de remettre la ligne.
+        jobSnackbar.value?.cancel()
+        jobSnackbar.value = scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val resultat = snackbar.showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Short)
+            if (resultat == SnackbarResult.ActionPerformed) onAction()
+        }
     }
 
     // Retours de scan : bip / vibration, mise en évidence et Snackbar dans le même passage.
@@ -222,18 +230,14 @@ fun EcranSaisie(
                     retourScan.succes()
                     val ajout = "+" + formatUnites(r.annulation.quantiteAjoutee)
                     evidence = Triple(r.annulation.codeProduit, ajout, r.jeton)
-                    scope.launch {
-                        montrerSnackbar("${r.nomProduit} : $ajout", "Annuler") { vm.annulerAjout(r.annulation) }
-                    }
+                    montrerSnackbar("${r.nomProduit} : $ajout", "Annuler") { vm.annulerAjout(r.annulation) }
                 }
                 is RetourSaisie.Reconnu -> retourScan.succes()
                 is RetourSaisie.Inconnu -> {
                     retourScan.inconnu()
-                    scope.launch {
-                        montrerSnackbar("Code-barres inconnu : ${r.codeBarre}", "Rechercher") {
-                            recherche = ""
-                            runCatching { focusRecherche.requestFocus() }
-                        }
+                    montrerSnackbar("Code-barres inconnu : ${r.codeBarre}", "Rechercher") {
+                        recherche = ""
+                        runCatching { focusRecherche.requestFocus() }
                     }
                 }
                 is RetourSaisie.Refuse -> retourScan.inconnu()
@@ -267,7 +271,7 @@ fun EcranSaisie(
     CollecterScansMateriels(
         onIllisible = {
             retourScan.inconnu()
-            scope.launch { montrerSnackbar("Code-barres mal lu : scannez à nouveau", null) {} }
+            montrerSnackbar("Code-barres mal lu : scannez à nouveau", null) {}
         },
     ) { code -> vm.traiterCode(code) }
 
@@ -388,9 +392,7 @@ fun EcranSaisie(
                 onQuantite = { ligne, q -> vm.mettreAJourQuantite(ligne, q) },
                 onSupprimer = { ligne ->
                     vm.supprimerLigne(ligne)
-                    scope.launch {
-                        montrerSnackbar("${ligne.nomProduitSnap} retiré", "Annuler") { vm.restaurerLigne(ligne) }
-                    }
+                    montrerSnackbar("${ligne.nomProduitSnap} retiré", "Annuler") { vm.restaurerLigne(ligne) }
                 },
                 modifier = modifier,
             )
