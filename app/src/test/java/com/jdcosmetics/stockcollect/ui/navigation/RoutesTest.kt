@@ -44,7 +44,13 @@ class RoutesTest {
     fun `seules les quatre destinations de la barre sont principales`() {
         assertEquals(listOf("accueil", "sessions", "stock", "reglages"), Routes.PRINCIPALES)
         Routes.PRINCIPALES.forEach { assertTrue(it, Routes.estPrincipale(it)) }
-        listOf(Routes.SAISIE, Routes.DETAIL, Routes.ARTICLE, Routes.IMPORT, Routes.GRAPHE_SESSION, null)
+        listOf(Routes.SAISIE, Routes.DETAIL, Routes.ARTICLE, Routes.IMPORT, Routes.GRAPHE_SESSION, Routes.RECETTES, null)
             .forEach { assertFalse(it.toString(), Routes.estPrincipale(it)) }
+    }
+
+    @Test
+    fun `les recettes sont un ecran sans argument, pas un onglet`() {
+        assertEquals("recettes", Routes.recettes())
+        assertEquals(Routes.RECETTES, Routes.recettes())
     }
 }

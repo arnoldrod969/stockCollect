@@ -2,6 +2,7 @@ package com.jdcosmetics.stockcollect.data.remote
 
 import java.net.HttpURLConnection
 import java.net.URLEncoder
+import java.time.LocalDate
 
 /** Une erreur de validation telle que l'API la détaille en `422` : `{"champ", "message"}`. */
 data class ErreurChamp(val champ: String, val message: String)
@@ -34,7 +35,8 @@ object ReponsesNirgescom {
 
     /**
      * URL d'une route. Aucun paramètre de requête, sauf pour `GET /stock` : `magasin`
-     * ([cheminStock]) **ou** `code_produit` ([cheminStockArticle]), jamais les deux, jamais aucun.
+     * ([cheminStock]) **ou** `code_produit` ([cheminStockArticle]), jamais les deux, jamais aucun ;
+     * et pour `GET /recettes` : `du`, `au`, `caisse` facultatif ([cheminRecettes]).
      * L'API répond `422` à tout paramètre qu'elle ne connaît pas (SPEC §4.6).
      */
     fun url(racine: String, chemin: String): String = "${racine.trim().trimEnd('/')}$chemin"
@@ -61,6 +63,28 @@ object ReponsesNirgescom {
      */
     fun cheminStockArticle(codeProduit: String): String =
         "$CHEMIN_STOCK?code_produit=${encoder(codeProduit)}"
+
+    /** Chemin de `GET /recettes` (SPEC §4.7). */
+    const val CHEMIN_RECETTES = "/api/recettes"
+
+    /**
+     * Chemin de `GET /recettes` (SPEC §4.7, TASK-26) : `du` et `au` (bornes incluses, `AAAA-MM-JJ`)
+     * toujours, `caisse` seulement s'il est renseigné — et aucun autre paramètre, l'API répondant
+     * `422` à tout paramètre inconnu (SPEC §4.6). Jamais d'appel sans période : sans filtre, la
+     * route renverrait toutes les recettes depuis 2023 (~1 740 lignes, 3 s).
+     *
+     * Les dates sont des [LocalDate] pour qu'une date impossible (le 31 février) ne puisse même
+     * pas être écrite ; `toString()` donne l'ISO `AAAA-MM-JJ` attendu. Le code caisse est un
+     * texte opaque, encodé comme les autres.
+     */
+    fun cheminRecettes(du: LocalDate, au: LocalDate, caisse: String? = null): String {
+        val parametres = buildList {
+            add("du=${encoder(du.toString())}")
+            add("au=${encoder(au.toString())}")
+            caisse?.takeIf { it.isNotBlank() }?.let { add("caisse=${encoder(it)}") }
+        }
+        return "$CHEMIN_RECETTES?" + parametres.joinToString("&")
+    }
 
     private fun encoder(valeur: String): String = URLEncoder.encode(valeur, "UTF-8")
 

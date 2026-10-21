@@ -112,6 +112,15 @@ object FormatUtils {
 
     /** Formate un prix FCFA : 1500.0 → "1 500 FCFA" */
     fun formatPrix(prix: Double): String {
-        return "${"%,.0f".format(prix).replace(",", " ")} FCFA"
+        return "${formatMontant(prix)} FCFA"
+    }
+
+    /**
+     * Le nombre de [formatPrix] sans l'unité : 1500.0 → "1 500". Pour un affichage qui pose
+     * l'unité à part (chiffre clé du bandeau, colonnes de montants).
+     */
+    fun formatMontant(montant: Double): String {
+        val texte = "%,.0f".format(montant).replace(",", " ")
+        return if (texte == "-0") "0" else texte
     }
 }

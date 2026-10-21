@@ -13,6 +13,7 @@ import java.net.HttpURLConnection
 import java.net.MalformedURLException
 import java.net.SocketTimeoutException
 import java.net.URL
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -379,6 +380,22 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
     suspend fun consulterStockArticle(codeProduit: String): ResultatReferentiel<StockDistant> =
         recupererReferentiel(ReponsesNirgescom.cheminStockArticle(codeProduit), "") { lecteur ->
             DecodageStock.lire(lecteur)
+        }
+
+    /**
+     * `GET /recettes?du=&au=[&caisse=]` **en ligne** (TASK-26, SPEC §4.7) : la recette de chaque
+     * caisse jour par jour. Toujours une période ([ReponsesNirgescom.cheminRecettes]), jamais
+     * d'`ETag` : rien n'est gardé, chaque consultation relit le serveur. Toute clé voit toutes les
+     * caisses. Les codes HTTP sont classés comme pour les référentiels (`422` expliqué, `500`
+     * configuration serveur, `503` réessayable).
+     */
+    suspend fun consulterRecettes(
+        du: LocalDate,
+        au: LocalDate,
+        caisse: String? = null,
+    ): ResultatReferentiel<RecettesDistantes> =
+        recupererReferentiel(ReponsesNirgescom.cheminRecettes(du, au, caisse), "") { lecteur ->
+            DecodageRecettes.lire(lecteur)
         }
 
     /**

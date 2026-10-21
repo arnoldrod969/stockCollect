@@ -384,4 +384,40 @@ class ReponsesNirgescomTest {
         assertNull(ReponsesNirgescom.message(null))
         assertNull(ReponsesNirgescom.message(texte("  ")))
     }
+
+    // --- GET /recettes (TASK-26, SPEC §4.7) -----------------------------------------------------
+
+    @Test
+    fun `chemin des recettes toujours borne par du et au`() {
+        val du = java.time.LocalDate.of(2026, 10, 15)
+        val au = java.time.LocalDate.of(2026, 10, 21)
+        assertEquals("/api/recettes?du=2026-10-15&au=2026-10-21", ReponsesNirgescom.cheminRecettes(du, au))
+        assertEquals("/api/recettes?du=2026-10-15&au=2026-10-21", ReponsesNirgescom.cheminRecettes(du, au, "  "))
+        assertEquals(
+            "http://192.168.1.10:8000/api/recettes?du=2026-10-15&au=2026-10-21&caisse=220201C1",
+            ReponsesNirgescom.url("http://192.168.1.10:8000/", ReponsesNirgescom.cheminRecettes(du, au, "220201C1")),
+        )
+    }
+
+    @Test
+    fun `code caisse encode, aucun autre parametre`() {
+        val jour = java.time.LocalDate.of(2025, 1, 2)
+        val chemin = ReponsesNirgescom.cheminRecettes(jour, jour, "A B&par=caisse")
+        assertEquals("/api/recettes?du=2025-01-02&au=2025-01-02&caisse=A+B%26par%3Dcaisse", chemin)
+        val noms = chemin.substringAfter('?').split('&').map { it.substringBefore('=') }
+        assertEquals(listOf("du", "au", "caisse"), noms)
+    }
+
+    @Test
+    fun `recettes 422 explique le champ refuse`() {
+        val d = DetailApi.Champs(listOf(ErreurChamp("au", "doit etre posterieur ou egal a du")))
+        val r = ReponsesNirgescom.referentiel<Any>(422, d, null, null)
+        assertEquals(ResultatReferentiel.ParametreRefuse("au : doit etre posterieur ou egal a du"), r)
+    }
+
+    @Test
+    fun `recettes 500 et 503 distingues`() {
+        assertTrue(ReponsesNirgescom.referentiel<Any>(500, null, null, null) is ResultatReferentiel.ConfigurationServeur)
+        assertTrue(ReponsesNirgescom.referentiel<Any>(503, null, null, null) is ResultatReferentiel.Indisponible)
+    }
 }

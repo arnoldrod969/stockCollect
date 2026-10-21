@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -88,6 +89,7 @@ object TagsAccueil {
     const val TOUT_ENVOYER = "accueil_tout_envoyer"
     const val SESSION_EN_COURS = "accueil_session_en_cours"
     const val VOIR_A_ENVOYER = "accueil_voir_a_envoyer"
+    const val RECETTES = "accueil_recettes"
 }
 
 /**
@@ -109,6 +111,7 @@ fun EcranAccueil(
     onImporter: () -> Unit,
     onReglerConnexion: () -> Unit,
     onVoirAEnvoyer: () -> Unit = {},
+    onRecettes: () -> Unit = {},
     vm: AccueilViewModel = hiltViewModel(),
 ) {
     val etat by vm.etat.collectAsStateWithLifecycle()
@@ -125,6 +128,7 @@ fun EcranAccueil(
         onImporter = onImporter,
         onReglerConnexion = onReglerConnexion,
         onVoirAEnvoyer = onVoirAEnvoyer,
+        onRecettes = onRecettes,
     )
 }
 
@@ -142,6 +146,7 @@ internal fun ContenuAccueil(
     onReglerConnexion: () -> Unit,
     windowInsetsBandeau: WindowInsets? = null,
     onVoirAEnvoyer: () -> Unit = {},
+    onRecettes: () -> Unit = {},
 ) {
     val repli = rememberRepliBandeau()
     val hote = remember { SnackbarHostState() }
@@ -192,7 +197,7 @@ internal fun ContenuAccueil(
                         .padding(horizontal = 24.dp),
                 ) {
                     ColonneDefilante(Modifier.weight(1f)) {
-                        PartieCollecte(etat, onNouvelleSession, onReprendreSession, onConsulterArticle, onImporter)
+                        PartieCollecte(etat, onNouvelleSession, onReprendreSession, onConsulterArticle, onImporter, onRecettes)
                     }
                     ColonneDefilante(Modifier.weight(1f)) {
                         if (etat.aEnvoyer.isNotEmpty()) {
@@ -205,7 +210,7 @@ internal fun ContenuAccueil(
             } else {
                 ColonneDefilante(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
                     PartieCollecte(
-                        etat, onNouvelleSession, onReprendreSession, onConsulterArticle, onImporter,
+                        etat, onNouvelleSession, onReprendreSession, onConsulterArticle, onImporter, onRecettes,
                         carteAEnvoyer = {
                             if (etat.aEnvoyer.isNotEmpty()) {
                                 CarteAEnvoyer(etat, LIGNES_MAX_COMPACT, onToutEnvoyer, onReglerConnexion, onVoirAEnvoyer)
@@ -241,6 +246,7 @@ private fun ColumnScope.PartieCollecte(
     onReprendreSession: (Long) -> Unit,
     onConsulterArticle: () -> Unit,
     onImporter: () -> Unit,
+    onRecettes: () -> Unit,
     carteAEnvoyer: @Composable () -> Unit = {},
 ) {
     val catalogueVide = etat.nbArticlesCatalogue == 0
@@ -282,6 +288,20 @@ private fun ColumnScope.PartieCollecte(
                 IconeBouton(Icons.Filled.Search)
                 Text("Consulter un article", maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+    if (etat.consultationConfiguree) {
+        // Consultation en ligne (TASK-26) : sans adresse ni clé, le bouton mènerait à un écran
+        // qui ne peut rien montrer.
+        OutlinedButton(
+            onClick = onRecettes,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag(TagsAccueil.RECETTES),
+        ) {
+            IconeBouton(Icons.Filled.DateRange)
+            Text("Recettes des caisses")
         }
     }
     val nb = etat.nbArticlesCatalogue

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
@@ -92,6 +93,29 @@ class EcranAccueilTest {
         regle.onNodeWithTag(TagsAccueil.CARTE_A_ENVOYER).assertDoesNotExist()
         regle.onNodeWithTag(TagsAccueil.SESSION_EN_COURS).assertIsDisplayed()
         regle.onNodeWithText("Reprendre le comptage").assertIsDisplayed()
+    }
+
+    @Test
+    fun recettes_proposees_seulement_si_la_connexion_est_reglee() {
+        afficher(EtatAccueil(charge = true, nbArticlesCatalogue = 10, consultationConfiguree = false))
+        regle.onNodeWithTag(TagsAccueil.RECETTES).assertDoesNotExist()
+    }
+
+    @Test
+    fun recettes_ouvertes_depuis_l_accueil() {
+        var ouvertures = 0
+        regle.setContent {
+            StockCollectTheme(apparence = Apparence.PAR_DEFAUT, sombre = false) {
+                ContenuAccueil(
+                    etat = EtatAccueil(charge = true, nbArticlesCatalogue = 10, consultationConfiguree = true),
+                    message = null, onMessageAffiche = {}, onToutEnvoyer = {},
+                    onNouvelleSession = {}, onReprendreSession = {}, onConsulterArticle = {},
+                    onImporter = {}, onReglerConnexion = {}, onRecettes = { ouvertures++ },
+                )
+            }
+        }
+        regle.onNodeWithText("Recettes des caisses").performScrollTo().performClick()
+        assertEquals(1, ouvertures)
     }
 
     @Test

@@ -52,6 +52,11 @@ data class EtatAccueil(
     val charge: Boolean = false,
     val magasinLibelle: String = "",
     val envoiConfigure: Boolean = false,
+    /**
+     * Adresse et clé d'API réglées : les consultations en ligne (recettes des caisses) sont
+     * possibles, même sans dépôt réglé — à la différence de [envoiConfigure].
+     */
+    val consultationConfiguree: Boolean = false,
     val sessionEnCours: SessionEnCours? = null,
     val aEnvoyer: List<SessionEntity> = emptyList(),
     val nbArticlesCatalogue: Int? = null,
@@ -96,7 +101,11 @@ class AccueilViewModel @Inject constructor(
      */
     fun rafraichir() {
         _etat.update {
-            it.copy(magasinLibelle = parametres.magasinLibelle, envoiConfigure = parametres.estConfigure)
+            it.copy(
+                magasinLibelle = parametres.magasinLibelle,
+                envoiConfigure = parametres.estConfigure,
+                consultationConfiguree = parametres.urlApi.isNotBlank() && parametres.cleApi.isNotBlank(),
+            )
         }
         viewModelScope.launch {
             val brouillon = sessionDao.getLastBrouillon()

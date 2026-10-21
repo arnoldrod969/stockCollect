@@ -54,6 +54,13 @@ object Routes {
      */
     const val ARTICLE = "article?$ARG_CODE_BARRE={$ARG_CODE_BARRE}&$ARG_CODE_PRODUIT={$ARG_CODE_PRODUIT}"
 
+    /**
+     * Recettes des caisses (TASK-26), consultées en ligne dans Nirgescom ; ouvert depuis l'Accueil
+     * quand la connexion est réglée. Sans argument : la période se choisit dans l'écran.
+     * Construire par [recettes].
+     */
+    const val RECETTES = "recettes"
+
     // --- Session en cours (ui/session/) -----------------------------------------------------
 
     /**
@@ -90,6 +97,8 @@ object Routes {
     fun finSession(idSession: Long): String = "fin_session/$idSession"
 
     fun detail(idSession: Long): String = "detail/$idSession"
+
+    fun recettes(): String = RECETTES
 
     /**
      * Fiche article. Sans argument, l'écran s'ouvre sur sa recherche. Les valeurs sont encodées :
