@@ -292,8 +292,8 @@ class SaisieViewModel @Inject constructor(
 
     /**
      * Le Flow Room ne se termine jamais : sans annulation, chaque appel empilerait un collecteur
-     * de plus. Ce ViewModel étant partagé par activityViewModels() sur quatre écrans, les
-     * collecteurs survivaient jusqu'à la destruction de l'Activity, à republier la même liste.
+     * de plus. Ce ViewModel étant partagé par tous les écrans du graphe de session, les
+     * collecteurs survivraient jusqu'à sa sortie, à republier la même liste.
      */
     private fun observerLignes(idSession: Long) {
         lignesJob?.cancel()

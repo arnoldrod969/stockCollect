@@ -96,7 +96,7 @@ class SessionsAnciensTypesTest {
         surThreadPrincipal { vm.filtrer(TypeOperation.ENTREE) }
         val entrees = vm.sessions.attendre { liste -> liste.all { it.typeOperation == TypeOperation.ENTREE } }
         assertEquals(setOf(entreeExportee, entreeBrouillon), entrees.map { it.idSession }.toSet())
-        // Le libellé affiché par HistoriqueAdapter.bind pour ces sessions.
+        // Le libellé affiché par l'écran Sessions pour ces sessions.
         assertTrue(entrees.all { TypeOperation.label(it.typeOperation) == "Entrée de stock" })
 
         surThreadPrincipal { vm.filtrer(TypeOperation.SORTIE) }

@@ -3,7 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.kapt)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.navigation.safe.args)
 }
 
 android {
@@ -44,10 +43,8 @@ android {
     }
 
     buildFeatures {
-        viewBinding = true
         buildConfig = true
-        // Compose cohabite avec ViewBinding le temps de la refonte (TASK-24) : les fragments
-        // actuels restent tels quels, les écrans Compose arriveront à côté.
+        // Toute l'interface est en Compose (TASK-25) : plus de ViewBinding ni de layouts XML.
         compose = true
     }
 
@@ -67,20 +64,16 @@ android {
 dependencies {
     // Core Android
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.ktx)
-    implementation(libs.androidx.fragment.ktx)
-    implementation(libs.androidx.constraintlayout)
+    // Material Components (vues) : seulement pour le thème de fenêtre du manifeste
+    // (Theme.Material3.DayNight.NoActionBar) et les utilitaires de couleur de
+    // ui/theme/SchemaCouleurs.kt. Aucun widget XML n'est plus utilisé.
     implementation(libs.material)
 
     // Lifecycle + ViewModel
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.lifecycle.livedata.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-
-    // Navigation
-    implementation(libs.androidx.navigation.fragment.ktx)
-    implementation(libs.androidx.navigation.ui.ktx)
 
     // Jetpack Compose (TASK-24) — toutes les versions androidx.compose viennent du BOM.
     // Pas de material-icons-extended (plusieurs Mo avant R8) : les icônes de base suffisent.

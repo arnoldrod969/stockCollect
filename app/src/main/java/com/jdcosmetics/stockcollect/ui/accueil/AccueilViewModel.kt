@@ -60,8 +60,7 @@ data class EtatAccueil(
 )
 
 /**
- * Accueil Compose (TASK-25). Remplace `ui/home/HomeViewModel`, gardé tant que `HomeFragment`
- * compile. Les sessions à envoyer viennent d'un `Flow` Room, collecté ici et republié en
+ * Accueil Compose (TASK-25), successeur de l'ancien `HomeViewModel`. Les sessions à envoyer viennent d'un `Flow` Room, collecté ici et republié en
  * `StateFlow` (jamais exposé tel quel) ; le reste est relu par [rafraichir] à chaque retour sur
  * l'écran.
  */

@@ -7,9 +7,6 @@
       fond de fenêtre proche du `background` M3 (clair ici, sombre dans `values-night`) pour éviter
       un éclair blanc au démarrage. Les barres système sont gérées par `enableEdgeToEdge()` et par
       `AppStockCollect` (icônes claires ou sombres selon la teinte du bandeau).
-
-      Les anciens écrans à fragments (plus hébergés, supprimés au nettoyage) n'ont plus besoin des
-      styles de barre d'action qui vivaient ici.
     -->
     <style name="Theme.StockCollect" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/fond_fenetre</item>

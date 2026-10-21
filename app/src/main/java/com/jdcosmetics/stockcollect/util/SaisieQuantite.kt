@@ -1,9 +1,8 @@
 package com.jdcosmetics.stockcollect.util
 
 /**
- * Logique pure de la saisie d'une quantité au clavier, partagée par l'ancienne liste
- * (`LignesCollecteAdapter`) et `StepperQuantite` (Compose). Testée en JVM
- * (`LignesCollecteAdapterTest`, `SaisieQuantiteTest`).
+ * Logique pure de la saisie d'une quantité au clavier, utilisée par `StepperQuantite`.
+ * Testée en JVM (`QuantiteAEcrireTest`, `SaisieQuantiteTest`).
  */
 
 /**

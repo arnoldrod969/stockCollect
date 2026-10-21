@@ -12,7 +12,7 @@ import com.google.mlkit.vision.common.InputImage
 
 /**
  * Analyse des images CameraX par ML Kit, avec **un seul** client `BarcodeScanner` créé à la
- * construction et libéré par [fermer] — l'ancien code de `ScanFragment` en créait un par image, soit
+ * construction et libéré par [fermer] — l'ancien écran de scan à fragment en créait un par image, soit
  * des dizaines par seconde, jamais fermés.
  *
  * Formats limités aux codes produits et logistiques (`FORMATS`) : moins de travail par image et
@@ -21,7 +21,7 @@ import com.google.mlkit.vision.common.InputImage
  *
  * [surCode] reçoit la valeur brute du premier code lu, sur le thread principal (exécuteur par
  * défaut des tâches ML Kit). La limitation des lectures répétées reste du ressort de l'appelant
- * (`ScanViewModel.onCodeBarreDetecte`).
+ * (`ApercuCamera`, via `AntiRebondScan`).
  */
 class AnalyseurCodeBarres(
     private val surCode: (String) -> Unit,

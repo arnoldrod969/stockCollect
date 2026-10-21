@@ -19,19 +19,14 @@
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
 # ---------------------------------------------------------------------------
-# Navigation Component — instanciation par réflexion
+# Composants du manifeste
 # ---------------------------------------------------------------------------
-# nav_graph.xml désigne chaque destination par son nom de classe en clair
-# (android:name="com.jdcosmetics.stockcollect.ui.home.HomeFragment"). C'est
-# FragmentFactory qui les instancie par réflexion : R8 ne voit aucun appel vers
-# ces classes et les supprimerait.
--keep public class * extends androidx.fragment.app.Fragment
--keep public class * extends androidx.appcompat.app.AppCompatActivity
+# L'application (StockCollectApp, nommée dans le manifeste) est instanciée par
+# réflexion. AAPT génère déjà une règle pour chaque composant du manifeste ;
+# celle-ci, redondante, protège d'un manifeste fusionné qui la perdrait.
+# L'interface est en Compose (TASK-25) : plus de fragments nommés dans un
+# nav_graph.xml, et les routes ne transportent que des chaînes et des Long.
 -keep public class * extends android.app.Application
-
-# Les arguments de navigation sont tous primitifs ici (string, long) : aucune
-# règle Parcelable/Serializable n'est nécessaire. À revoir si une destination
-# reçoit un jour un objet.
 
 # ---------------------------------------------------------------------------
 # Room

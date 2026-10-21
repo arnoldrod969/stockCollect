@@ -23,8 +23,7 @@ sealed class ExportUiState {
 }
 
 /**
- * Valeur par défaut de l'argument `idSession` de `exportFragment` dans nav_graph.xml (`-1L`) :
- * aucune session désignée, l'écran prend la plus récente clôturée.
+ * Valeur de `idSession` qui ne désigne aucune session : l'export prend la plus récente clôturée.
  */
 const val EXPORT_SESSION_PLUS_RECENTE = -1L
 
@@ -40,11 +39,11 @@ class ExportViewModel @Inject constructor(
     private val _sessionExportable = MutableLiveData<SessionEntity?>()
     val sessionExportable: LiveData<SessionEntity?> = _sessionExportable
 
-    /** L'argument reçu de la navigation ; null tant que le fragment ne l'a pas transmis. */
+    /** L'argument reçu de la navigation ; null tant que l'écran ne l'a pas transmis. */
     private var idDemande: Long? = null
 
     /**
-     * Appelé par le fragment avec l'argument Safe Args `idSession`. Ignoré s'il ne change pas :
+     * Appelé par l'écran avec l'identifiant de la session à exporter. Ignoré s'il ne change pas :
      * après une rotation, le ViewModel a déjà la session et un rechargement n'apporterait rien.
      */
     fun charger(idSession: Long) {

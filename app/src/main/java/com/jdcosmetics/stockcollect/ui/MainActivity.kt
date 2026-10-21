@@ -14,8 +14,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 /**
- * Activité unique, entièrement en Compose (TASK-25). L'interface est [AppStockCollect] ; les
- * anciens fragments et `nav_graph.xml` compilent encore mais ne sont plus hébergés.
+ * Activité unique, entièrement en Compose (TASK-25). L'interface est [AppStockCollect].
  *
  * Bord à bord : chaque écran pose ses propres marges de barres système (le bandeau d'en-tête
  * peint sous la barre d'état, la barre de navigation sous les boutons système).

@@ -40,6 +40,7 @@ import com.jdcosmetics.stockcollect.data.prefs.Apparence
 import com.jdcosmetics.stockcollect.data.prefs.ModeTheme
 import com.jdcosmetics.stockcollect.ui.composants.ApercusClairSombre
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
+import com.jdcosmetics.stockcollect.ui.composants.IconesStockCollect
 import com.jdcosmetics.stockcollect.ui.composants.Pastille
 import com.jdcosmetics.stockcollect.ui.theme.LogoApp
 import com.jdcosmetics.stockcollect.ui.theme.OutilsCouleur
@@ -115,7 +116,7 @@ internal fun ContenuReglages(
                 SectionReglage(
                     titre = "Apparence",
                     resume = "Thème ${libelleMode(apparence.mode).lowercase()} · couleur ${nomCouleur(apparence.couleurSource)}",
-                    icone = { Icon(IconesReglages.Palette, contentDescription = null) },
+                    icone = { Icon(IconesStockCollect.Palette, contentDescription = null) },
                     etat = {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             LogoApp(taille = 28.dp, description = null)

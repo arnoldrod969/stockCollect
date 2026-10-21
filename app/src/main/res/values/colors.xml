@@ -1,48 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Bleu principal JD Cosmetics -->
+    <!-- Bleu principal JD Cosmetics : fond de l'icône (ic_launcher_background), logo par défaut
+         (ui/theme/Logo.kt) et colorPrimary du thème de fenêtre. -->
     <color name="blue_primary">#185FA5</color>
-    <color name="blue_dark">#0C447C</color>
-    <color name="blue_container">#E6F1FB</color>
-    <color name="blue_on_container">#0C447C</color>
-
-    <!-- Vert (succès / exporté) -->
-    <color name="green_secondary">#0F6E56</color>
-    <color name="green_container">#EAF3DE</color>
-    <color name="green_on_container">#3B6D11</color>
-
-    <!-- Orange (brouillon / avertissement) -->
-    <color name="amber_container">#FAEEDA</color>
-    <color name="amber_on_container">#854F0B</color>
-    <color name="amber_border">#FAC775</color>
-
-    <!-- Rouge (erreur / alerte) -->
-    <color name="red_container">#FCEBEB</color>
-    <color name="red_on_container">#A32D2D</color>
-    <color name="red_border">#F7C1C1</color>
-
-    <!-- Neutres -->
-    <color name="white">#FFFFFF</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="on_surface">#1A1A1A</color>
-    <color name="surface_variant">#F4F6F9</color>
-    <color name="on_surface_variant">#595959</color>
-    <color name="border">#DDDDDD</color>
-    <!--
-      Contour des composants (champs de saisie, boutons outlined). Distinct de `border`, qui ne
-      sert qu'à des séparateurs de 0,5 dp : un contour de contrôle doit atteindre 3:1 avec le fond
-      pour rester visible, #DDDDDD plafonne à 1,3:1. Celui-ci donne 4,3:1 sur blanc.
-    -->
-    <color name="outline">#737B85</color>
-    <color name="surface_container_high">#ECEFF3</color>
-
-    <!-- Caméra scan -->
-    <color name="scan_overlay">#99000000</color>
-    <!-- Fond des libellés posés sur l'aperçu caméra : le contenu filmé est imprévisible, il faut
-         un voile assez opaque pour garantir le contraste du texte blanc. -->
-    <color name="scan_label_scrim">#CC000000</color>
-    <color name="scan_corner">#185FA5</color>
-    <color name="scan_line">#99185FA5</color>
 
     <!-- Fond de la fenêtre avant la première image Compose : `background` M3 du bleu JD.
          Variante sombre dans values-night. -->

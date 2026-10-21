@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * Filtre de frappe et séparateur décimal de `StepperQuantite` (TASK-25). La décision d'écriture,
- * [quantiteAEcrire], est couverte par `LignesCollecteAdapterTest`.
+ * [quantiteAEcrire], est couverte par `QuantiteAEcrireTest`.
  */
 class SaisieQuantiteTest {
 

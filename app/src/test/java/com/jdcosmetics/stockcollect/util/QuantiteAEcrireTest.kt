@@ -1,18 +1,14 @@
-package com.jdcosmetics.stockcollect.ui.session
+package com.jdcosmetics.stockcollect.util
 
-import com.jdcosmetics.stockcollect.util.quantiteAEcrire
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * Décision d'écriture du champ quantité de la liste (TASK-5 #3).
- *
- * Le recyclage lui-même — quelle ligne reçoit l'écriture — ne se teste pas sans RecyclerView
- * attaché à une fenêtre : il est couvert par le scénario émulateur consigné dans TASK-5.
- * Ici, ce qui est écrit, et surtout ce qui ne l'est pas.
+ * Décision d'écriture du champ quantité (TASK-5 #3), reprise par `StepperQuantite` : ce qui est
+ * écrit, et surtout ce qui ne l'est pas.
  */
-class LignesCollecteAdapterTest {
+class QuantiteAEcrireTest {
 
     @Test
     fun `une quantite tapee differente est ecrite`() {

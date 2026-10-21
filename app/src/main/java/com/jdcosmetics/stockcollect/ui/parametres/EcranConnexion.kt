@@ -44,6 +44,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.jdcosmetics.stockcollect.data.db.entity.MagasinEntity
 import com.jdcosmetics.stockcollect.ui.composants.ApercusClairSombre
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
+import com.jdcosmetics.stockcollect.ui.composants.IconesStockCollect
 import com.jdcosmetics.stockcollect.ui.composants.MessageErreur
 import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
 
@@ -213,7 +214,7 @@ internal fun ContenuConnexion(
                     trailingIcon = {
                         IconButton(onClick = { cleVisible = !cleVisible }) {
                             Icon(
-                                if (cleVisible) IconesReglages.Masquer else IconesReglages.Afficher,
+                                if (cleVisible) IconesStockCollect.Masquer else IconesStockCollect.Afficher,
                                 contentDescription = if (cleVisible) "Masquer la clé" else "Afficher la clé",
                             )
                         }

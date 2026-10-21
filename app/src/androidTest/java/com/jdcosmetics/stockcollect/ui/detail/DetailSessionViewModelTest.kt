@@ -35,7 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * TASK-13, sur une base Room en mémoire et les vrais dispatchers.
  *
- * Le fragment rappelle `charger` à chaque recréation de sa vue, alors que le ViewModel survit.
+ * L'écran peut rappeler `charger` (recomposition, retour), alors que le ViewModel survit.
  * Le DAO des lignes est enveloppé pour compter les collecteurs vivants et noter lequel publie :
  * c'est la preuve directe, là où compter les valeurs de la LiveData dépendrait du rythme de Room.
  */
