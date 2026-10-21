@@ -77,7 +77,7 @@ class SchemaCouleursTest {
     fun `palette des statuts lisible en clair et en sombre`() {
         for (sombre in listOf(false, true)) {
             val palette = SchemaCouleurs.paletteStatut(sombre)
-            val noms = listOf("brouillon", "clôturée", "exportée", "synchronisée", "erreur")
+            val noms = listOf("brouillon", "clôturée", "exportée", "synchronisée", "erreur", "abandonnée")
             palette.toutes.zip(noms).forEach { (teinte, nom) ->
                 val ctx = "$nom ${if (sombre) "sombre" else "clair"}"
                 verifier("$ctx conteneur", teinte.conteneur, teinte.surConteneur)

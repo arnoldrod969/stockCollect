@@ -32,6 +32,12 @@ sealed class SaisieUiState {
     data class SessionCreee(val idSession: Long) : SaisieUiState()
     object SessionCloturee : SaisieUiState()
 
+    /** Le brouillon vient d'être abandonné (TASK-31) : l'écran revient à l'Accueil. */
+    object SessionAbandonnee : SaisieUiState()
+
+    /** L'abandon n'a pas eu lieu : la session n'était plus un brouillon. */
+    data class AbandonImpossible(val message: String) : SaisieUiState()
+
     /**
      * Un brouillon existe, mais d'un autre type que celui demandé. Reprendre en silence
      * ferait compter un inventaire sous un mouvement de stock : c'est à l'utilisateur de trancher.
@@ -567,7 +573,13 @@ class SaisieViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Retire une ligne (corbeille, appui long, balayage). Seulement en brouillon : une session
+     * clôturée ne se corrige plus, même si un geste arrivait après la clôture.
+     */
     fun supprimerLigne(ligne: LigneCollecteEntity) {
+        val statut = sessionCourante.value?.statut
+        if (statut != null && statut != StatutSession.BROUILLON) return
         viewModelScope.launch {
             repository.supprimerLigne(ligne)
             chargerSession(_idSessionCourante)
@@ -624,6 +636,43 @@ class SaisieViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * Abandonne le brouillon en cours (TASK-31) : il passe `ABANDONNEE`, garde ses lignes comme
+     * trace, et le ViewModel l'oublie — une Nouvelle session qui suivrait ne le reprend pas
+     * (les requêtes de reprise ne lisent que les `BROUILLON`).
+     */
+    fun abandonner() {
+        val id = _idSessionCourante
+        if (id < 0) return
+        viewModelScope.launch {
+            verrouScans.withLock {
+                if (repository.abandonner(id)) {
+                    oublierSession()
+                    _uiState.value = SaisieUiState.SessionAbandonnee
+                } else {
+                    // UPDATE gardé sur BROUILLON : 0 ligne = déjà clôturée, exportée ou abandonnée.
+                    chargerSession(id)
+                    _uiState.value = SaisieUiState.AbandonImpossible(
+                        "Cette session n'est plus un brouillon : elle ne peut pas être abandonnée. " +
+                            "Retrouvez-la dans Sessions."
+                    )
+                }
+            }
+        }
+    }
+
+    /** Plus de session courante : lignes, retours et feuille oubliés. */
+    private fun oublierSession() {
+        lignesJob?.cancel()
+        lignesJob = null
+        changerDeSession(-1L)
+        _sessionCourante.value = null
+        _lignes.value = emptyList()
+        _stockLignes.value = emptyMap()
+        _dateStockLignes.value = null
+        codesStockCalcules = emptySet()
     }
 
     fun getIdSessionCourante(): Long = _idSessionCourante

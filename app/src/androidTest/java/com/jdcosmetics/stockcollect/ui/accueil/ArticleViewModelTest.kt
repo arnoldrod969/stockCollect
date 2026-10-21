@@ -182,4 +182,28 @@ class ArticleViewModelTest {
         regle.onNodeWithText("Stock inconnu").assertExists()
         aucuneLigneAjoutee()
     }
+
+    @Test
+    fun article_hors_catalogue_montre_code_et_tous_les_depots_sans_impasse() {
+        val vm = viewModel(Routes.ARG_CODE_PRODUIT to "INCONNU")
+        val etat = vm.attendre { it.fiche is FicheArticle.ProduitInconnu }
+        // Aucun appel réseau implicite : « Dans tous les dépôts » attend le geste.
+        assertEquals(StockTousDepots.NonDemande, etat.tousDepots)
+
+        regle.setContent {
+            StockCollectTheme(apparence = Apparence.PAR_DEFAUT, sombre = false) {
+                ContenuArticle(
+                    etat = etat.copy(enLigneConfigure = true, nomEnLigne = "BAUME INCONNU"),
+                    modeScan = false, onOuvrirScan = {}, onCode = {}, onRecherche = {},
+                    onChoisir = {}, onChargerTousDepots = {}, onBasculerZeros = {}, onRetour = {},
+                )
+            }
+        }
+        regle.onNodeWithTag(TagsArticle.NOM).assert(hasText("BAUME INCONNU"))
+        regle.onNodeWithText("INCONNU").assertExists()
+        regle.onNodeWithTag(TagsArticle.HORS_CATALOGUE).assertExists()
+        regle.onNodeWithText("Dans tous les dépôts").assertExists()
+        regle.onNodeWithTag(TagsArticle.VOIR_TOUS_DEPOTS).assertExists()
+        regle.onNodeWithText("Article introuvable", substring = true).assertDoesNotExist()
+    }
 }

@@ -24,7 +24,8 @@ import com.jdcosmetics.stockcollect.ui.navigation.revenirAccueil
  *
  * Piles voulues : Nouvelle session est remplacée par Saisie (le retour de Saisie mène à l'écran
  * d'où l'on venait), Saisie est remplacée par Fin de session (une session clôturée ne se rouvre
- * pas), et Fin de session revient à l'Accueil.
+ * pas), et Fin de session revient à l'Accueil. Un brouillon abandonné depuis la Saisie (TASK-31)
+ * revient aussi à l'Accueil, ce qui libère le ViewModel du graphe.
  */
 fun NavGraphBuilder.grapheSession(nav: NavHostController) {
     navigation(startDestination = Routes.NOUVELLE_SESSION, route = Routes.GRAPHE_SESSION) {
@@ -51,6 +52,7 @@ fun NavGraphBuilder.grapheSession(nav: NavHostController) {
                         popUpTo(Routes.SAISIE) { inclusive = true }
                     }
                 },
+                onAbandonnee = { nav.revenirAccueil() },
             )
         }
         composable(Routes.FIN_SESSION, arguments = argumentIdSession) { entree ->

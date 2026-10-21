@@ -27,6 +27,8 @@ colors:
   sur-statut-cloturee-bleu: "#043C71"
   statut-exportee-ardoise: "#D6E5EE"
   sur-statut-exportee-ardoise: "#303D44"
+  statut-abandonnee-gris: "#ECE0DA"
+  sur-statut-abandonnee-gris: "#413A36"
   statut-envoyee-vert: "#B8F1AD"
   sur-statut-envoyee-vert: "#114514"
   statut-echec-rouge: "#FFDAD6"
@@ -154,6 +156,12 @@ components:
     typography: "{typography.label-medium}"
     rounded: "{rounded.small}"
     padding: "4dp 10dp"
+  pastille-abandonnee:
+    backgroundColor: "{colors.statut-abandonnee-gris}"
+    textColor: "{colors.sur-statut-abandonnee-gris}"
+    typography: "{typography.label-medium}"
+    rounded: "{rounded.small}"
+    padding: "4dp 10dp"
   pastille-envoyee:
     backgroundColor: "{colors.statut-envoyee-vert}"
     textColor: "{colors.sur-statut-envoyee-vert}"
@@ -261,6 +269,7 @@ Teintes HCT fixes (`SchemaCouleurs.paletteStatut`), tons 90/25 en clair et 30/90
 - **Ambre brouillon** (`statut-brouillon-ambre`, teinte 75) : session Brouillon, et les encadrés de prudence (clôture irréversible, copie de stock masquée).
 - **Bleu clôturée** (`statut-cloturee-bleu`, teinte 260) : session Clôturée, y compris le tampon « Clôturée » de la Fin de session.
 - **Ardoise exportée** (`statut-exportee-ardoise`, teinte 230, chroma 12) : session Exportée en CSV, un repli discret, pas une arrivée.
+- **Gris abandonnée** (`statut-abandonnee-gris`, teinte 60, chroma 4) : brouillon Abandonné, gardé pour trace, sans action possible. Neutre à peine chaud : ni l'ambre du brouillon, ni l'ardoise de l'export.
 - **Vert envoyée** (`statut-envoyee-vert`, teinte 145) : « Envoyée à Nirgescom », le seul état vert ; aussi les confirmations de réussite (connexion réglée, scanner prêt).
 - **Rouge échec** (`statut-echec-rouge`, teinte 25) : « Envoi échoué », toujours suivi d'une ligne de message rouge (`colorScheme.error`).
 - Neutre : « Pas encore envoyée », sur `surface-conteneur-plus-haut`.
@@ -326,7 +335,7 @@ Arrondis Material modérés (`FormesStockCollect`) : 4 dp sur les tout petits é
 
 ### Pastilles (chips de statut)
 - **Style :** `Pastille`, conteneur tonal du statut, texte `surConteneur`, `labelMedium`, coins 8 dp, marges 4/10 dp, icône 16 dp facultative (tampon « Clôturée » avec coche).
-- **Variantes :** `PastilleStatut` (Brouillon / Clôturée / Exportée), `PastilleEnvoi` (Envoyée / Envoi échoué / Pas encore envoyée). Le libellé porte toujours l'information.
+- **Variantes :** `PastilleStatut` (Brouillon / Clôturée / Exportée / Abandonnée), `PastilleEnvoi` (Envoyée / Envoi échoué / Pas encore envoyée). Le libellé porte toujours l'information.
 - **Filtres :** les puces de filtre des Sessions sont des `FilterChip` Material standard.
 
 ### Cards / Containers
@@ -347,7 +356,7 @@ Arrondis Material modérés (`FormesStockCollect`) : 4 dp sur les tout petits é
 `BandeauEntete` : pleine largeur, `primary` / `onPrimary` en clair, `primaryContainer` / `onPrimaryContainer` en sombre, sous la barre d'état. Rangée ≥ 64 dp : retour (ou logo 40 dp sur l'Accueil), titre `titleLarge`, ligne de contexte `bodyMedium` à 86 % d'opacité (numéros longs abrégés « CMD-…-0001 », client et numéro sur deux lignes en pré-commande), actions en `IconButton` 48 dp. Dessous, un ou deux `ChiffreCle` (grand nombre + petite unité), repliables au défilement par un ressort.
 
 ### Ligne de saisie (signature)
-`LigneSaisie` : nom (`bodyLarge` Medium, 2 lignes max), puis « code · Stock N » (`bodySmall` tabulaire), puis en pré-commande « prix l'unité · total ». À droite, stepper de ligne, à 16 dp du bord. La date du stock n'apparaît qu'une fois, au-dessus de la liste. Après un scan : la ligne remonte, prend `primaryContainer` (ressort), affiche un badge « +1 » `primary` pendant 1,2 s, ses boutons « − » / « + » passent en `surface` pour rester visibles ; bip et vibration dans la même image (`rememberRetourScan`) ; Snackbar « +1 / Annuler ». Balayer retire la ligne, Snackbar « Annuler ».
+`LigneSaisie` : nom (`bodyLarge` Medium, 2 lignes max), puis « code · Stock N » (`bodySmall` tabulaire), puis en pré-commande « prix l'unité · total ». À droite, stepper de ligne, à 16 dp du bord. La date du stock n'apparaît qu'une fois, au-dessus de la liste. Après un scan : la ligne remonte, prend `primaryContainer` (ressort), affiche un badge « +1 » `primary` pendant 1,2 s, ses boutons « − » / « + » passent en `surface` pour rester visibles ; bip et vibration dans la même image (`rememberRetourScan`) ; Snackbar « +1 / Annuler ». Retirer une ligne de brouillon : au dernier pas (quantité ≤ 1), le « − » devient une corbeille `errorContainer` « Retirer <produit> » ; appui long sur la ligne → menu « Retirer de la session » ; balayer. Les trois suivis de la Snackbar « Annuler », sans dialogue. Taper 0 garde la ligne à 0 (article compté absent).
 
 ### Logo
 `LogoApp` : tuile blanche (couleur du texte du bandeau) arrondie à 22 %, marque teintée de la couleur du bandeau, suit tous les préréglages ; un logo importé se pose sur la même tuile. L'icône du lanceur garde le bleu JD fixe.

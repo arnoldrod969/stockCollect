@@ -44,7 +44,8 @@ interface SessionDao {
      *
      * `substr(...) = :prefixe` et non `LIKE` : `LIKE` ignore la casse et fait de `_` un joker.
      * Le maximum et non un comptage : aucune session n'est supprimée aujourd'hui, mais un comptage
-     * redonnerait un numéro déjà attribué le jour où l'une le serait.
+     * redonnerait un numéro déjà attribué le jour où l'une le serait. Une pré-commande abandonnée
+     * reste en base avec son numéro : il compte, et n'est jamais réattribué.
      */
     @Query("""
         SELECT MAX(CAST(substr(num_document, length(:prefixe) + 1) AS INTEGER))
@@ -72,6 +73,19 @@ interface SessionDao {
         WHERE id_session = :id AND statut = 'BROUILLON'
     """)
     suspend fun cloturer(id: Long, dateCloture: String): Int
+
+    /**
+     * Abandonne un brouillon (TASK-31) : il devient `ABANDONNEE`, daté dans `date_heure_cloture`,
+     * et **garde** ses lignes comme trace. Gardé par le statut comme [cloturer] : 0 ligne touchée
+     * veut dire que la session n'était plus un brouillon (clôturée, exportée, déjà abandonnée).
+     * Irréversible, comme la clôture.
+     */
+    @Query("""
+        UPDATE sessions
+        SET statut = 'ABANDONNEE', date_heure_cloture = :date
+        WHERE id_session = :id AND statut = 'BROUILLON'
+    """)
+    suspend fun abandonner(id: Long, date: String): Int
 
     /** Marque une session comme exportée */
     @Query("UPDATE sessions SET statut = 'EXPORTEE' WHERE id_session = :id AND statut = 'CLOTUREE'")

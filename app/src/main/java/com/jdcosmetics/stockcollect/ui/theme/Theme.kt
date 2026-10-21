@@ -42,6 +42,8 @@ data class CouleursStatut(
     val brouillon: CouleurStatut,
     val cloturee: CouleurStatut,
     val exportee: CouleurStatut,
+    /** Brouillon abandonné (TASK-31) : gris neutre, une trace sans action. */
+    val abandonnee: CouleurStatut,
     /** Envoyée et acceptée par Nirgescom — colonne de synchro, distincte du statut de session. */
     val synchronisee: CouleurStatut,
     val erreur: CouleurStatut,
@@ -51,6 +53,7 @@ data class CouleursStatut(
         StatutSession.BROUILLON -> brouillon
         StatutSession.CLOTUREE -> cloturee
         StatutSession.EXPORTEE -> exportee
+        StatutSession.ABANDONNEE -> abandonnee
         else -> null
     }
 
@@ -62,6 +65,7 @@ data class CouleursStatut(
                 brouillon = palette.brouillon.compose(),
                 cloturee = palette.cloturee.compose(),
                 exportee = palette.exportee.compose(),
+                abandonnee = palette.abandonnee.compose(),
                 synchronisee = palette.synchronisee.compose(),
                 erreur = palette.erreur.compose(),
             )

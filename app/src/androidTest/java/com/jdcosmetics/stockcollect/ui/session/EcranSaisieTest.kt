@@ -1,9 +1,12 @@
 package com.jdcosmetics.stockcollect.ui.session
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -53,6 +56,7 @@ class EcranSaisieTest {
     private lateinit var store: ViewModelStore
     private lateinit var vm: SaisieViewModel
     private var clotureeAvec: Long? = null
+    private var abandonnee = false
 
     @Before
     fun preparer() {
@@ -119,6 +123,7 @@ class EcranSaisieTest {
                     onRetour = {},
                     onCloturee = { clotureeAvec = it },
                     cameraDisponible = false,
+                    onAbandonnee = { abandonnee = true },
                 )
             }
         }
@@ -220,6 +225,73 @@ class EcranSaisieTest {
         regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
     }
 
+    private fun corbeilles() = regle.onAllNodes(hasContentDescription("Retirer SERUM ECLAT"))
+
+    @Test
+    fun corbeille_auDernierPas_retireLaLigne_etAnnulerLaRemet() {
+        val id = session(TypeOperation.INVENTAIRE)
+        afficher(id)
+        surThreadPrincipal { vm.traiterCode("3600000000001") }
+        surThreadPrincipal { vm.traiterCode("3600000000001") }
+        attendreQuantite(id, 2.0)
+        regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+        regle.mainClock.advanceTimeBy(DUREE_MISE_EN_EVIDENCE_MS + 500)
+
+        // À 2, « − » reste un moins : pas de corbeille, il descend à 1.
+        assertEquals(0, corbeilles().fetchSemanticsNodes().size)
+        regle.onNodeWithContentDescription("Retirer 1").performClick()
+        attendreQuantite(id, 1.0)
+
+        // À 1, il devient la corbeille : la ligne part, jamais écrite à 0.
+        regle.waitUntil(5_000) { corbeilles().fetchSemanticsNodes().isNotEmpty() }
+        regle.onNodeWithContentDescription("Retirer SERUM ECLAT").performClick()
+        attendreQuantite(id, null)
+
+        regle.waitUntil(5_000) {
+            regle.onAllNodes(hasText("SERUM ECLAT retiré")).fetchSemanticsNodes().isNotEmpty()
+        }
+        regle.onNodeWithText("Annuler").performClick()
+        attendreQuantite(id, 1.0)
+        regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun corbeille_existeAussiEnPreCommande() {
+        val id = session(TypeOperation.COMMANDE)
+        afficher(id)
+        surThreadPrincipal { vm.traiterCode("3600000000001") }
+        regle.waitUntil(5_000) {
+            regle.onAllNodesWithTag(TagsSaisie.AJOUTER_COMMANDE).fetchSemanticsNodes().isNotEmpty()
+        }
+        regle.onNodeWithTag(TagsSaisie.AJOUTER_COMMANDE).performClick()
+        attendreQuantite(id, 1.0)
+
+        regle.waitUntil(5_000) { corbeilles().fetchSemanticsNodes().isNotEmpty() }
+        regle.onNodeWithContentDescription("Retirer SERUM ECLAT").performClick()
+        attendreQuantite(id, null)
+    }
+
+    @Test
+    fun appuiLong_offreRetirerDeLaSession_quelleQueSoitLaQuantite() {
+        val id = session(TypeOperation.INVENTAIRE)
+        afficher(id)
+        repeat(5) { surThreadPrincipal { vm.traiterCode("3600000000001") } }
+        attendreQuantite(id, 5.0)
+        regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+        regle.mainClock.advanceTimeBy(DUREE_MISE_EN_EVIDENCE_MS + 500)
+
+        regle.onNodeWithText("SERUM ECLAT").performTouchInput { longClick() }
+        regle.waitUntil(5_000) {
+            regle.onAllNodes(hasText(LIBELLE_RETIRER_DE_LA_SESSION)).fetchSemanticsNodes().isNotEmpty()
+        }
+        regle.onNodeWithText(LIBELLE_RETIRER_DE_LA_SESSION).performClick()
+        attendreQuantite(id, null)
+
+        regle.waitUntil(5_000) { regle.onAllNodes(hasText("Annuler")).fetchSemanticsNodes().isNotEmpty() }
+        regle.onNodeWithText("Annuler").performClick()
+        attendreQuantite(id, 5.0)
+    }
+
     @Test
     fun cloture_recapitulatifPuisFinDeSession() {
         val id = session(TypeOperation.INVENTAIRE)
@@ -238,6 +310,39 @@ class EcranSaisieTest {
         regle.waitUntil(5_000) { clotureeAvec == id }
         val statut = runBlocking { db.sessionDao().getById(id)?.statut }
         assertEquals(StatutSession.CLOTUREE, statut)
+    }
+
+    @Test
+    fun abandon_parLeMenu_confirme_marqueAbandonnee_etRevientALAccueil() {
+        val id = session(TypeOperation.COMMANDE)
+        afficher(id)
+        runBlocking {
+            db.ligneCollecteDao().insert(
+                com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity(
+                    idSession = id, codeProduit = "P1", nomProduitSnap = "SERUM ECLAT",
+                    quantite = 2.0, dateSaisie = "2026-10-21T09:05:00", prixVenteSnap = 12500.0,
+                )
+            )
+        }
+        regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+
+        regle.onNodeWithTag(TagsSaisie.MENU).performClick()
+        regle.onNodeWithTag(TagsSaisie.ABANDONNER).performClick()
+        regle.onNodeWithText(TITRE_ABANDON).assertIsDisplayed()
+        regle.onNodeWithText("Pré-commande de Mme Ngo", substring = true).assertIsDisplayed()
+
+        // « Garder » ne change rien.
+        regle.onNodeWithText("Garder").performClick()
+        assertEquals(StatutSession.BROUILLON, runBlocking { db.sessionDao().getById(id) }!!.statut)
+
+        regle.onNodeWithTag(TagsSaisie.MENU).performClick()
+        regle.onNodeWithTag(TagsSaisie.ABANDONNER).performClick()
+        regle.onNodeWithTag(TagsSaisie.CONFIRMER_ABANDON).performClick()
+
+        regle.waitUntil(5_000) { abandonnee }
+        assertEquals(StatutSession.ABANDONNEE, runBlocking { db.sessionDao().getById(id) }!!.statut)
+        assertEquals("Lignes gardées", 2.0, quantiteEnBase(id)!!, 0.0)
+        assertEquals(null, clotureeAvec)
     }
 
     @Test

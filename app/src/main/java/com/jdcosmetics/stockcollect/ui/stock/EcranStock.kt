@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -93,6 +94,8 @@ enum class OngletStock(val libelle: String) {
  *
  * - **Mon dépôt** : la copie hors ligne du dépôt réglé ([StockViewModel], TASK-20), lisible sans
  *   réseau ; « inconnu » n'est jamais un zéro ; copie masquée si le dépôt réglé a changé.
+ *   Une ligne touchée ouvre la fiche article ([onOuvrirArticle], TASK-30), comme en « Autre
+ *   dépôt » ; la fiche d'un article absent du catalogue reste utile (code, stock en ligne).
  * - **Autre dépôt** : n'importe quel dépôt du cache, lu en direct dans Nirgescom
  *   ([StockEnLigneViewModel], TASK-23), rien n'est gardé.
  * - **Un article** : un article dans tous les dépôts, en direct. Le résultat s'affiche **dans
@@ -168,6 +171,7 @@ fun EcranStock(
                 onMettreAJour = horsLigne::mettreAJour,
                 onFermerEchec = horsLigne::resetState,
                 onConnexion = onConnexion,
+                onOuvrirArticle = onOuvrirArticle,
             )
             OngletStock.AUTRE_DEPOT -> {
                 val code = depotChoisi?.codeMagasin
@@ -186,6 +190,7 @@ fun EcranStock(
                     onChoisirDepot = enLigne::choisirDepot,
                     onActualiser = enLigne::actualiserDepot,
                     onConnexion = onConnexion,
+                    onOuvrirArticle = onOuvrirArticle,
                 )
             }
             OngletStock.UN_ARTICLE -> {
@@ -291,6 +296,7 @@ fun OngletMonDepot(
     onMettreAJour: () -> Unit,
     onFermerEchec: () -> Unit,
     onConnexion: () -> Unit,
+    onOuvrirArticle: ((codeProduit: String) -> Unit)? = null,
 ) {
     val enCours = miseAJour is StockUiState.Loading
     LazyColumn(contentPadding = PaddingValues(bottom = 16.dp), modifier = Modifier.fillMaxSize()) {
@@ -383,8 +389,11 @@ fun OngletMonDepot(
                 ListItem(
                     headlineContent = { Text(article.nomProduit) },
                     supportingContent = { Text(article.codeProduit) },
-                    trailingContent = { TexteQuantite(article.quantite) },
-                    modifier = Modifier.testTag(TagsStock.LIGNE),
+                    trailingContent = { QuantiteEtChevron(article.quantite, ouvrable = onOuvrirArticle != null) },
+                    modifier = Modifier
+                        .ouvreLaFiche(onOuvrirArticle?.let { ouvrir -> { ouvrir(article.codeProduit) } })
+                        .testTag(TagsStock.LIGNE)
+                        .semantics(mergeDescendants = true) {},
                 )
             }
         }
@@ -408,6 +417,7 @@ fun OngletAutreDepot(
     onChoisirDepot: (MagasinEntity) -> Unit,
     onActualiser: () -> Unit,
     onConnexion: () -> Unit,
+    onOuvrirArticle: ((codeProduit: String) -> Unit)? = null,
 ) {
     var choixOuvert by rememberSaveable { mutableStateOf(false) }
     if (choixOuvert) {
@@ -473,6 +483,7 @@ fun OngletAutreDepot(
             onFiltre = onFiltre,
             onReessayer = onActualiser,
             onConnexion = onConnexion,
+            onOuvrirArticle = onOuvrirArticle,
         ) {
             if (magasins.isNotEmpty()) {
                 EtatVide(

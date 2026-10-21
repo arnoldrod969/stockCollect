@@ -1,6 +1,8 @@
 package com.jdcosmetics.stockcollect.ui.session
 
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
+import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.domain.service.ResultatSync
 import com.jdcosmetics.stockcollect.util.FormatUtils
 import java.math.BigDecimal
@@ -117,4 +119,26 @@ fun messageEnvoiReussi(resultat: ResultatSync.Ok): String = when {
         "Session envoyée à Nirgescom : ${pluriel(resultat.inserees, "ligne")} de plus, " +
             "${resultat.ignorees} y étai${if (resultat.ignorees > 1) "en" else ""}t déjà."
     else -> "Session envoyée à Nirgescom : ${pluriel(resultat.inserees, "ligne")} en tout."
+}
+
+/** Titre du dialogue d'abandon d'un brouillon (TASK-31). */
+const val TITRE_ABANDON = "Abandonner ce brouillon ?"
+
+/**
+ * Texte du dialogue d'abandon : quoi (type, client et numéro d'une pré-commande), combien
+ * d'articles, et ce qu'il advient — marqué abandonné, gardé dans l'historique, plus modifiable
+ * ni envoyable.
+ */
+fun texteAbandon(session: SessionEntity, nbArticles: Int): String {
+    val type = TypeOperation.label(session.typeOperation)
+    val quoi = if (session.typeOperation == TypeOperation.COMMANDE) {
+        val client = session.nomClient?.takeIf { it.isNotBlank() }?.let { " de $it" }.orEmpty()
+        val numero = session.numDocument?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        "$type$client$numero"
+    } else {
+        type
+    }
+    val articles = if (nbArticles > 1) "$nbArticles articles" else "$nbArticles article"
+    return "$quoi · $articles.\n\nLe brouillon sera marqué abandonné et gardé dans l'historique. " +
+        "Il ne pourra plus être modifié ni envoyé."
 }

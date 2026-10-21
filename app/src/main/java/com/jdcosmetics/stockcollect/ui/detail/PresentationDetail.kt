@@ -2,6 +2,7 @@ package com.jdcosmetics.stockcollect.ui.detail
 
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
+import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.domain.service.ValidationEnvoi
@@ -55,6 +56,24 @@ object PresentationDetail {
         session.messageErreurSync?.takeIf { session.statutSync == StatutSync.ECHEC_SYNC && it.isNotBlank() }
 
     fun estCommande(session: SessionEntity): Boolean = session.typeOperation == TypeOperation.COMMANDE
+
+    /**
+     * Brouillon abandonné (TASK-31) : lu en lecture seule, **sans** bloc d'actions — ni envoi, ni
+     * export, ni reprise.
+     */
+    fun estAbandonnee(session: SessionEntity): Boolean = session.statut == StatutSession.ABANDONNEE
+
+    /** `date_heure_cloture` porte la date de clôture, ou celle de l'abandon. */
+    fun libelleDateFin(session: SessionEntity): String =
+        if (estAbandonnee(session)) "Abandonnée le" else "Clôturée le"
+
+    /** Ce que dit la liste vide : une session clôturée sans article, ou un brouillon abandonné vide. */
+    fun messageAucunArticle(session: SessionEntity): String =
+        if (estAbandonnee(session)) "Ce brouillon a été abandonné sans article."
+        else "Cette session a été clôturée sans article : il n'y a rien à envoyer ni à exporter."
+
+    const val MESSAGE_ABANDON =
+        "Brouillon abandonné, gardé pour trace : il ne peut plus être modifié, envoyé ni exporté."
 
     enum class ActionEnvoi { Envoyer, Renvoyer, TypeNonAccepte, SansDepot }
 }

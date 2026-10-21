@@ -333,6 +333,47 @@ class SaisieViewModelTest {
         assertEquals(0, runBlocking { db.sessionDao().count() })
     }
 
+    // ---- TASK-31 : abandon d'un brouillon ----
+
+    @Test
+    fun abandonner_marqueAbandonnee_gardeLesLignes_etNEstPlusRepris() {
+        val id = session(TypeOperation.INVENTAIRE, "2026-09-10T08:00:00")
+        ligne(id, "P1", 3.0)
+        surThreadPrincipal { vm.chargerSessionExistante(id) }
+        vm.sessionCourante.attendre { it?.idSession == id }
+
+        surThreadPrincipal { vm.abandonner() }
+        assertEquals(SaisieUiState.SessionAbandonnee, vm.uiState.attendre { it.estFinal() })
+
+        val abandonnee = runBlocking { db.sessionDao().getById(id) }!!
+        assertEquals(StatutSession.ABANDONNEE, abandonnee.statut)
+        assertNotNull("Date de l'abandon", abandonnee.dateHeureCloture)
+        assertEquals("Les lignes restent comme trace", 1, runBlocking { db.ligneCollecteDao().countBySession(id) })
+        // Le ViewModel l'a oubliée.
+        assertEquals(-1L, vm.getIdSessionCourante())
+        assertNull(surThreadPrincipal { vm.sessionCourante.value })
+
+        // Une nouvelle session du même type ne la reprend pas : elle en crée une autre.
+        surThreadPrincipal { vm.resetState() }
+        surThreadPrincipal { vm.creerSession(TypeOperation.INVENTAIRE, null) }
+        val etat = vm.uiState.attendre { it.estFinal() }
+        assertTrue("État inattendu : $etat", etat is SaisieUiState.SessionCreee)
+        assertTrue(id != (etat as SaisieUiState.SessionCreee).idSession)
+        assertEquals(2, runBlocking { db.sessionDao().count() })
+    }
+
+    @Test
+    fun abandonner_uneSessionCloturee_estRefuse_etNeChangeRien() {
+        val id = session(TypeOperation.INVENTAIRE, "2026-09-10T08:00:00", StatutSession.CLOTUREE)
+        surThreadPrincipal { vm.chargerSessionExistante(id) }
+        vm.sessionCourante.attendre { it?.idSession == id }
+
+        surThreadPrincipal { vm.abandonner() }
+        val etat = vm.uiState.attendre { it.estFinal() }
+        assertTrue("État inattendu : $etat", etat is SaisieUiState.AbandonImpossible)
+        assertEquals(StatutSession.CLOTUREE, runBlocking { db.sessionDao().getById(id) }!!.statut)
+    }
+
     // ---- Outils ----
 
     private fun SaisieUiState.estFinal() =

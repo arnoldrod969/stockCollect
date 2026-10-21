@@ -11,6 +11,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +52,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -80,6 +86,9 @@ object TagsSaisie {
     const val AJOUTER_COMMANDE = "saisie_ajouter_commande"
     const val CONFIRMER_CLOTURE = "saisie_confirmer_cloture"
     const val CLOTURER = "saisie_cloturer"
+    const val MENU = "saisie_menu"
+    const val ABANDONNER = "saisie_abandonner"
+    const val CONFIRMER_ABANDON = "saisie_confirmer_abandon"
 }
 
 /** Durée de la mise en évidence d'une ligne après un ajout (contrat de direction : ~1,2 s). */
@@ -158,7 +167,7 @@ internal fun BandeScan(
 
 /**
  * Une ligne de la session : nom, code, stock Nirgescom, prix figé en pré-commande, quantité au
- * stepper. Mise en évidence après un ajout ([ajoutAffiche] non nul) : conteneur `primaryContainer`
+ * stepper. [onRetirer] non nul (brouillon) : corbeille au dernier pas, menu d'appui long. Mise en évidence après un ajout ([ajoutAffiche] non nul) : conteneur `primaryContainer`
  * et pastille « +1 », dans la même image que le bip.
  *
  * Le libellé de stock change sans toucher au [StepperQuantite] : son texte en cours de frappe
@@ -172,8 +181,11 @@ internal fun LigneSaisie(
     ajoutAffiche: String?,
     onQuantite: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    onRetirer: (() -> Unit)? = null,
 ) {
     val couleurs = MaterialTheme.colorScheme
+    var menuOuvert by remember { mutableStateOf(false) }
+    val haptique = LocalHapticFeedback.current
     val reduites = animationsReduites
     val evidence = ajoutAffiche != null
     val fond by animateColorAsState(
@@ -188,6 +200,20 @@ internal fun LigneSaisie(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
+                .then(
+                    if (onRetirer == null) {
+                        Modifier
+                    } else {
+                        // Appui long : menu « Retirer de la session », visible quelle que soit la
+                        // quantité (la corbeille du stepper n'apparaît qu'au dernier pas).
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures(onLongPress = {
+                                haptique.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menuOuvert = true
+                            })
+                        }
+                    },
+                )
                 .heightIn(min = 72.dp)
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         ) {
@@ -234,15 +260,36 @@ internal fun LigneSaisie(
                 libelle = "Quantité de ${ligne.nomProduitSnap}",
                 // Sur primaryContainer, le tonal par défaut des « − » / « + » disparaît en clair.
                 couleurBoutons = if (evidence) couleurs.surface else Color.Unspecified,
+                onRetirer = onRetirer,
+                libelleRetrait = libelleRetrait(ligne.nomProduitSnap),
+            )
+        }
+        DropdownMenu(expanded = menuOuvert, onDismissRequest = { menuOuvert = false }) {
+            DropdownMenuItem(
+                text = { Text(LIBELLE_RETIRER_DE_LA_SESSION) },
+                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                onClick = {
+                    menuOuvert = false
+                    onRetirer?.invoke()
+                },
+                modifier = Modifier.heightIn(min = 48.dp),
             )
         }
     }
 }
 
+/** Action du menu d'appui long et de TalkBack sur une ligne de brouillon. */
+internal const val LIBELLE_RETIRER_DE_LA_SESSION = "Retirer de la session"
+
+/** Nom lu par TalkBack du bouton corbeille d'une ligne (« Retirer SÉRUM ÉCLAT »). */
+internal fun libelleRetrait(nomProduit: String): String = "Retirer $nomProduit"
+
 /**
- * [LigneSaisie] balayable pour la retirer, dans les deux sens, sans dialogue : la Snackbar
- * « Annuler » qui suit la rend réversible (principe 4). TalkBack a la même action par
- * « Retirer de la session », le balayage n'étant pas accessible seul.
+ * [LigneSaisie] retirable, sans dialogue : la Snackbar « Annuler » qui suit rend le retrait
+ * réversible (principe 4). Trois chemins (TASK-29) : la corbeille qui remplace « − » au dernier
+ * pas (visible), l'appui long « Retirer de la session », le balayage dans les deux sens ; TalkBack
+ * a la même action par « Retirer de la session ». L'écran de saisie n'affiche que des brouillons :
+ * aucun retrait n'existe ailleurs (Détail, Fin de session).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -283,11 +330,11 @@ internal fun LigneSaisieBalayable(
             .testTag(TagsSaisie.ligne(ligne.codeProduit))
             .semantics {
                 customActions = listOf(
-                    CustomAccessibilityAction("Retirer de la session") { onSupprimerCourant(); true },
+                    CustomAccessibilityAction(LIBELLE_RETIRER_DE_LA_SESSION) { onSupprimerCourant(); true },
                 )
             },
     ) {
-        LigneSaisie(ligne, libelleStock, ajoutAffiche, onQuantite)
+        LigneSaisie(ligne, libelleStock, ajoutAffiche, onQuantite, onRetirer = { onSupprimerCourant() })
     }
 }
 

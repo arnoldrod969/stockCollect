@@ -67,8 +67,9 @@ data class PaletteStatut(
     val exportee: TeinteStatut,
     val synchronisee: TeinteStatut,
     val erreur: TeinteStatut,
+    val abandonnee: TeinteStatut,
 ) {
-    val toutes: List<TeinteStatut> get() = listOf(brouillon, cloturee, exportee, synchronisee, erreur)
+    val toutes: List<TeinteStatut> get() = listOf(brouillon, cloturee, exportee, synchronisee, erreur, abandonnee)
 }
 
 /**
@@ -178,6 +179,7 @@ object SchemaCouleurs {
     private val EXPORTEE = 230.0 to 12.0    // ardoise (bleu-gris peu saturé), « parti en CSV » : un repli, pas l'arrivée
     private val SYNCHRONISEE = 145.0 to 40.0 // vert, « arrivé dans Nirgescom » : le seul état vert, le but
     private val ERREUR = 25.0 to 60.0       // rouge
+    private val ABANDONNEE = 60.0 to 4.0    // gris neutre à peine chaud, « abandonné, gardé pour trace » : ni ambre, ni ardoise
 
     /**
      * Tons choisis pour un contraste ≥ 4,5:1 entre fond et texte, en clair comme en sombre (vérifié
@@ -199,6 +201,7 @@ object SchemaCouleurs {
             exportee = teinte(EXPORTEE),
             synchronisee = teinte(SYNCHRONISEE),
             erreur = teinte(ERREUR),
+            abandonnee = teinte(ABANDONNEE),
         )
     }
 }

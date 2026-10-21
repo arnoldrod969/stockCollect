@@ -52,6 +52,7 @@ private fun ApercuThemeStockCollect() {
                     PastilleApercu("Brouillon", statut.brouillon)
                     PastilleApercu("Clôturée", statut.cloturee)
                     PastilleApercu("Exportée", statut.exportee)
+                    PastilleApercu("Abandonnée", statut.abandonnee)
                     PastilleApercu("Envoyée", statut.synchronisee)
                     PastilleApercu("Erreur", statut.erreur)
                 }

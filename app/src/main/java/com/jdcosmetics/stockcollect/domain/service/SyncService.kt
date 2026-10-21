@@ -57,6 +57,9 @@ class SyncService @Inject constructor(
         if (session.statut == StatutSession.BROUILLON) {
             return ResultatSync.Impossible("Clôturez la session avant de la synchroniser.")
         }
+        if (session.statut == StatutSession.ABANDONNEE) {
+            return ResultatSync.Impossible("Ce brouillon a été abandonné : il ne s'envoie pas à Nirgescom.")
+        }
         if (!parametres.estConfigure) {
             return ResultatSync.Impossible(
                 "La tablette n'est pas encore reliée à Nirgescom. Réglez l'adresse du serveur, " +

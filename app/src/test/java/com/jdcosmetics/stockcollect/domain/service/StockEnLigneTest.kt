@@ -261,4 +261,33 @@ class StockEnLigneTest {
             StockEnLigne.echec(ResultatReferentiel.CleRefusee("k"))
         )
     }
+
+    // --- Nom d'un article hors catalogue (TASK-30) ---------------------------------------------
+
+    @Test
+    fun `nom article, lu dans la consultation de tous les depots`() {
+        val r = StockEnLigne.article(
+            "HORS1", null, "22020104",
+            stock(
+                LigneStockDistante("HORS1", 3.0, "22020104", null),
+                LigneStockDistante("HORS1", 1.0, "220301A1", "BAUME KARITE")
+            ),
+            emptyMap()
+        )
+        assertEquals("BAUME KARITE", StockEnLigne.nomArticle(r))
+    }
+
+    @Test
+    fun `nom article, null sans nom, en echec, vide ou en mode depot`() {
+        val sansNom = StockEnLigne.article(
+            "HORS1", null, "", stock(LigneStockDistante("HORS1", 3.0, "22020104", " ")), emptyMap()
+        )
+        assertNull(StockEnLigne.nomArticle(sansNom))
+        assertNull(StockEnLigne.nomArticle(ResultatStockEnLigne.Echec("x")))
+        assertNull(StockEnLigne.nomArticle(StockEnLigne.article("HORS1", null, "", stock(), emptyMap())))
+        val depot = StockEnLigne.depot(
+            "22020104", "DEPOT PREVA", "", stock(LigneStockDistante("A", 1.0, "22020104", "BAUME")), emptyMap()
+        )
+        assertNull(StockEnLigne.nomArticle(depot))
+    }
 }

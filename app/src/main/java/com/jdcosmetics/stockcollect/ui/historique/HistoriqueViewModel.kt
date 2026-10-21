@@ -18,6 +18,10 @@ data class EtatSessions(
     val sessions: List<SessionEntity>,
     val filtreType: String?,
     val aEnvoyerSeulement: Boolean,
+    /** Puce « Abandonnées » active (TASK-31). */
+    val abandonneesSeulement: Boolean = false,
+    /** Brouillons abandonnés présents : la puce n'est proposée que s'il y en a. */
+    val nbAbandonnees: Int = 0,
     /** Puces de type : Inventaire, Pré-commande, plus Entrée / Sortie s'il en reste. */
     val typesFiltrables: List<String>,
     val nbTotal: Int,
@@ -41,6 +45,7 @@ class HistoriqueViewModel @Inject constructor(
 
     private var filtre: String? = null
     private var aEnvoyerSeulement = false
+    private var abandonneesSeulement = false
     private var touteSessions: List<SessionEntity>? = null
 
     init { charger() }
@@ -68,17 +73,30 @@ class HistoriqueViewModel @Inject constructor(
     /** Ne garder que les sessions qui attendent un envoi à Nirgescom. */
     fun filtrerAEnvoyer(actif: Boolean) {
         aEnvoyerSeulement = actif
+        // Une session à envoyer n'est jamais abandonnée : les deux puces s'excluent.
+        if (actif) abandonneesSeulement = false
+        appliquerFiltre()
+    }
+
+    /** Ne garder que les brouillons abandonnés (TASK-31). */
+    fun filtrerAbandonnees(actif: Boolean) {
+        abandonneesSeulement = actif
+        if (actif) aEnvoyerSeulement = false
         appliquerFiltre()
     }
 
     private fun appliquerFiltre() {
         val toutes = touteSessions ?: return
-        val filtrees = PresentationSessions.filtrer(toutes, filtre, aEnvoyerSeulement)
+        // Plus aucune abandonnée (base vidée) : la puce disparaît, son filtre aussi.
+        if (!PresentationSessions.proposerAbandonnees(toutes)) abandonneesSeulement = false
+        val filtrees = PresentationSessions.filtrer(toutes, filtre, aEnvoyerSeulement, abandonneesSeulement)
         _sessions.value = filtrees
         _etat.value = EtatSessions(
             sessions = filtrees,
             filtreType = filtre,
             aEnvoyerSeulement = aEnvoyerSeulement,
+            abandonneesSeulement = abandonneesSeulement,
+            nbAbandonnees = toutes.count(PresentationSessions::estAbandonnee),
             typesFiltrables = PresentationSessions.typesFiltrables(toutes),
             nbTotal = toutes.size,
             nbAEnvoyer = toutes.count(PresentationSessions::estAEnvoyer),
