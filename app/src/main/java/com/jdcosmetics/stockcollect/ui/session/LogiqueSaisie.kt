@@ -1,0 +1,101 @@
+package com.jdcosmetics.stockcollect.ui.session
+
+import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.domain.service.ResultatSync
+import com.jdcosmetics.stockcollect.util.FormatUtils
+import java.math.BigDecimal
+
+/**
+ * Décisions pures de l'écran de saisie (TASK-25), testées en JVM (`LogiqueSaisieTest`) : ce que
+ * défait un « Annuler », l'ordre d'affichage des lignes, les chiffres du bandeau.
+ */
+
+/**
+ * Ce qu'il faut pour défaire **exactement** un ajout (scan +1, choix dans la recherche, ajout à
+ * une pré-commande) : la ligne touchée, la quantité ajoutée, et si l'ajout l'a créée.
+ */
+data class AnnulationAjout(
+    val idLigne: Long,
+    val codeProduit: String,
+    val quantiteAjoutee: Double,
+    val ligneCreee: Boolean,
+)
+
+/** Ce que fait « Annuler » sur la ligne, telle qu'elle est au moment du geste. */
+sealed class DecisionAnnulation {
+    /** La ligne n'existait pas avant l'ajout et n'a pas bougé depuis : elle disparaît. */
+    object Supprimer : DecisionAnnulation()
+
+    /** Retrancher la quantité ajoutée, sans descendre sous zéro. */
+    data class Remplacer(val quantite: Double) : DecisionAnnulation()
+
+    /** La ligne n'existe plus (supprimée entre-temps) : rien à défaire. */
+    object Rien : DecisionAnnulation()
+}
+
+/**
+ * Une ligne créée par l'ajout n'est supprimée que si elle porte encore exactement la quantité
+ * ajoutée : si le magasinier l'a recomptée ou corrigée entre-temps, la supprimer jetterait ce
+ * travail ; on retranche alors seulement l'ajout annulé.
+ */
+fun decisionAnnulation(quantiteCourante: Double?, annulation: AnnulationAjout): DecisionAnnulation {
+    if (quantiteCourante == null) return DecisionAnnulation.Rien
+    val courante = BigDecimal(quantiteCourante.toString())
+    val ajoutee = BigDecimal(annulation.quantiteAjoutee.toString())
+    if (annulation.ligneCreee && courante.compareTo(ajoutee) == 0) return DecisionAnnulation.Supprimer
+    val reste = (courante - ajoutee).max(BigDecimal.ZERO)
+    return DecisionAnnulation.Remplacer(FormatUtils.normaliserQuantite(reste.toDouble()))
+}
+
+/**
+ * Ordre d'affichage des lignes : les articles touchés en dernier par un scan ou un ajout en tête
+ * ([recents], le plus récent d'abord), puis les autres de la plus récente à la plus ancienne. Une
+ * correction au « − / + » ne déplace rien : la ligne qu'on est en train de corriger ne doit pas
+ * fuir sous le doigt.
+ */
+fun ordonnerLignes(lignes: List<LigneCollecteEntity>, recents: List<String>): List<LigneCollecteEntity> {
+    val rang = recents.withIndex().associate { (i, code) -> code to i }
+    return lignes.sortedWith(
+        compareBy<LigneCollecteEntity> { rang[it.codeProduit] ?: Int.MAX_VALUE }
+            .thenByDescending { it.dateSaisie }
+            .thenByDescending { it.idLigne }
+    )
+}
+
+/** [code] passe en tête de [recents], sans doublon, liste bornée à [max]. */
+fun toucher(recents: List<String>, code: String, max: Int = 200): List<String> =
+    (listOf(code) + recents.filter { it != code }).take(max)
+
+/** Somme des quantités, en décimal (pas de dérive 0.1 + 0.2). */
+fun totalUnites(lignes: List<LigneCollecteEntity>): Double =
+    lignes.fold(BigDecimal.ZERO) { total, l -> total + BigDecimal(l.quantite.toString()) }.toDouble()
+
+/**
+ * Quantité pour le bandeau et les récapitulatifs : entière sans décimale (« 312 »), sinon comme
+ * partout ([FormatUtils.formatQuantite]). « 312.0 unités » ferait lire une saisie, pas un total.
+ */
+fun formatUnites(quantite: Double): String =
+    if (quantite == Math.rint(quantite) && Math.abs(quantite) < 1e15) quantite.toLong().toString()
+    else FormatUtils.formatQuantite(quantite)
+
+/** « 1 article », « 47 articles » — l'accord au singulier compte, une ligne n'est pas rare. */
+fun pluriel(nb: Int, singulier: String, pluriel: String = singulier + "s"): String =
+    "$nb ${if (nb > 1) pluriel else singulier}"
+
+/** Libellé « unité(s) » accordé à une quantité éventuellement décimale (en français, pluriel à partir de 2). */
+fun libelleUnites(quantite: Double): String = if (quantite >= 2.0) "unités" else "unité"
+
+/**
+ * Le message d'un envoi réussi. Un renvoi après coupure n'insère rien de neuf et c'est
+ * **normal** (contrat §4.2) : le dire évite qu'un « 0 ligne insérée » passe pour un échec.
+ */
+fun messageEnvoiReussi(resultat: ResultatSync.Ok): String = when {
+    resultat.inserees < 0 -> "Session envoyée à Nirgescom."
+    resultat.ignorees > 0 && resultat.inserees == 0 ->
+        "Nirgescom avait déjà reçu cette session : ${pluriel(resultat.ignorees, "ligne")} y " +
+            "${if (resultat.ignorees > 1) "sont" else "est"} déjà. Rien à refaire."
+    resultat.ignorees > 0 ->
+        "Session envoyée à Nirgescom : ${pluriel(resultat.inserees, "ligne")} de plus, " +
+            "${resultat.ignorees} y étai${if (resultat.ignorees > 1) "en" else ""}t déjà."
+    else -> "Session envoyée à Nirgescom : ${pluriel(resultat.inserees, "ligne")} en tout."
+}

@@ -19,6 +19,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.StockEntity
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
+import com.jdcosmetics.stockcollect.domain.service.BarcodeScanService
 import com.jdcosmetics.stockcollect.domain.service.StockNirgescomService
 import com.jdcosmetics.stockcollect.surThreadPrincipal
 import kotlinx.coroutines.runBlocking
@@ -59,7 +60,14 @@ class SaisieViewModelTest {
         vm = surThreadPrincipal {
             ViewModelProvider(
                 store,
-                viewModelFactory { initializer { SaisieViewModel(repository, parametres, stockService) } }
+                viewModelFactory {
+                    initializer {
+                        SaisieViewModel(
+                            repository, parametres, stockService,
+                            BarcodeScanService(db.articleDao(), db.artCodebarreDao())
+                        )
+                    }
+                }
             )[SaisieViewModel::class.java]
         }
         runBlocking {

@@ -1,0 +1,325 @@
+package com.jdcosmetics.stockcollect.ui.session
+
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
+import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.ui.composants.ApercuCamera
+import com.jdcosmetics.stockcollect.ui.composants.IndicateurScanner
+import com.jdcosmetics.stockcollect.ui.composants.MouvementStockCollect
+import com.jdcosmetics.stockcollect.ui.composants.StepperQuantite
+import com.jdcosmetics.stockcollect.ui.composants.animationsReduites
+import com.jdcosmetics.stockcollect.util.FormatUtils
+import java.math.BigDecimal
+
+/** Tags de test de l'écran de saisie. */
+object TagsSaisie {
+    const val LISTE = "saisie_liste"
+    const val RESULTATS = "saisie_resultats"
+    fun ligne(codeProduit: String) = "saisie_ligne_$codeProduit"
+    fun resultat(codeProduit: String) = "saisie_resultat_$codeProduit"
+    const val FEUILLE_COMMANDE = "saisie_feuille_commande"
+    const val FEUILLE_CLOTURE = "saisie_feuille_cloture"
+    const val AJOUTER_COMMANDE = "saisie_ajouter_commande"
+    const val CONFIRMER_CLOTURE = "saisie_confirmer_cloture"
+    const val CLOTURER = "saisie_cloturer"
+}
+
+/** Durée de la mise en évidence d'une ligne après un ajout (contrat de direction : ~1,2 s). */
+internal const val DUREE_MISE_EN_EVIDENCE_MS = 1200L
+
+/**
+ * Choix « caméra dépliée / repliée » de la saisie, gardé d'une session à l'autre : un magasinier
+ * qui scanne à la douchette la replie une fois pour toutes. Préférences propres à l'écran.
+ */
+internal class PreferenceCamera(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("preferences_saisie", Context.MODE_PRIVATE)
+    var depliee: Boolean
+        get() = prefs.getBoolean("camera_depliee", true)
+        set(valeur) = prefs.edit().putBoolean("camera_depliee", valeur).apply()
+}
+
+@Composable
+internal fun rememberCameraDepliee(): Pair<Boolean, (Boolean) -> Unit> {
+    val contexte = LocalContext.current
+    val apercu = LocalInspectionMode.current
+    val prefs = remember(contexte) { if (apercu) null else PreferenceCamera(contexte) }
+    var depliee by remember { mutableStateOf(prefs?.depliee ?: true) }
+    return depliee to { valeur -> depliee = valeur; prefs?.depliee = valeur }
+}
+
+/**
+ * Bande de scan : aperçu caméra repliable, état de la douchette, bouton pour replier. Hors
+ * aperçu caméra (repliée, ou [cameraDisponible] faux), la douchette et la recherche suffisent.
+ */
+@Composable
+internal fun BandeScan(
+    cameraDisponible: Boolean,
+    cameraDepliee: Boolean,
+    onCameraDepliee: (Boolean) -> Unit,
+    cameraActive: Boolean,
+    scannerPret: Boolean,
+    hauteurCamera: Dp,
+    onCode: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reduites = animationsReduites
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (cameraDisponible) {
+            AnimatedVisibility(
+                visible = cameraDepliee,
+                enter = if (reduites) fadeIn(tween(MouvementStockCollect.FONDU_COURT_MS))
+                else expandVertically(MouvementStockCollect.ressort()) + fadeIn(),
+                exit = if (reduites) fadeOut(tween(MouvementStockCollect.FONDU_COURT_MS))
+                else shrinkVertically(MouvementStockCollect.ressort()) + fadeOut(),
+            ) {
+                ApercuCamera(
+                    onCode = onCode,
+                    actif = cameraActive && cameraDepliee,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(hauteurCamera),
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IndicateurScanner(pret = scannerPret)
+            Spacer(Modifier.weight(1f))
+            if (cameraDisponible) {
+                TextButton(onClick = { onCameraDepliee(!cameraDepliee) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(
+                        if (cameraDepliee) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(if (cameraDepliee) "Masquer la caméra" else "Afficher la caméra")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Une ligne de la session : nom, code, stock Nirgescom, prix figé en pré-commande, quantité au
+ * stepper. Mise en évidence après un ajout ([ajoutAffiche] non nul) : conteneur `primaryContainer`
+ * et pastille « +1 », dans la même image que le bip.
+ *
+ * Le libellé de stock change sans toucher au [StepperQuantite] : son texte en cours de frappe
+ * est un état propre au stepper, gardé par la clé de la ligne dans la liste, et une
+ * recomposition (stock relu, quantité changée ailleurs) ne le remplace pas.
+ */
+@Composable
+internal fun LigneSaisie(
+    ligne: LigneCollecteEntity,
+    libelleStock: String?,
+    ajoutAffiche: String?,
+    onQuantite: (Double) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val couleurs = MaterialTheme.colorScheme
+    val reduites = animationsReduites
+    val evidence = ajoutAffiche != null
+    val fond by animateColorAsState(
+        targetValue = if (evidence) couleurs.primaryContainer else couleurs.surface,
+        animationSpec = if (reduites) tween(MouvementStockCollect.FONDU_COURT_MS) else MouvementStockCollect.ressort(),
+        label = "fond ligne",
+    )
+    val contenu = if (evidence) couleurs.onPrimaryContainer else couleurs.onSurface
+    val secondaire = if (evidence) couleurs.onPrimaryContainer.copy(alpha = 0.8f) else couleurs.onSurfaceVariant
+    Surface(color = fond, contentColor = contenu, modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .heightIn(min = 72.dp)
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    ligne.nomProduitSnap,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    listOfNotNull(ligne.codeProduit, libelleStock).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = secondaire,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ligne.prixVenteSnap?.let { prix ->
+                    Text(
+                        "${FormatUtils.formatPrix(prix)} l'unité · ${FormatUtils.formatPrix(montant(ligne.quantite, prix))}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = secondaire,
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = evidence,
+                enter = if (reduites) fadeIn(tween(MouvementStockCollect.FONDU_COURT_MS))
+                else scaleIn(MouvementStockCollect.ressort()) + fadeIn(),
+                exit = fadeOut(tween(MouvementStockCollect.FONDU_COURT_MS)),
+            ) {
+                Surface(shape = MaterialTheme.shapes.small, color = couleurs.primary, contentColor = couleurs.onPrimary) {
+                    Text(
+                        ajoutAffiche.orEmpty(),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            StepperQuantite(
+                quantite = ligne.quantite,
+                onChange = onQuantite,
+                libelle = "Quantité de ${ligne.nomProduitSnap}",
+            )
+        }
+    }
+}
+
+/**
+ * [LigneSaisie] balayable pour la retirer, dans les deux sens, sans dialogue : la Snackbar
+ * « Annuler » qui suit la rend réversible (principe 4). TalkBack a la même action par
+ * « Retirer de la session », le balayage n'étant pas accessible seul.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LigneSaisieBalayable(
+    ligne: LigneCollecteEntity,
+    libelleStock: String?,
+    ajoutAffiche: String?,
+    onQuantite: (Double) -> Unit,
+    onSupprimer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val onSupprimerCourant by rememberUpdatedState(onSupprimer)
+    val etat = rememberSwipeToDismissBoxState()
+    LaunchedEffect(etat.currentValue) {
+        if (etat.currentValue != SwipeToDismissBoxValue.Settled) onSupprimerCourant()
+    }
+    SwipeToDismissBox(
+        state = etat,
+        backgroundContent = {
+            val versLaFin = etat.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Box(
+                contentAlignment = if (versLaFin) Alignment.CenterStart else Alignment.CenterEnd,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (etat.dismissDirection == SwipeToDismissBoxValue.Settled) Color.Transparent
+                        else MaterialTheme.colorScheme.errorContainer,
+                    )
+                    .padding(horizontal = 24.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                    Text("Retirer", color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        },
+        modifier = modifier
+            .testTag(TagsSaisie.ligne(ligne.codeProduit))
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction("Retirer de la session") { onSupprimerCourant(); true },
+                )
+            },
+    ) {
+        LigneSaisie(ligne, libelleStock, ajoutAffiche, onQuantite)
+    }
+}
+
+/**
+ * Un résultat de recherche : toute la ligne ajoute l'article (inventaire : +1 ; pré-commande :
+ * feuille de quantité), comme un scan. Le stock est montré comme à l'ancienne recherche.
+ */
+@Composable
+internal fun ResultatRecherche(
+    article: ArticleEntity,
+    libelleStock: String,
+    commande: Boolean,
+    onChoisir: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = if (commande) "Choisir la quantité" else "Compter 1") { onChoisir() }
+            .heightIn(min = 72.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag(TagsSaisie.resultat(article.codeProduit)),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(article.nomProduit, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${article.codeProduit} · $libelleStock",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** Quantité × prix en décimal (3 × 0.1 ne donne pas 0.30000000000000004). */
+internal fun montant(quantite: Double, prix: Double): Double =
+    (BigDecimal(quantite.toString()) * BigDecimal(prix.toString())).toDouble()
