@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.ui.historique
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -22,7 +24,13 @@ import com.jdcosmetics.stockcollect.ui.navigation.retourDepuis
  */
 fun NavGraphBuilder.grapheSessions(nav: NavHostController) {
     composable(Routes.SESSIONS) { entree ->
+        // Demande de l'Accueil (« et N autres ») : ouvrir sur le filtre « À envoyer ».
+        val aEnvoyerDemande by entree.savedStateHandle
+            .getStateFlow(Routes.CLE_SESSIONS_A_ENVOYER, false)
+            .collectAsState()
         EcranSessions(
+            filtreAEnvoyerDemande = aEnvoyerDemande,
+            onFiltreDemandeApplique = { entree.savedStateHandle[Routes.CLE_SESSIONS_A_ENVOYER] = false },
             onOuvrirSession = { session ->
                 // Double appui pendant la transition : la seconde ouverture serait empilée.
                 if (entree.estAuPremierPlan()) nav.navigate(PresentationSessions.routeOuverture(session))

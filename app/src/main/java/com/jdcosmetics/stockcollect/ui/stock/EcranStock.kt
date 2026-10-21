@@ -336,8 +336,9 @@ fun OngletMonDepot(
                 if (etat != null && etat.nbLignes > 0 && !etat.valide) {
                     // Dépôt réglé changé : la copie est masquée (inconnu partout), pas effacée.
                     Surface(
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        // Avertissement, pas une erreur : l'ambre de prudence des statuts.
+                        color = StockCollectTheme.couleursStatut.brouillon.conteneur,
+                        contentColor = StockCollectTheme.couleursStatut.brouillon.surConteneur,
                         shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.fillMaxWidth(),
                     ) {

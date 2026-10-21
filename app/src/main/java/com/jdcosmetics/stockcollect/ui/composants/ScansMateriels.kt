@@ -93,7 +93,7 @@ fun CollecterScansMateriels(onIllisible: (() -> Unit)? = null, onCode: (String) 
  */
 @Composable
 fun IndicateurScanner(modifier: Modifier = Modifier, pret: Boolean = true) {
-    val vert = StockCollectTheme.couleursStatut.exportee.accent
+    val vert = StockCollectTheme.couleursStatut.synchronisee.accent
     Surface(
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

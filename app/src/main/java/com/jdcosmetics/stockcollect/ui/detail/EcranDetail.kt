@@ -454,7 +454,8 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
     }
 }
 
-private val LARGEUR_LIBELLE = 136.dp
+/** Assez large pour « N° de pré-commande » sur une ligne. */
+private val LARGEUR_LIBELLE = 164.dp
 
 @Composable
 private fun LigneInfo(
@@ -469,6 +470,8 @@ private fun LigneInfo(
             libelle,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(LARGEUR_LIBELLE).padding(top = 2.dp, end = 8.dp),
         )
         val style = (if (accent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)

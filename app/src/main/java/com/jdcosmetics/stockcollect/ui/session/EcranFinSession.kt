@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
@@ -32,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,16 +47,19 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
+import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
 import com.jdcosmetics.stockcollect.ui.composants.ChiffreCle
 import com.jdcosmetics.stockcollect.ui.composants.MessageErreur
+import com.jdcosmetics.stockcollect.ui.composants.Pastille
 import com.jdcosmetics.stockcollect.ui.composants.PastilleEnvoi
 import com.jdcosmetics.stockcollect.ui.composants.PastilleStatut
 import com.jdcosmetics.stockcollect.ui.export.ExportUiState
 import com.jdcosmetics.stockcollect.ui.export.ExportViewModel
+import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
 import com.jdcosmetics.stockcollect.util.DateUtils
 import com.jdcosmetics.stockcollect.util.FormatUtils
 
@@ -69,7 +74,7 @@ object TagsFinSession {
  * geste, avec son résultat affiché ici (principe : envoyer juste après la clôture). L'export CSV
  * reste à côté comme repli hors réseau, par la boîte « Enregistrer sous » du système.
  *
- * Le retour (flèche ou geste) mène à l'Accueil, comme « Terminer » : la saisie est fermée.
+ * Le retour (flèche ou geste) mène à l'Accueil, comme « Retour à l'accueil » : la saisie est fermée.
  */
 @Composable
 fun EcranFinSession(
@@ -149,12 +154,13 @@ fun EcranFinSession(
                         onExporter = { lanceurExport.launch(vmExport.getNomFichier()) },
                     )
                 }
-                Button(
+                // Une seule action pleine sur l'écran : « Envoyer à Nirgescom ». Revenir n'est qu'un lien.
+                TextButton(
                     onClick = onTerminer,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                ) { Text("Terminer") }
+                        .heightIn(min = 48.dp),
+                ) { Text("Retour à l'accueil") }
             }
         }
     }
@@ -169,9 +175,11 @@ private fun TitreCarte(texte: String) {
 private fun CarteRecapitulatif(session: SessionEntity, nbLignes: Int, unites: Double, total: Double?) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { TitreCarte("Récapitulatif") }
-                PastilleStatut(session.statut)
+                // Tampon vert : la clôture est faite. « Exportée » s'y ajoute après un export CSV.
+                Pastille("Clôturée", StockCollectTheme.couleursStatut.synchronisee, icone = Icons.Filled.Check)
+                if (session.statut == StatutSession.EXPORTEE) PastilleStatut(session.statut)
             }
             Text(
                 "${pluriel(nbLignes, "article")} · ${formatUnites(unites)} ${libelleUnites(unites)}",
@@ -210,7 +218,13 @@ private fun CarteNirgescom(
     onEnvoyer: () -> Unit,
 ) {
     val dejaEnvoyee = session.statutSync == StatutSync.SYNCHRONISEE
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    // primaryContainer : l'étape suivante de l'écran, détachée du récapitulatif et du repli CSV.
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { TitreCarte("Nirgescom") }
@@ -218,7 +232,7 @@ private fun CarteNirgescom(
             }
             when {
                 !apiConfiguree -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Filled.Info, contentDescription = null)
                     Text(
                         "La tablette n'est pas encore reliée à Nirgescom : réglez l'adresse du " +
                             "serveur, la clé d'API et le dépôt dans Réglages. En attendant, " +

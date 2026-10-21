@@ -26,6 +26,17 @@ fun NavHostController.naviguerVersPrincipale(route: String) {
     }
 }
 
+/**
+ * Ouvre l'onglet Sessions filtré sur « À envoyer » : même navigation que la barre, puis la
+ * demande est posée dans l'état de l'entrée ([Routes.CLE_SESSIONS_A_ENVOYER]), que l'onglet lit.
+ */
+fun NavHostController.naviguerVersSessionsAEnvoyer() {
+    naviguerVersPrincipale(Routes.SESSIONS)
+    runCatching { getBackStackEntry(Routes.SESSIONS) }.getOrNull()
+        ?.savedStateHandle
+        ?.set(Routes.CLE_SESSIONS_A_ENVOYER, true)
+}
+
 /** Revient à l'Accueil en vidant la pile (fin de clôture, session abandonnée…). */
 fun NavHostController.revenirAccueil() {
     if (!popBackStack(Routes.ACCUEIL, inclusive = false)) {

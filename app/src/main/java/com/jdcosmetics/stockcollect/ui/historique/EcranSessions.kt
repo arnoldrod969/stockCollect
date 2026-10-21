@@ -2,11 +2,12 @@ package com.jdcosmetics.stockcollect.ui.historique
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
@@ -85,6 +87,10 @@ object TagsSessions {
 /** Largeur de contenu à partir de laquelle la liste et le détail se partagent l'écran. */
 private val LARGEUR_DEUX_VOLETS = 720.dp
 
+/** Volet liste en deux volets : 40 % de la largeur, au moins 440 dp, en laissant 360 dp au détail. */
+private fun largeurListe(largeur: Dp): Dp =
+    (largeur * 0.4f).coerceAtLeast(440.dp).coerceAtMost(largeur - 360.dp)
+
 /**
  * Sessions (onglet) : toutes les sessions de la tablette, les plus récentes d'abord, filtrables par
  * type (Inventaire, Pré-commande, et Entrée / Sortie seulement s'il en reste) et « À envoyer ».
@@ -103,8 +109,18 @@ fun EcranSessions(
     onNouvelleSession: () -> Unit,
     onReprendreSaisie: (idSession: Long) -> Unit,
     viewModel: HistoriqueViewModel = hiltViewModel(),
+    filtreAEnvoyerDemande: Boolean = false,
+    onFiltreDemandeApplique: () -> Unit = {},
 ) {
     val etat by viewModel.etat.observeAsState()
+    // Ouvert depuis l'Accueil (« et N autres ») : toutes les sessions à envoyer, quel que soit le type.
+    LaunchedEffect(filtreAEnvoyerDemande) {
+        if (filtreAEnvoyerDemande) {
+            viewModel.filtrer(null)
+            viewModel.filtrerAEnvoyer(true)
+            onFiltreDemandeApplique()
+        }
+    }
     var selection by rememberSaveable { mutableStateOf<Long?>(null) }
     val repli = rememberRepliBandeau()
 
@@ -133,7 +149,8 @@ fun EcranSessions(
                         },
                         onNouvelleSession = onNouvelleSession,
                         idSelectionne = selection,
-                        modifier = Modifier.width(minOf(400.dp, largeur * 0.45f)).fillMaxHeight(),
+                        // Assez large pour les puces et une ligne de métadonnées sans retour.
+                        modifier = Modifier.width(largeurListe(largeur)).fillMaxHeight(),
                     )
                     VerticalDivider()
                     val id = selection
@@ -247,14 +264,14 @@ private fun ListeOuVide(
     }
 }
 
+/** Puces de filtre, renvoyées à la ligne plutôt que rognées au bord d'un volet étroit. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Filtres(etat: EtatSessions, onFiltreType: (String?) -> Unit, onAEnvoyer: (Boolean) -> Unit) {
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Puce("Tous", etat.filtreType == null, Modifier.testTag(TagsSessions.PUCE_TOUS)) { onFiltreType(null) }
@@ -263,7 +280,12 @@ private fun Filtres(etat: EtatSessions, onFiltreType: (String?) -> Unit, onAEnvo
                 onFiltreType(type)
             }
         }
-        VerticalDivider(Modifier.heightIn(max = 24.dp).padding(horizontal = 4.dp))
+        VerticalDivider(
+            Modifier
+                .align(Alignment.CenterVertically)
+                .heightIn(max = 24.dp)
+                .padding(horizontal = 4.dp),
+        )
         Puce(
             libelle = "À envoyer (${etat.nbAEnvoyer})",
             choisie = etat.aEnvoyerSeulement,
@@ -325,17 +347,7 @@ private fun ElementSession(session: SessionEntity, selectionne: Boolean, onClick
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            listOfNotNull(
-                DateUtils.toDisplay(session.dateHeureDebut),
-                session.lieu?.takeIf { it.isNotBlank() },
-                pluriel(session.nbLignes, "ligne"),
-            ).joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        LigneMeta(session)
         if (envoyable) {
             PastilleEnvoi(session.statutSync, modifier = Modifier.padding(top = 4.dp))
             if (session.statutSync == StatutSync.ECHEC_SYNC && !session.messageErreurSync.isNullOrBlank()) {
@@ -348,6 +360,38 @@ private fun ElementSession(session: SessionEntity, selectionne: Boolean, onClick
                 )
             }
         }
+    }
+}
+
+/**
+ * « 21/10/2026 09:12 · DEPOT CENTRAL… · 4 lignes » sur une seule ligne : seul le dépôt se coupe,
+ * la date et le nombre de lignes (insécable) restent entiers.
+ */
+@Composable
+private fun LigneMeta(session: SessionEntity) {
+    val style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    val couleur = MaterialTheme.colorScheme.onSurfaceVariant
+    val lieu = session.lieu?.takeIf { it.isNotBlank() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("${DateUtils.toDisplay(session.dateHeureDebut)} · ", style = style, color = couleur, maxLines = 1, softWrap = false)
+        if (lieu != null) {
+            Text(
+                lieu,
+                style = style,
+                color = couleur,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(" · ", style = style, color = couleur, maxLines = 1, softWrap = false)
+        }
+        Text(
+            "${session.nbLignes}\u00A0${if (session.nbLignes > 1) "lignes" else "ligne"}",
+            style = style,
+            color = couleur,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

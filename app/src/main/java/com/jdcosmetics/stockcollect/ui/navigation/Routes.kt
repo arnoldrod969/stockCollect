@@ -30,6 +30,14 @@ object Routes {
     /** Historique des sessions. */
     const val SESSIONS = "sessions"
 
+    /**
+     * Clé du `SavedStateHandle` de l'entrée [SESSIONS] : `true` demande à l'onglet de s'ouvrir sur
+     * le filtre « À envoyer » (lien « et N autres » de l'Accueil). L'onglet la remet à `false`
+     * une fois appliquée. Pas un argument de route : [SESSIONS] reste la route de la barre de
+     * navigation, comparée telle quelle. Poser par `naviguerVersSessionsAEnvoyer`.
+     */
+    const val CLE_SESSIONS_A_ENVOYER = "sessions_a_envoyer"
+
     const val STOCK = "stock"
 
     const val REGLAGES = "reglages"

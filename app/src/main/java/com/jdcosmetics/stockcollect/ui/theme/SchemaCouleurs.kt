@@ -174,9 +174,9 @@ object SchemaCouleurs {
      * couleur (daltonisme), elle ne porte pas seule l'information.
      */
     private val BROUILLON = 75.0 to 48.0    // ambre, « en cours »
-    private val CLOTUREE = 260.0 to 40.0    // bleu, « terminé, à exporter »
-    private val EXPORTEE = 145.0 to 40.0    // vert, « parti en CSV »
-    private val SYNCHRONISEE = 195.0 to 36.0 // sarcelle, « arrivé dans Nirgescom », distinct du vert
+    private val CLOTUREE = 260.0 to 40.0    // bleu, « terminé, à envoyer »
+    private val EXPORTEE = 230.0 to 12.0    // ardoise (bleu-gris peu saturé), « parti en CSV » : un repli, pas l'arrivée
+    private val SYNCHRONISEE = 145.0 to 40.0 // vert, « arrivé dans Nirgescom » : le seul état vert, le but
     private val ERREUR = 25.0 to 60.0       // rouge
 
     /**

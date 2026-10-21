@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -86,10 +87,14 @@ object TagsAccueil {
     const val CARTE_A_ENVOYER = "accueil_carte_a_envoyer"
     const val TOUT_ENVOYER = "accueil_tout_envoyer"
     const val SESSION_EN_COURS = "accueil_session_en_cours"
+    const val VOIR_A_ENVOYER = "accueil_voir_a_envoyer"
 }
 
-/** Au-delà, la carte « À envoyer » résume (« et 4 autres ») : elle reste une liste courte. */
-private const val LIGNES_MAX_COMPACT = 4
+/**
+ * Au-delà, la carte « À envoyer » résume (« et 4 autres », lien vers Sessions filtrées) : sur
+ * téléphone, Nouvelle session et Consulter un article doivent rester dans le premier écran.
+ */
+private const val LIGNES_MAX_COMPACT = 2
 private const val LIGNES_MAX_LARGE = 8
 
 /**
@@ -103,6 +108,7 @@ fun EcranAccueil(
     onConsulterArticle: () -> Unit,
     onImporter: () -> Unit,
     onReglerConnexion: () -> Unit,
+    onVoirAEnvoyer: () -> Unit = {},
     vm: AccueilViewModel = hiltViewModel(),
 ) {
     val etat by vm.etat.collectAsStateWithLifecycle()
@@ -118,6 +124,7 @@ fun EcranAccueil(
         onConsulterArticle = onConsulterArticle,
         onImporter = onImporter,
         onReglerConnexion = onReglerConnexion,
+        onVoirAEnvoyer = onVoirAEnvoyer,
     )
 }
 
@@ -134,6 +141,7 @@ internal fun ContenuAccueil(
     onImporter: () -> Unit,
     onReglerConnexion: () -> Unit,
     windowInsetsBandeau: WindowInsets? = null,
+    onVoirAEnvoyer: () -> Unit = {},
 ) {
     val repli = rememberRepliBandeau()
     val hote = remember { SnackbarHostState() }
@@ -188,7 +196,7 @@ internal fun ContenuAccueil(
                     }
                     ColonneDefilante(Modifier.weight(1f)) {
                         if (etat.aEnvoyer.isNotEmpty()) {
-                            CarteAEnvoyer(etat, LIGNES_MAX_LARGE, onToutEnvoyer, onReglerConnexion)
+                            CarteAEnvoyer(etat, LIGNES_MAX_LARGE, onToutEnvoyer, onReglerConnexion, onVoirAEnvoyer)
                         } else if (etat.charge) {
                             RienAEnvoyer()
                         }
@@ -200,7 +208,7 @@ internal fun ContenuAccueil(
                         etat, onNouvelleSession, onReprendreSession, onConsulterArticle, onImporter,
                         carteAEnvoyer = {
                             if (etat.aEnvoyer.isNotEmpty()) {
-                                CarteAEnvoyer(etat, LIGNES_MAX_COMPACT, onToutEnvoyer, onReglerConnexion)
+                                CarteAEnvoyer(etat, LIGNES_MAX_COMPACT, onToutEnvoyer, onReglerConnexion, onVoirAEnvoyer)
                             }
                         },
                     )
@@ -296,7 +304,15 @@ private fun IconeBouton(icone: ImageVector) {
 @Composable
 private fun CarteSessionEnCours(enCours: SessionEnCours, onReprendre: () -> Unit) {
     val session = enCours.session
-    Card(modifier = Modifier.fillMaxWidth().testTag(TagsAccueil.SESSION_EN_COURS)) {
+    // primaryContainer : la carte qui attend une action se détache du reste (pastille ambre gardée).
+    val secondaire = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+        modifier = Modifier.fillMaxWidth().testTag(TagsAccueil.SESSION_EN_COURS),
+    ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(16.dp),
@@ -304,7 +320,7 @@ private fun CarteSessionEnCours(enCours: SessionEnCours, onReprendre: () -> Unit
             Text(
                 text = "Session en cours · ${TypeOperation.label(session.typeOperation)}",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = secondaire,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -326,7 +342,7 @@ private fun CarteSessionEnCours(enCours: SessionEnCours, onReprendre: () -> Unit
             Text(
                 text = "Commencée le ${DateUtils.toDisplay(session.dateHeureDebut)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = secondaire,
             )
             Button(
                 onClick = onReprendre,
@@ -345,6 +361,7 @@ private fun CarteAEnvoyer(
     lignesMax: Int,
     onToutEnvoyer: () -> Unit,
     onReglerConnexion: () -> Unit,
+    onVoirAEnvoyer: () -> Unit,
 ) {
     val envoi = etat.envoi
     val enCours = envoi?.enCours == true
@@ -368,12 +385,16 @@ private fun CarteAEnvoyer(
             }
             val autres = etat.aEnvoyer.size - visibles.size
             if (autres > 0) {
-                Text(
-                    text = "et ${ResumeAccueil.pluriel(autres, "autre session", "autres sessions")}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                // Lien vers l'onglet Sessions filtré sur « À envoyer » : la carte reste courte.
+                TextButton(
+                    onClick = onVoirAEnvoyer,
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .heightIn(min = 48.dp)
+                        .testTag(TagsAccueil.VOIR_A_ENVOYER),
+                ) {
+                    Text("et ${ResumeAccueil.pluriel(autres, "autre session", "autres sessions")}")
+                }
             }
             if (etat.envoiConfigure) {
                 if (enCours && envoi != null) {

@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,28 +32,36 @@ fun libelleStatutSession(statut: String): String = when (statut) {
 /**
  * Pastille tonale générique : [libelle] sur le conteneur de [couleur], ou sur le neutre
  * `surfaceContainerHighest` quand [couleur] est `null`. Le libellé porte l'information, la couleur
- * ne fait que l'appuyer (lisible sans distinguer les teintes).
+ * ne fait que l'appuyer (lisible sans distinguer les teintes). [icone] facultative, devant le
+ * libellé (tampon « Clôturée » de la fin de session).
  */
 @Composable
-fun Pastille(libelle: String, couleur: CouleurStatut?, modifier: Modifier = Modifier) {
+fun Pastille(libelle: String, couleur: CouleurStatut?, modifier: Modifier = Modifier, icone: ImageVector? = null) {
     Surface(
         shape = MaterialTheme.shapes.small,
         color = couleur?.conteneur ?: MaterialTheme.colorScheme.surfaceContainerHighest,
         contentColor = couleur?.surConteneur ?: MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
     ) {
-        Text(
-            text = libelle,
-            style = MaterialTheme.typography.labelMedium,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(start = if (icone != null) 8.dp else 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        ) {
+            if (icone != null) Icon(icone, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text(
+                text = libelle,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+            )
+        }
     }
 }
 
 /**
- * Statut d'une session (`StatutSession.*`) : Brouillon ambre, Clôturée bleu, Exportée vert,
- * couleurs de `StockCollectTheme.couleursStatut` (contraste vérifié en clair et en sombre).
+ * Statut d'une session (`StatutSession.*`) : Brouillon ambre, Clôturée bleu, Exportée ardoise
+ * (bleu-gris discret : le CSV est un repli), couleurs de `StockCollectTheme.couleursStatut`
+ * (contraste vérifié en clair et en sombre). Le vert est réservé à « Envoyée » ([PastilleEnvoi]).
  */
 @Composable
 fun PastilleStatut(statut: String, modifier: Modifier = Modifier) {
@@ -62,8 +74,8 @@ fun PastilleStatut(statut: String, modifier: Modifier = Modifier) {
 
 /**
  * Statut d'envoi à Nirgescom (`StatutSync.*`), colonne distincte du statut de session : une
- * session peut être exportée **et** envoyée. Envoyée sarcelle, échec rouge, pas encore envoyée
- * neutre. Libellés de `StatutSync.label` (vocabulaire de l'envoi), sauf [libelle] fourni — par
+ * session peut être exportée **et** envoyée. Envoyée vert (le seul état vert : l'arrivée dans
+ * Nirgescom), échec rouge, pas encore envoyée neutre. Libellés de `StatutSync.label` (vocabulaire de l'envoi), sauf [libelle] fourni — par
  * exemple le message d'erreur court d'un échec.
  */
 @Composable

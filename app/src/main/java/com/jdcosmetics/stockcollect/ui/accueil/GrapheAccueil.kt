@@ -5,6 +5,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import com.jdcosmetics.stockcollect.ui.navigation.Routes
 import com.jdcosmetics.stockcollect.ui.navigation.argumentsArticle
+import com.jdcosmetics.stockcollect.ui.navigation.naviguerVersSessionsAEnvoyer
 import com.jdcosmetics.stockcollect.ui.navigation.retourDepuis
 
 /**
@@ -23,6 +24,7 @@ fun NavGraphBuilder.grapheAccueil(nav: NavHostController) {
             onConsulterArticle = { nav.navigate(Routes.article()) },
             onImporter = { nav.navigate(Routes.IMPORT) },
             onReglerConnexion = { nav.navigate(Routes.CONNEXION) },
+            onVoirAEnvoyer = { nav.naviguerVersSessionsAEnvoyer() },
         )
     }
     composable(Routes.ARTICLE, arguments = argumentsArticle) { entree ->

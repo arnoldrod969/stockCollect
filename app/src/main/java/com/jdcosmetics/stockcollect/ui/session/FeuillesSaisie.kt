@@ -46,6 +46,7 @@ import com.jdcosmetics.stockcollect.domain.service.ValidationEnvoi
 import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
 import com.jdcosmetics.stockcollect.ui.composants.StepperQuantite
 import com.jdcosmetics.stockcollect.ui.composants.TailleStepper
+import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
 import com.jdcosmetics.stockcollect.util.FormatUtils
 import kotlinx.coroutines.launch
 
@@ -197,8 +198,9 @@ internal fun FeuilleCloture(
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
             )
             Surface(
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                // Avertissement (irréversible), pas une erreur : l'ambre des brouillons.
+                color = StockCollectTheme.couleursStatut.brouillon.conteneur,
+                contentColor = StockCollectTheme.couleursStatut.brouillon.surConteneur,
                 shape = MaterialTheme.shapes.medium,
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(12.dp)) {
