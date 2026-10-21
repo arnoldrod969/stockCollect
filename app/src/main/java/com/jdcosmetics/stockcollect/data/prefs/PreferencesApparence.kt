@@ -110,8 +110,12 @@ class PreferencesApparence @Inject constructor(@ApplicationContext context: Cont
             try {
                 val resolver = appContext.contentResolver
                 val bornes = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bornes) }
+                // inJustDecodeBounds : decodeStream rend TOUJOURS null, seules les bornes sont lues.
+                // Le null à tester est celui du flux, pas celui du décodage (qui faisait échouer
+                // tout import en « Fichier inaccessible »).
+                val flux = resolver.openInputStream(uri)
                     ?: return@withLock ResultatLogo.Echec("Fichier inaccessible")
+                flux.use { BitmapFactory.decodeStream(it, null, bornes) }
                 if (bornes.outWidth <= 0 || bornes.outHeight <= 0) {
                     return@withLock ResultatLogo.Illisible
                 }
