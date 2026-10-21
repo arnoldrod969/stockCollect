@@ -6,12 +6,14 @@ import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -136,19 +139,11 @@ fun AppStockCollect(
             Box {
                 Row(Modifier.fillMaxSize()) {
                     if (rail && afficherNavigation) {
-                        NavigationRail {
-                            Spacer(Modifier.height(8.dp))
-                            DESTINATIONS_PRINCIPALES.forEach { d ->
-                                val choisie = destination.estDans(d.route)
-                                NavigationRailItem(
-                                    selected = choisie,
-                                    onClick = { nav.naviguerVersPrincipale(d.route) },
-                                    icon = { Icon(if (choisie) d.iconeChoisie else d.icone, contentDescription = null) },
-                                    label = { Text(d.libelle) },
-                                    modifier = Modifier.testTag(tagOngletNavigation(d.route)),
-                                )
-                            }
-                        }
+                        // La bande sous la barre d'état, au-dessus du rail, prend la couleur du
+                        // bandeau des écrans : le haut de l'écran reste d'une seule teinte (et
+                        // l'heure, à gauche, lisible). Le rail ne pose donc plus lui-même la marge
+                        // haute ; il garde celles du début (encoche, barre à gauche) et du bas.
+                        RailNavigation(destination, nav)
                     }
                     Column(Modifier.weight(1f)) {
                         NavHost(
@@ -183,17 +178,41 @@ fun AppStockCollect(
                         }
                     }
                 }
-                if (rail && afficherNavigation) {
-                    // Le bandeau des écrans s'arrête au rail : la barre d'état garde la teinte du
-                    // bandeau sur toute la largeur, sinon l'heure (à gauche, au-dessus du rail)
-                    // serait claire sur fond clair.
-                    Spacer(
-                        Modifier
-                            .fillMaxWidth()
-                            .windowInsetsTopHeight(WindowInsets.statusBars)
-                            .background(BandeauDefaults.conteneur),
-                    )
-                }
+            }
+        }
+    }
+}
+
+/** Rail de navigation (tablette), coiffé de la bande de barre d'état teintée comme le bandeau. */
+@Composable
+private fun RailNavigation(destination: NavDestination?, nav: NavHostController) {
+    Column(
+        Modifier
+            .fillMaxHeight()
+            .width(IntrinsicSize.Max),
+    ) {
+        Spacer(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(BandeauDefaults.conteneur),
+        )
+        NavigationRail(
+            windowInsets = WindowInsets.systemBars
+                .union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Start + WindowInsetsSides.Bottom),
+            modifier = Modifier.weight(1f),
+        ) {
+            Spacer(Modifier.height(8.dp))
+            DESTINATIONS_PRINCIPALES.forEach { d ->
+                val choisie = destination.estDans(d.route)
+                NavigationRailItem(
+                    selected = choisie,
+                    onClick = { nav.naviguerVersPrincipale(d.route) },
+                    icon = { Icon(if (choisie) d.iconeChoisie else d.icone, contentDescription = null) },
+                    label = { Text(d.libelle) },
+                    modifier = Modifier.testTag(tagOngletNavigation(d.route)),
+                )
             }
         }
     }
