@@ -332,12 +332,22 @@ private fun CarteSessionEnCours(enCours: SessionEnCours, onReprendre: () -> Unit
             }
             val client = session.nomClient?.takeIf { it.isNotBlank() }
             if (session.typeOperation == TypeOperation.COMMANDE && client != null) {
+                // Client puis numéro sur deux lignes : joints par « · », la coupure tombait après le
+                // point et laissait « client · » seul en fin de ligne.
                 Text(
-                    text = listOfNotNull(client, session.numDocument).joinToString("\u00A0· "),
+                    text = client,
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                session.numDocument?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Text(
                 text = "Commencée le ${DateUtils.toDisplay(session.dateHeureDebut)}",

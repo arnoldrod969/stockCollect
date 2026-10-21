@@ -280,12 +280,6 @@ private fun Filtres(etat: EtatSessions, onFiltreType: (String?) -> Unit, onAEnvo
                 onFiltreType(type)
             }
         }
-        VerticalDivider(
-            Modifier
-                .align(Alignment.CenterVertically)
-                .heightIn(max = 24.dp)
-                .padding(horizontal = 4.dp),
-        )
         Puce(
             libelle = "À envoyer (${etat.nbAEnvoyer})",
             choisie = etat.aEnvoyerSeulement,
@@ -340,12 +334,18 @@ private fun ElementSession(session: SessionEntity, selectionne: Boolean, onClick
             PastilleStatut(session.statut)
         }
         if (commande) {
-            Text(
-                listOfNotNull(session.nomClient?.takeIf { it.isNotBlank() }, session.numDocument).joinToString("\u00A0· "),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Client puis numéro, chacun sur sa ligne (voir CarteSessionEnCours de l'accueil).
+            session.nomClient?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            session.numDocument?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         LigneMeta(session)
         if (envoyable) {

@@ -177,8 +177,10 @@ private fun CarteRecapitulatif(session: SessionEntity, nbLignes: Int, unites: Do
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) { TitreCarte("Récapitulatif") }
-                // Tampon vert : la clôture est faite. « Exportée » s'y ajoute après un export CSV.
-                Pastille("Clôturée", StockCollectTheme.couleursStatut.synchronisee, icone = Icons.Filled.Check)
+                // Tampon « Clôturée » dans le bleu de la clôture, coche en plus : le vert reste
+                // réservé à « Envoyée à Nirgescom », que cet écran sert justement à obtenir.
+                // « Exportée » s'y ajoute après un export CSV.
+                Pastille("Clôturée", StockCollectTheme.couleursStatut.cloturee, icone = Icons.Filled.Check)
                 if (session.statut == StatutSession.EXPORTEE) PastilleStatut(session.statut)
             }
             Text(
