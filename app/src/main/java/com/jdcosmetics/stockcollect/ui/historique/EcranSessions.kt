@@ -183,36 +183,49 @@ fun ContenuSessions(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        // Pas de return@Column : un retour anticipé dans un lambda composable inline déséquilibre
+        // les groupes du compilateur Compose 1.5 (IntStack.peek2 au premier rendu).
         if (etat == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            return@Column
+        } else {
+            ListeOuVide(etat, onFiltreType, onAEnvoyer, onSession, onNouvelleSession, idSelectionne)
         }
-        if (etat.nbTotal > 0) Filtres(etat, onFiltreType, onAEnvoyer)
+    }
+}
 
-        if (etat.sessions.isEmpty()) {
-            val vide = PresentationSessions.etatVide(etat.filtreType, etat.aEnvoyerSeulement, aucuneSession = etat.nbTotal == 0)
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EtatVide(
-                    icone = if (etat.aEnvoyerSeulement) Icons.Filled.CheckCircle
-                    else if (etat.nbTotal == 0) Icons.AutoMirrored.Filled.List else Icons.Filled.Search,
-                    titre = vide.titre,
-                    message = vide.message,
-                    action = when {
-                        etat.nbTotal == 0 -> { { Button(onClick = onNouvelleSession) { Text("Nouvelle session") } } }
-                        vide.proposerTout -> {
-                            {
-                                TextButton(onClick = { onFiltreType(null); onAEnvoyer(false) }) {
-                                    Text("Voir toutes les sessions")
-                                }
+@Composable
+private fun ListeOuVide(
+    etat: EtatSessions,
+    onFiltreType: (String?) -> Unit,
+    onAEnvoyer: (Boolean) -> Unit,
+    onSession: (SessionEntity) -> Unit,
+    onNouvelleSession: () -> Unit,
+    idSelectionne: Long?,
+) {
+    if (etat.nbTotal > 0) Filtres(etat, onFiltreType, onAEnvoyer)
+
+    if (etat.sessions.isEmpty()) {
+        val vide = PresentationSessions.etatVide(etat.filtreType, etat.aEnvoyerSeulement, aucuneSession = etat.nbTotal == 0)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            EtatVide(
+                icone = if (etat.aEnvoyerSeulement) Icons.Filled.CheckCircle
+                else if (etat.nbTotal == 0) Icons.AutoMirrored.Filled.List else Icons.Filled.Search,
+                titre = vide.titre,
+                message = vide.message,
+                action = when {
+                    etat.nbTotal == 0 -> { { Button(onClick = onNouvelleSession) { Text("Nouvelle session") } } }
+                    vide.proposerTout -> {
+                        {
+                            TextButton(onClick = { onFiltreType(null); onAEnvoyer(false) }) {
+                                Text("Voir toutes les sessions")
                             }
                         }
-                        else -> null
-                    },
-                )
-            }
-            return@Column
+                    }
+                    else -> null
+                },
+            )
         }
-
+    } else {
         val reduites = animationsReduites
         LazyColumn(
             contentPadding = PaddingValues(bottom = 16.dp),

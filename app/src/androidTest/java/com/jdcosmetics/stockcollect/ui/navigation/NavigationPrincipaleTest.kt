@@ -1,17 +1,18 @@
 package com.jdcosmetics.stockcollect.ui.navigation
 
+import androidx.compose.ui.test.assertAny
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.jdcosmetics.stockcollect.data.prefs.Apparence
+import com.jdcosmetics.stockcollect.ui.MainActivity
 import com.jdcosmetics.stockcollect.ui.composants.BandeauDefaults
-import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,23 +21,14 @@ import org.junit.runner.RunWith
  * Coquille Compose (TASK-25) : la barre de navigation change de destination, ne s'affiche que sur
  * les quatre destinations principales, et le retour du bandeau ramène à l'onglet.
  *
- * Tourne sur les écrans bouchons (aucun ViewModel, pas de Hilt) : le thème reçoit une apparence
- * explicite au lieu de la lire dans les préférences.
+ * Lance la vraie [MainActivity] : les écrans ont désormais des ViewModels Hilt et lisent
+ * l'apparence par un point d'entrée, ce qu'un `createComposeRule()` nu ne fournit pas.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationPrincipaleTest {
 
     @get:Rule
-    val regle = createComposeRule()
-
-    @Before
-    fun lancer() {
-        regle.setContent {
-            StockCollectTheme(apparence = Apparence.PAR_DEFAUT, sombre = false) {
-                AppStockCollect()
-            }
-        }
-    }
+    val regle = createAndroidComposeRule<MainActivity>()
 
     private fun titre() = regle.onNodeWithTag(BandeauDefaults.TAG_TITRE, useUnmergedTree = true)
 
@@ -72,7 +64,8 @@ class NavigationPrincipaleTest {
         regle.onNodeWithText("Apparence").performClick()
         regle.waitForIdle()
 
-        titre().assertTextEquals("Apparence")
+        // L'aperçu du thème dessine son propre bandeau (« StockCollect ») : deux titres coexistent.
+        regle.onAllNodesWithTag(BandeauDefaults.TAG_TITRE, useUnmergedTree = true).assertAny(hasText("Apparence"))
         onglet(Routes.REGLAGES).assertDoesNotExist()
 
         regle.onNodeWithContentDescription("Retour").performClick()
