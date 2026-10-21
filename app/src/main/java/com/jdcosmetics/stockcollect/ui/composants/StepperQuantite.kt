@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -44,7 +45,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
 import com.jdcosmetics.stockcollect.util.FormatUtils
+import com.jdcosmetics.stockcollect.util.moinsRetireLaLigne
 import com.jdcosmetics.stockcollect.util.normaliserSaisieDecimale
+import com.jdcosmetics.stockcollect.util.quantiteAffichee
 import com.jdcosmetics.stockcollect.util.quantiteAEcrire
 import com.jdcosmetics.stockcollect.util.saisieQuantiteAcceptable
 
@@ -80,6 +83,11 @@ enum class TailleStepper(internal val bouton: Dp, internal val champMin: Dp, int
  * @param couleurBoutons fond des boutons « − » / « + » ; par défaut le tonal de Material. À
  *   fixer quand le fond de la ligne change (ligne mise en évidence en `primaryContainer`, où le
  *   tonal par défaut se confond avec elle) : `colorScheme.surface`.
+ * @param onRetirer si non nul (ligne d'une session en brouillon), le « − » devient un bouton
+ *   corbeille « [libelleRetrait] » dès qu'un pas de plus ne laisserait rien au-dessus de
+ *   [minimum] ([moinsRetireLaLigne], sur la valeur affichée, tapée comprise) : il appelle
+ *   [onRetirer] au lieu d'écrire 0. Une frappe en cours est abandonnée, pas écrite sur la ligne
+ *   retirée. Taper 0 au clavier reste une quantité, jamais un retrait.
  */
 @Composable
 fun StepperQuantite(
@@ -92,6 +100,8 @@ fun StepperQuantite(
     libelle: String = "Quantité",
     enabled: Boolean = true,
     couleurBoutons: Color = Color.Unspecified,
+    onRetirer: (() -> Unit)? = null,
+    libelleRetrait: String = "Retirer la ligne",
 ) {
     val onChangeCourant by rememberUpdatedState(onChange)
     val quantiteCourante by rememberUpdatedState(quantite)
@@ -162,13 +172,34 @@ fun StepperQuantite(
         horizontalArrangement = Arrangement.spacedBy(if (taille == TailleStepper.Grande) 16.dp else 4.dp),
         modifier = modifier,
     ) {
-        FilledTonalIconButton(
-            onClick = { avancer(-pas) },
-            enabled = enabled && quantite > minimum,
-            colors = couleursBoutons,
-            modifier = Modifier.size(taille.bouton),
-        ) {
-            Icon(IconesStockCollect.Retirer, contentDescription = "Retirer ${libellePas(pas)}")
+        val retrait = onRetirer != null &&
+            moinsRetireLaLigne(quantiteAffichee(normaliserSaisieDecimale(texte.text), quantite, modifiee), minimum, pas)
+        if (retrait) {
+            FilledTonalIconButton(
+                onClick = {
+                    // La frappe en cours ne doit pas être écrite sur la ligne qu'on retire.
+                    modifiee = false
+                    rafaleRejetee = false
+                    onRetirer?.invoke()
+                },
+                enabled = enabled,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+                modifier = Modifier.size(taille.bouton),
+            ) {
+                Icon(Icons.Filled.Delete, contentDescription = libelleRetrait)
+            }
+        } else {
+            FilledTonalIconButton(
+                onClick = { avancer(-pas) },
+                enabled = enabled && quantite > minimum,
+                colors = couleursBoutons,
+                modifier = Modifier.size(taille.bouton),
+            ) {
+                Icon(IconesStockCollect.Retirer, contentDescription = "Retirer ${libellePas(pas)}")
+            }
         }
         BasicTextField(
             value = texte,
@@ -251,6 +282,7 @@ private fun ApercuStepper() {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(16.dp)) {
                 var q by remember { mutableStateOf(6.0) }
                 StepperQuantite(quantite = q, onChange = { q = it })
+                StepperQuantite(quantite = 1.0, onChange = {}, onRetirer = {}, libelleRetrait = "Retirer SÉRUM ÉCLAT")
                 StepperQuantite(quantite = 0.0, onChange = {}, taille = TailleStepper.Grande)
                 StepperQuantite(quantite = 1.25, onChange = {}, enabled = false)
             }

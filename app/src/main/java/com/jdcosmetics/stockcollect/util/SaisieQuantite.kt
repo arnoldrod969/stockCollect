@@ -41,3 +41,23 @@ private val MOTIF_SAISIE = Regex("""\d{0,$SAISIE_QUANTITE_CHIFFRES_MAX}([.,]\d{0
  * refusée laisse le champ tel qu'il était, au lieu d'écrire une valeur tronquée en silence.
  */
 internal fun saisieQuantiteAcceptable(texte: String): Boolean = MOTIF_SAISIE.matches(texte)
+
+/**
+ * La quantité que montre le champ : la valeur tapée si le champ a été édité et se lit comme un
+ * nombre ≥ 0 (normalisée comme elle serait écrite), sinon [quantiteEnBase]. Sert à décider de la
+ * forme du bouton « − » sans attendre la validation de la frappe.
+ */
+internal fun quantiteAffichee(saisie: String, quantiteEnBase: Double, modifiee: Boolean): Double {
+    if (!modifiee) return quantiteEnBase
+    val tapee = normaliserSaisieDecimale(saisie).toDoubleOrNull()?.takeIf { it >= 0 } ?: return quantiteEnBase
+    return FormatUtils.normaliserQuantite(tapee)
+}
+
+/**
+ * Vrai quand le « − » d'une ligne retirable devient « Retirer la ligne » (TASK-29) : un pas de
+ * plus ne laisserait rien au-dessus de [minimum] (à 1 pour un pas de 1, à 0,5, à 0). « − » ne fait
+ * donc jamais tomber une ligne à 0 : il la retire, et la Snackbar « Annuler » la remet.
+ * Taper 0 au clavier reste une quantité comptée (article absent du rayon), jamais un retrait.
+ */
+internal fun moinsRetireLaLigne(quantite: Double, minimum: Double, pas: Double): Boolean =
+    FormatUtils.normaliserQuantite(quantite - pas) <= minimum

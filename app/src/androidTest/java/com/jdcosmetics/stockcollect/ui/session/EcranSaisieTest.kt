@@ -1,9 +1,12 @@
 package com.jdcosmetics.stockcollect.ui.session
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -218,6 +221,73 @@ class EcranSaisieTest {
         regle.onNodeWithText("Annuler").performClick()
         attendreQuantite(id, 3.0)
         regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun corbeilles() = regle.onAllNodes(hasContentDescription("Retirer SERUM ECLAT"))
+
+    @Test
+    fun corbeille_auDernierPas_retireLaLigne_etAnnulerLaRemet() {
+        val id = session(TypeOperation.INVENTAIRE)
+        afficher(id)
+        surThreadPrincipal { vm.traiterCode("3600000000001") }
+        surThreadPrincipal { vm.traiterCode("3600000000001") }
+        attendreQuantite(id, 2.0)
+        regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+        regle.mainClock.advanceTimeBy(DUREE_MISE_EN_EVIDENCE_MS + 500)
+
+        // À 2, « − » reste un moins : pas de corbeille, il descend à 1.
+        assertEquals(0, corbeilles().fetchSemanticsNodes().size)
+        regle.onNodeWithContentDescription("Retirer 1").performClick()
+        attendreQuantite(id, 1.0)
+
+        // À 1, il devient la corbeille : la ligne part, jamais écrite à 0.
+        regle.waitUntil(5_000) { corbeilles().fetchSemanticsNodes().isNotEmpty() }
+        regle.onNodeWithContentDescription("Retirer SERUM ECLAT").performClick()
+        attendreQuantite(id, null)
+
+        regle.waitUntil(5_000) {
+            regle.onAllNodes(hasText("SERUM ECLAT retiré")).fetchSemanticsNodes().isNotEmpty()
+        }
+        regle.onNodeWithText("Annuler").performClick()
+        attendreQuantite(id, 1.0)
+        regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun corbeille_existeAussiEnPreCommande() {
+        val id = session(TypeOperation.COMMANDE)
+        afficher(id)
+        surThreadPrincipal { vm.traiterCode("3600000000001") }
+        regle.waitUntil(5_000) {
+            regle.onAllNodesWithTag(TagsSaisie.AJOUTER_COMMANDE).fetchSemanticsNodes().isNotEmpty()
+        }
+        regle.onNodeWithTag(TagsSaisie.AJOUTER_COMMANDE).performClick()
+        attendreQuantite(id, 1.0)
+
+        regle.waitUntil(5_000) { corbeilles().fetchSemanticsNodes().isNotEmpty() }
+        regle.onNodeWithContentDescription("Retirer SERUM ECLAT").performClick()
+        attendreQuantite(id, null)
+    }
+
+    @Test
+    fun appuiLong_offreRetirerDeLaSession_quelleQueSoitLaQuantite() {
+        val id = session(TypeOperation.INVENTAIRE)
+        afficher(id)
+        repeat(5) { surThreadPrincipal { vm.traiterCode("3600000000001") } }
+        attendreQuantite(id, 5.0)
+        regle.waitUntil(5_000) { ligneAffichee().fetchSemanticsNodes().isNotEmpty() }
+        regle.mainClock.advanceTimeBy(DUREE_MISE_EN_EVIDENCE_MS + 500)
+
+        regle.onNodeWithText("SERUM ECLAT").performTouchInput { longClick() }
+        regle.waitUntil(5_000) {
+            regle.onAllNodes(hasText(LIBELLE_RETIRER_DE_LA_SESSION)).fetchSemanticsNodes().isNotEmpty()
+        }
+        regle.onNodeWithText(LIBELLE_RETIRER_DE_LA_SESSION).performClick()
+        attendreQuantite(id, null)
+
+        regle.waitUntil(5_000) { regle.onAllNodes(hasText("Annuler")).fetchSemanticsNodes().isNotEmpty() }
+        regle.onNodeWithText("Annuler").performClick()
+        attendreQuantite(id, 5.0)
     }
 
     @Test

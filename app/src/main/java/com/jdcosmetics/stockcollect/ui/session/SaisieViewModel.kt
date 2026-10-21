@@ -567,7 +567,13 @@ class SaisieViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Retire une ligne (corbeille, appui long, balayage). Seulement en brouillon : une session
+     * clôturée ne se corrige plus, même si un geste arrivait après la clôture.
+     */
     fun supprimerLigne(ligne: LigneCollecteEntity) {
+        val statut = sessionCourante.value?.statut
+        if (statut != null && statut != StatutSession.BROUILLON) return
         viewModelScope.launch {
             repository.supprimerLigne(ligne)
             chargerSession(_idSessionCourante)
