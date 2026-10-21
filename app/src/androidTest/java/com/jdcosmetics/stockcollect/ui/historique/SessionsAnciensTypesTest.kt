@@ -86,8 +86,13 @@ class SessionsAnciensTypesTest {
         // « Tous » : les quatre, les plus récentes d'abord.
         val toutes = vm.sessions.attendre { it.size == 4 }
         assertEquals(listOf(sortieCloturee, entreeBrouillon, entreeExportee, inventaire), toutes.map { it.idSession })
+        // Des ENTREE et SORTIE restent : leurs puces sont proposées par l'écran Sessions.
+        assertEquals(
+            listOf(TypeOperation.INVENTAIRE, TypeOperation.COMMANDE, TypeOperation.ENTREE, TypeOperation.SORTIE),
+            vm.etat.attendre { it.nbTotal == 4 }.typesFiltrables
+        )
 
-        // Mêmes constantes que celles passées par HistoriqueFragment aux puces.
+        // Mêmes constantes que celles passées par les puces de l'écran Sessions.
         surThreadPrincipal { vm.filtrer(TypeOperation.ENTREE) }
         val entrees = vm.sessions.attendre { liste -> liste.all { it.typeOperation == TypeOperation.ENTREE } }
         assertEquals(setOf(entreeExportee, entreeBrouillon), entrees.map { it.idSession }.toSet())

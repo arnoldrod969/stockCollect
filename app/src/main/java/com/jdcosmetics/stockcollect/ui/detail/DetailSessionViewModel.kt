@@ -39,6 +39,13 @@ class DetailSessionViewModel @Inject constructor(
     private val _lignes = MutableLiveData<List<LigneCollecteEntity>>(emptyList())
     val lignes: LiveData<List<LigneCollecteEntity>> = _lignes
 
+    /**
+     * Vrai quand la lecture est revenue sans session (supprimée, identifiant périmé) : distingue
+     * « introuvable » de « pas encore lue », que [session] à `null` ne sait pas dire.
+     */
+    private val _sessionIntrouvable = MutableLiveData(false)
+    val sessionIntrouvable: LiveData<Boolean> = _sessionIntrouvable
+
     private val _syncState = MutableLiveData<SyncUiState>(SyncUiState.Idle)
     val syncState: LiveData<SyncUiState> = _syncState
 
@@ -55,19 +62,30 @@ class DetailSessionViewModel @Inject constructor(
         this.idSession = idSession
         lignesJob?.cancel()
         lignesJob = viewModelScope.launch {
-            _session.value = sessionDao.getById(idSession)
+            publierSession(sessionDao.getById(idSession))
             ligneDao.getLignesBySession(idSession).collect { liste ->
                 _lignes.value = liste
             }
         }
     }
 
-    /** Relit la session seule — le Flow des lignes tourne déjà, inutile de le relancer. */
-    private fun rafraichirSession() {
-        viewModelScope.launch { _session.value = sessionDao.getById(idSession) }
+    /**
+     * Relit la session seule — le Flow des lignes tourne déjà, inutile de le relancer. Publique :
+     * l'écran l'appelle après un export CSV, qui fait passer la session en « Exportée ».
+     */
+    fun rafraichirSession() {
+        viewModelScope.launch { publierSession(sessionDao.getById(idSession)) }
+    }
+
+    private fun publierSession(session: SessionEntity?) {
+        _session.value = session
+        _sessionIntrouvable.value = session == null
     }
 
     fun synchroniser() {
+        // Double appui pendant l'envoi : un seul envoi part (le second serait de toute façon
+        // ignoré par l'API, mais compterait une tentative de plus).
+        if (_syncState.value is SyncUiState.Loading) return
         _syncState.value = SyncUiState.Loading
         viewModelScope.launch {
             val resultat = syncService.synchroniser(idSession)
@@ -101,6 +119,7 @@ class DetailSessionViewModel @Inject constructor(
 
     /** Interroge Nirgescom sur le sort des lignes déjà envoyées (contrat §4.3). */
     fun consulterEtat() {
+        if (_syncState.value is SyncUiState.Loading) return
         val uuid = _session.value?.uuidSession
         if (uuid.isNullOrBlank()) {
             _syncState.value = SyncUiState.Echec(

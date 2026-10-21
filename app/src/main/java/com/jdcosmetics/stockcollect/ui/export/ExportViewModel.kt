@@ -85,6 +85,30 @@ class ExportViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Exporte **directement** la session [idSession] vers [outputUri], le fichier choisi dans le
+     * dialogue d'enregistrement du système (`ActivityResultContracts.CreateDocument("text/csv")`,
+     * nom proposé [getNomFichier]). Pour un écran qui connaît déjà sa session (Détail, Fin de
+     * session) : nul besoin d'appeler [charger] ni d'attendre [sessionExportable], que l'export
+     * met à jour ensuite (la session s'affiche alors « Exportée »).
+     *
+     * Ignoré pendant un export en cours (double appui). Un brouillon ou une session vide finit en
+     * [ExportUiState.Erreur] avec le message de `CsvExportService`, sans rien écrire.
+     */
+    fun exporterSession(idSession: Long, outputUri: Uri) {
+        if (_uiState.value is ExportUiState.Loading) return
+        idDemande = idSession
+        _uiState.value = ExportUiState.Loading
+        viewModelScope.launch {
+            val result = exportService.exporter(idSession, outputUri)
+            _uiState.value = when (result) {
+                is ExportResult.Succes -> ExportUiState.Succes(result.nomFichier, result.nbLignes)
+                is ExportResult.Erreur -> ExportUiState.Erreur(result.message)
+            }
+            _sessionExportable.value = trouverSession(idSession)
+        }
+    }
+
     fun getNomFichier() = DateUtils.toFileName()
 
     fun resetState() { _uiState.value = ExportUiState.Idle }

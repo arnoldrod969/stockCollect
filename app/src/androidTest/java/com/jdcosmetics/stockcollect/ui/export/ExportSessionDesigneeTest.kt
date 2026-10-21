@@ -204,6 +204,30 @@ class ExportSessionDesigneeTest {
         vm.sessionExportable.attendre { it == null }
     }
 
+    // ---- Export direct (Détail, Fin de session) : exporterSession sans charger() préalable ----
+
+    @Test
+    fun exporterSession_exporteLaSessionDesigneeSansChargementPrealable() {
+        val vm = viewModel()
+        surThreadPrincipal { vm.exporterSession(ancienneCloturee, Uri.fromFile(fichier)) }
+
+        val succes = vm.uiState.attendre { it is ExportUiState.Succes } as ExportUiState.Succes
+        assertEquals(1, succes.nbLignes)
+        assertEquals(StatutSession.EXPORTEE, statut(ancienneCloturee))
+        assertEquals(StatutSession.CLOTUREE, statut(recenteCloturee))
+        vm.sessionExportable.attendre { it?.idSession == ancienneCloturee && it.statut == StatutSession.EXPORTEE }
+    }
+
+    @Test
+    fun exporterSession_brouillonRefuseSansRienEcrire() {
+        val vm = viewModel()
+        surThreadPrincipal { vm.exporterSession(brouillon, Uri.fromFile(fichier)) }
+
+        vm.uiState.attendre { it is ExportUiState.Erreur }
+        assertEquals(StatutSession.BROUILLON, statut(brouillon))
+        assertEquals(0, nbExports(brouillon))
+    }
+
     private fun viewModel(): ExportViewModel = surThreadPrincipal {
         ViewModelProvider(
             store,
