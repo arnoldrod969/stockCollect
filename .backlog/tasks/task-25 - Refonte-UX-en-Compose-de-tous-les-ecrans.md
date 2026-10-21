@@ -1,10 +1,10 @@
 ---
 id: TASK-25
 title: Refonte UX en Compose de tous les ecrans
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-10-20 15:43'
-updated_date: '2026-10-21 09:25'
+updated_date: '2026-10-21 10:58'
 labels:
   - compose
   - ui
@@ -37,4 +37,12 @@ Reecrire les 12 ecrans en Compose (Navigation Compose, ViewModels conserves) ave
 
 <!-- SECTION:NOTES:BEGIN -->
 21/10 : lots Accueil, Session, Sessions+Detail, Reglages+Stock fusionnes dans feat/v3-compose ; ancienne interface supprimee (bd41bb8). testDebugUnitTest 288/288, connectedDebugAndroidTest 132/132 sur MEmu (EcranSaisieTest : scan +1 et annulation, pre-commande, balayage annule, cloture puis fin ; ArticleViewModelTest : consulter n'ajoute jamais, article sans code-barres principal). Correctif : return@Column dans ContenuSessions plantait l'etat vide (2d17fd4). Build release R8 installe sous .r8test et parcouru sans plantage. Reste : captures, revue impeccable, DESIGN.md.
+
+21/10 : revue impeccable (ship after fixes), 8 correctifs (ab4a9bb..a618ae4), recapture verifiee sur MEmu dont scan lent 200/600 ms, passe de verdict puis 3 retouches (fdb2b1a, 7918605). DESIGN.md + .impeccable/design.json rediges depuis le build. Restes mineurs : colonne de libelles du Detail tronquable en grande police, apercu camera non verifiable sur emulateur, capture fin-session anterieure au tampon bleu.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Toute l'interface est en Compose (Material 3 + bandeau de couleur), ancienne interface supprimee. Saisie : scan = +1 sur place avec annulation en inventaire, feuille de quantite en pre-commande ; envoi Nirgescom et export CSV proposes apres cloture ; stock en ligne ; apparence personnalisable (mode, couleur, logo). Verifie par 301+ tests JVM, 132 tests instrumentes sur emulateur, build release R8 lance sur emulateur, captures telephone/tablette clair/sombre et deux passes de revue design ; DESIGN.md documente le systeme.
+<!-- SECTION:FINAL_SUMMARY:END -->
