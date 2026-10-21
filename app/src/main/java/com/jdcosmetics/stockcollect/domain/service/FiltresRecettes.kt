@@ -9,9 +9,38 @@ import java.util.Locale
 
 /**
  * Ce que décalent les flèches ‹ › du sélecteur de période : la durée de la période en jours, une
- * semaine du lundi au dimanche, ou un mois civil.
+ * semaine du lundi au dimanche, un mois civil ou une année civile.
  */
-enum class UnitePeriode { JOURS, SEMAINE, MOIS }
+enum class UnitePeriode { JOURS, SEMAINE, MOIS, ANNEE }
+
+/**
+ * Durée maximale d'une consultation des recettes (TASK-28), réglée dans Réglages › Recettes. Ce
+ * n'est **pas** une règle de l'API (SPEC §4.7 n'en a pas) : un garde-fou propre à la tablette, sans
+ * limite par défaut.
+ *
+ * Mesurée en jours, au plus long de ce que le libellé peut couvrir : un mois civil fait au plus
+ * 31 jours, trois mois consécutifs 92, six mois 184, une année 366 (bissextile). Ainsi « Mois
+ * dernier » passe toujours sous « 1 mois », et une année entière sous « 1 an ».
+ *
+ * @property jours `null` : aucune limite.
+ */
+enum class DureeMaxRecettes(val libelle: String, val jours: Long?) {
+    SANS_LIMITE("Sans limite", null),
+    UN_MOIS("1 mois", 31),
+    TROIS_MOIS("3 mois", 92),
+    SIX_MOIS("6 mois", 184),
+    UN_AN("1 an", 366);
+
+    /** Vrai si [periode] dépasse cette limite. */
+    fun depassePar(periode: PeriodeRecettes): Boolean = jours != null && periode.nbJours > jours
+
+    companion object {
+        val PAR_DEFAUT = SANS_LIMITE
+
+        /** Le réglage enregistré sous [cle] ; absent ou illisible : [PAR_DEFAUT]. */
+        fun depuisCle(cle: String?): DureeMaxRecettes = entries.firstOrNull { it.name == cle } ?: PAR_DEFAUT
+    }
+}
 
 /**
  * Une caisse proposée par la feuille « Caisse », avec ce qu'elle a encaissé sur la période.
@@ -28,9 +57,12 @@ data class CaisseMontant(val caisse: CaisseRecettes, val total: Double, val pres
  * Règles :
  * - aucune période produite ne contient un jour futur ;
  * - les flèches décalent de la durée de la période (un jour, 7 jours…), d'une semaine civile
- *   (lundi → dimanche) ou d'un mois civil ; vers l'avant, une période qui dépasserait aujourd'hui
- *   s'arrête aujourd'hui, et « › » est inactif quand la période finit déjà aujourd'hui ;
- * - rien avant [DATE_MIN] (les recettes de Nirgescom commencent en 2023).
+ *   (lundi → dimanche), d'un mois civil ou d'une année civile ; vers l'avant, une période qui
+ *   dépasserait aujourd'hui s'arrête aujourd'hui, et « › » est inactif quand la période finit déjà
+ *   aujourd'hui ;
+ * - rien avant [DATE_MIN] (les recettes de Nirgescom commencent en 2023) ;
+ * - rien au-delà de la [DureeMaxRecettes] réglée : une flèche qui la dépasserait est inactive, un
+ *   raccourci qui la dépasse reste proposé mais désactivé ([refusRaccourci]).
  */
 object FiltresRecettes {
 
@@ -58,23 +90,45 @@ object FiltresRecettes {
 
     fun estMoisEntier(periode: PeriodeRecettes): Boolean = moisEntier(periode.du) == periode
 
+    /** L'année civile de [date], du 1er janvier au 31 décembre. */
+    fun anneeEntiere(date: LocalDate): PeriodeRecettes =
+        PeriodeRecettes(date.withDayOfYear(1), date.withDayOfYear(date.lengthOfYear()))
+
+    fun estAnneeEntiere(periode: PeriodeRecettes): Boolean = anneeEntiere(periode.du) == periode
+
+    /** Du 1er janvier à aujourd'hui (passé janvier : avant, c'est « ce mois »). */
+    private fun estAnneeEnCours(periode: PeriodeRecettes, aujourdhui: LocalDate): Boolean =
+        periode.du == aujourdhui.withDayOfYear(1) && periode.au == aujourdhui && aujourdhui.monthValue > 1
+
     /** Le raccourci qui donne exactement [periode] avec cette [unite], s'il y en a un. */
     fun raccourci(periode: PeriodeRecettes, unite: UnitePeriode, aujourdhui: LocalDate): PeriodeRapide? =
         PeriodeRapide.entries.firstOrNull { it.unite == unite && it.periode(aujourdhui) == periode }
 
     /**
      * L'unité d'une période choisie par ses dates : celle du raccourci identique s'il y en a un,
-     * le mois pour un mois civil entier, sinon sa durée en jours.
+     * l'année pour une année civile entière, le mois pour un mois civil entier, sinon sa durée en
+     * jours.
      */
     fun uniteDe(periode: PeriodeRecettes, aujourdhui: LocalDate): UnitePeriode =
         PeriodeRapide.entries.firstOrNull { it.periode(aujourdhui) == periode }?.unite
-            ?: if (estMoisEntier(periode)) UnitePeriode.MOIS else UnitePeriode.JOURS
+            ?: when {
+                estAnneeEntiere(periode) -> UnitePeriode.ANNEE
+                estMoisEntier(periode) -> UnitePeriode.MOIS
+                else -> UnitePeriode.JOURS
+            }
 
     /**
      * La période voisine de [periode] : [sens] < 0 la précédente, > 0 la suivante. `null` quand il
-     * n'y en a pas (« › » alors que la période finit aujourd'hui, « ‹ » avant [DATE_MIN]).
+     * n'y en a pas (« › » alors que la période finit aujourd'hui, « ‹ » avant [DATE_MIN], ou une
+     * période voisine plus longue que [dureeMax] : une année sous une limite de 3 mois).
      */
-    fun decaler(periode: PeriodeRecettes, unite: UnitePeriode, sens: Int, aujourdhui: LocalDate): PeriodeRecettes? {
+    fun decaler(
+        periode: PeriodeRecettes,
+        unite: UnitePeriode,
+        sens: Int,
+        aujourdhui: LocalDate,
+        dureeMax: DureeMaxRecettes = DureeMaxRecettes.SANS_LIMITE,
+    ): PeriodeRecettes? {
         if (sens == 0) return periode
         if (sens > 0 && !periode.au.isBefore(aujourdhui)) return null
         val resultat = when (unite) {
@@ -95,23 +149,51 @@ object FiltresRecettes {
                 val du = periode.du.withDayOfMonth(1).plusMonths(if (sens < 0) -1 else 1)
                 PeriodeRecettes(du, minOf(moisEntier(du).au, aujourdhui))
             }
+            UnitePeriode.ANNEE -> {
+                val du = periode.du.withDayOfYear(1).plusYears(if (sens < 0) -1L else 1L)
+                PeriodeRecettes(du, minOf(anneeEntiere(du).au, aujourdhui))
+            }
         }
-        return resultat.takeUnless { it.du.isBefore(DATE_MIN) || it.du.isAfter(aujourdhui) }
+        return resultat.takeUnless {
+            it.du.isBefore(DATE_MIN) || it.du.isAfter(aujourdhui) || dureeMax.depassePar(it)
+        }
     }
 
     /**
      * Les dates « Du » et « Au » de la feuille : `null` si elles peuvent être appliquées, sinon
-     * pourquoi pas (jour futur, fin avant le début, plus de [RecettesEnLigne.JOURS_MAX] jours).
+     * pourquoi pas (jour futur, fin avant le début, plus longue que la [dureeMax] réglée).
      */
-    fun validerDates(du: LocalDate, au: LocalDate, aujourdhui: LocalDate): String? =
+    fun validerDates(du: LocalDate, au: LocalDate, aujourdhui: LocalDate, dureeMax: DureeMaxRecettes): String? =
         if (du.isAfter(aujourdhui) || au.isAfter(aujourdhui)) MESSAGE_DATE_FUTURE
-        else RecettesEnLigne.validerPeriode(PeriodeRecettes(du, au))
+        else RecettesEnLigne.validerPeriode(PeriodeRecettes(du, au), dureeMax)
+
+    /**
+     * Pourquoi le raccourci [rapide] est désactivé (« limite réglée : 3 mois »), `null` s'il est
+     * permis. En pratique seuls « Cette année » et « Année dernière » peuvent l'être : les autres
+     * tiennent en 31 jours, la plus courte des limites.
+     */
+    fun refusRaccourci(rapide: PeriodeRapide, aujourdhui: LocalDate, dureeMax: DureeMaxRecettes): String? =
+        if (dureeMax.depassePar(rapide.periode(aujourdhui))) "limite réglée : ${dureeMax.libelle}" else null
+
+    /**
+     * Ce qu'il faut dire quand la période affichée dépasse la limite réglée (abaissée depuis dans
+     * les Réglages), `null` sinon : ses flèches sont alors inactives.
+     */
+    fun horsLimite(periode: PeriodeRecettes, dureeMax: DureeMaxRecettes): String? =
+        if (dureeMax.depassePar(periode)) {
+            "Cette période dépasse la limite réglée (${dureeMax.libelle}) : choisissez-en une plus " +
+                "courte, ou changez la limite dans ${RecettesEnLigne.CHEMIN_REGLAGE}."
+        } else {
+            null
+        }
 
     /**
      * Libellé du sélecteur : « Aujourd'hui », « Hier », « mer. 15 oct. », « 15 – 21 oct. »,
-     * « 28 sept. – 4 oct. », « Septembre » pour un mois entier. L'année n'est écrite que hors de
-     * l'année en cours. [relatif] à `false` écrit toujours la date (« mer. 21 oct. ») : sous les
-     * raccourcis « Aujourd'hui » / « Hier », répéter le mot n'apprendrait rien.
+     * « 28 sept. – 4 oct. », « Septembre » pour un mois entier, « 2025 » pour une année entière et
+     * « 2026 » pour l'année en cours jusqu'à aujourd'hui. L'année n'est écrite que hors de l'année
+     * en cours. [relatif] à `false` écrit toujours la date (« mer. 21 oct. », « 1er janv. –
+     * 21 oct. ») : sous les raccourcis « Aujourd'hui » / « Cette année », répéter le mot
+     * n'apprendrait rien.
      */
     fun libellePeriode(periode: PeriodeRecettes, aujourdhui: LocalDate, relatif: Boolean = true): String {
         val (du, au) = periode
@@ -121,6 +203,9 @@ object FiltresRecettes {
                 relatif && du == aujourdhui.minusDays(1) -> "Hier"
                 else -> "${FORMAT_JOUR_SEMAINE.format(du)} ${jourMois(du)}${annee(du, aujourdhui)}"
             }
+        }
+        if (estAnneeEntiere(periode) || (relatif && estAnneeEnCours(periode, aujourdhui))) {
+            return du.year.toString()
         }
         if (estMoisEntier(periode)) {
             return FORMAT_MOIS.format(du).replaceFirstChar { it.titlecase(Locale.FRENCH) } + annee(du, aujourdhui)

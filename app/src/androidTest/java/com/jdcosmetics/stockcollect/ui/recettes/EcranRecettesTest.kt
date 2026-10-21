@@ -19,12 +19,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.jdcosmetics.stockcollect.data.prefs.Apparence
 import com.jdcosmetics.stockcollect.domain.service.CaisseRecettes
+import com.jdcosmetics.stockcollect.domain.service.DureeMaxRecettes
 import com.jdcosmetics.stockcollect.domain.service.FiltresRecettes
 import com.jdcosmetics.stockcollect.domain.service.Montants
 import com.jdcosmetics.stockcollect.domain.service.PeriodeRapide
@@ -180,9 +182,9 @@ class EcranRecettesTest {
 
     @Test
     fun periode_refusee_est_expliquee() {
-        afficher(initial.copy(resultat = demo, refusPeriode = "Période trop longue : 92 jours au plus."))
+        afficher(initial.copy(resultat = demo, refusPeriode = "Période trop longue : au plus 3 mois (93 jours demandés) — modifiable dans Réglages › Recettes."))
         regle.onNodeWithText("Période refusée").assertIsDisplayed()
-        regle.onNodeWithText("Période trop longue : 92 jours au plus.").assertIsDisplayed()
+        regle.onNodeWithText("Période trop longue : au plus 3 mois (93 jours demandés) — modifiable dans Réglages › Recettes.").assertIsDisplayed()
     }
 
     // ---- Période --------------------------------------------------------------------------
@@ -230,6 +232,7 @@ class EcranRecettesTest {
             StockCollectTheme(apparence = Apparence.PAR_DEFAUT, sombre = false) {
                 DatesPrecises(
                     du = LocalDate.of(2026, 10, 12), au = LocalDate.of(2026, 10, 10), aujourdhui = aujourdhui,
+                    dureeMax = DureeMaxRecettes.SANS_LIMITE,
                     onDu = {}, onAu = {}, onAppliquer = { applique++ },
                 )
             }
@@ -248,11 +251,14 @@ class EcranRecettesTest {
             StockCollectTheme(apparence = Apparence.PAR_DEFAUT, sombre = false) {
                 DatesPrecises(
                     du = aujourdhui.minusDays(92), au = au, aujourdhui = aujourdhui,
+                    dureeMax = DureeMaxRecettes.TROIS_MOIS,
                     onDu = {}, onAu = { au = it }, onAppliquer = { applique++ },
                 )
             }
         }
-        regle.onNodeWithTag(TagsRecettes.ERREUR_DATES).assert(hasText("92 jours", substring = true))
+        regle.onNodeWithTag(TagsRecettes.ERREUR_DATES)
+            .assert(hasText("au plus 3 mois", substring = true))
+            .assert(hasText("Réglages › Recettes", substring = true))
         regle.onNodeWithTag(TagsRecettes.APPLIQUER).assertIsNotEnabled()
 
         // Ce que ferait le calendrier « Au » : une date un jour plus tôt, 92 jours tout juste.
@@ -260,6 +266,69 @@ class EcranRecettesTest {
         regle.onNodeWithTag(TagsRecettes.ERREUR_DATES).assertDoesNotExist()
         regle.onNodeWithTag(TagsRecettes.APPLIQUER).assertIsEnabled().performClick()
         assertEquals(1, applique)
+    }
+
+    @Test
+    fun dates_precises_sans_limite_acceptent_plusieurs_annees() {
+        regle.setContent {
+            StockCollectTheme(apparence = Apparence.PAR_DEFAUT, sombre = false) {
+                DatesPrecises(
+                    du = LocalDate.of(2023, 1, 1), au = aujourdhui, aujourdhui = aujourdhui,
+                    dureeMax = DureeMaxRecettes.SANS_LIMITE,
+                    onDu = {}, onAu = {}, onAppliquer = {},
+                )
+            }
+        }
+        regle.onNodeWithTag(TagsRecettes.ERREUR_DATES).assertDoesNotExist()
+        regle.onNodeWithTag(TagsRecettes.APPLIQUER).assertIsEnabled()
+    }
+
+    @Test
+    fun raccourcis_annuels_desactives_par_la_limite() {
+        val raccourcis = mutableListOf<PeriodeRapide>()
+        afficherInteractif(initial.copy(resultat = demo, dureeMax = DureeMaxRecettes.TROIS_MOIS), raccourcis = raccourcis)
+        regle.onNodeWithTag(TagsRecettes.PERIODE_LIBELLE).performClick()
+        val annee = TagsRecettes.raccourci(PeriodeRapide.ANNEE_DERNIERE)
+        regle.onNodeWithTag(annee).performScrollTo()
+        regle.onNodeWithTag(annee).assertIsNotEnabled()
+            .assert(hasText("limite réglée : 3 mois", substring = true))
+        regle.onNodeWithTag(TagsRecettes.raccourci(PeriodeRapide.CETTE_ANNEE)).assertIsNotEnabled()
+        regle.onNodeWithTag(TagsRecettes.raccourci(PeriodeRapide.MOIS_DERNIER)).assertIsEnabled()
+        regle.onNodeWithTag(annee).performClick()
+        regle.waitForIdle()
+        assertEquals(emptyList<PeriodeRapide>(), raccourcis)
+    }
+
+    @Test
+    fun annee_derniere_sans_limite_puis_fleche_annuelle() {
+        afficherInteractif(initial.copy(resultat = demo))
+        regle.onNodeWithTag(TagsRecettes.PERIODE_LIBELLE).performClick()
+        val annee = TagsRecettes.raccourci(PeriodeRapide.ANNEE_DERNIERE)
+        regle.onNodeWithTag(annee).performScrollTo()
+        regle.onNodeWithTag(annee).assertIsEnabled().assert(hasText("2025", substring = true)).performClick()
+        regle.waitForIdle()
+        regle.onNodeWithTag(TagsRecettes.PERIODE_LIBELLE).assert(hasContentDescription("2025", substring = true))
+        // La flèche « › » mène à l'année en cours, arrêtée aujourd'hui.
+        regle.onNodeWithTag(TagsRecettes.PERIODE_SUIVANTE).performClick()
+        regle.onNodeWithTag(TagsRecettes.PERIODE_LIBELLE).assert(hasContentDescription("2026", substring = true))
+        regle.onNodeWithTag(TagsRecettes.PERIODE_SUIVANTE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun periode_hors_limite_fleches_inactives_et_expliquee() {
+        val anneeDerniere = PeriodeRapide.ANNEE_DERNIERE
+        afficher(
+            initial.copy(
+                resultat = demo,
+                periode = anneeDerniere.periode(aujourdhui),
+                unite = anneeDerniere.unite,
+                dureeMax = DureeMaxRecettes.SIX_MOIS,
+            ),
+        )
+        regle.onNodeWithTag(TagsRecettes.HORS_LIMITE).assertIsDisplayed()
+            .assert(hasText("6 mois", substring = true))
+        regle.onNodeWithTag(TagsRecettes.PERIODE_PRECEDENTE).assertIsNotEnabled()
+        regle.onNodeWithTag(TagsRecettes.PERIODE_SUIVANTE).assertIsNotEnabled()
     }
 
     // ---- Caisse ---------------------------------------------------------------------------

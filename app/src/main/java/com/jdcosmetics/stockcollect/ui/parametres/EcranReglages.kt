@@ -8,28 +8,40 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -38,6 +50,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.jdcosmetics.stockcollect.BuildConfig
 import com.jdcosmetics.stockcollect.data.prefs.Apparence
 import com.jdcosmetics.stockcollect.data.prefs.ModeTheme
+import com.jdcosmetics.stockcollect.domain.service.DureeMaxRecettes
 import com.jdcosmetics.stockcollect.ui.composants.ApercusClairSombre
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
 import com.jdcosmetics.stockcollect.ui.composants.IconesStockCollect
@@ -47,10 +60,20 @@ import com.jdcosmetics.stockcollect.ui.theme.OutilsCouleur
 import com.jdcosmetics.stockcollect.ui.theme.StockCollectTheme
 import com.jdcosmetics.stockcollect.util.DateUtils
 
+/** Tags de test de l'écran Réglages. */
+object TagsReglages {
+    const val SECTION_RECETTES = "reglages_section_recettes"
+    const val DIALOGUE_DUREE = "reglages_dialogue_duree"
+    const val DUREE_PREFIXE = "reglages_duree_"
+
+    fun duree(duree: DureeMaxRecettes) = DUREE_PREFIXE + duree.name
+}
+
 /**
- * Réglages (onglet principal) : quatre sections qui résument leur état et ouvrent leur écran —
- * Connexion (réglée ou non, dépôt, tablette), Import du catalogue (articles, dernier import),
- * Apparence (thème et couleur en vigueur) et À propos (version).
+ * Réglages (onglet principal) : des sections qui résument leur état — Connexion (réglée ou non,
+ * dépôt, tablette), Import du catalogue (articles, dernier import), Apparence (thème et couleur en
+ * vigueur), qui ouvrent leur écran ; Recettes (durée maximale d'une consultation), qui se règle
+ * dans un dialogue ; À propos (version).
  */
 @Composable
 fun EcranReglages(
@@ -67,6 +90,7 @@ fun EcranReglages(
         onImport = onImport,
         onConnexion = onConnexion,
         onApparence = onApparence,
+        onDureeMaxRecettes = vm::definirDureeMaxRecettes,
     )
 }
 
@@ -77,7 +101,19 @@ internal fun ContenuReglages(
     onImport: () -> Unit,
     onConnexion: () -> Unit,
     onApparence: () -> Unit,
+    onDureeMaxRecettes: (DureeMaxRecettes) -> Unit = {},
 ) {
+    var choixDuree by rememberSaveable { mutableStateOf(false) }
+    if (choixDuree) {
+        DialogueDureeMaxRecettes(
+            choisie = resume.dureeMaxRecettes,
+            onChoisir = {
+                choixDuree = false
+                onDureeMaxRecettes(it)
+            },
+            onFermer = { choixDuree = false },
+        )
+    }
     Scaffold(
         topBar = {
             BandeauEntete(
@@ -130,6 +166,15 @@ internal fun ContenuReglages(
                     },
                     onClick = onApparence,
                 )
+                SectionReglage(
+                    titre = "Recettes",
+                    resume = resumeRecettes(resume.dureeMaxRecettes),
+                    icone = { Icon(Icons.Filled.DateRange, contentDescription = null) },
+                    onClick = { choixDuree = true },
+                    // Un dialogue s'ouvre sur place : pas de chevron, réservé aux écrans.
+                    chevron = false,
+                    modifier = Modifier.testTag(TagsReglages.SECTION_RECETTES),
+                )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 ListItem(
                     headlineContent = { Text("À propos") },
@@ -150,6 +195,8 @@ private fun SectionReglage(
     icone: @Composable () -> Unit,
     onClick: () -> Unit,
     etat: (@Composable () -> Unit)? = null,
+    chevron: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     ListItem(
         headlineContent = { Text(titre) },
@@ -158,12 +205,65 @@ private fun SectionReglage(
         trailingContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 etat?.invoke()
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                if (chevron) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
             }
         },
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        modifier = modifier.clickable(role = Role.Button, onClick = onClick),
     )
 }
+
+/**
+ * Choix de la durée maximale d'une consultation des recettes : une liste à choix unique, appliquée
+ * dès le toucher (comme le choix d'un dépôt) ; seul « Annuler » ferme sans rien changer.
+ */
+@Composable
+internal fun DialogueDureeMaxRecettes(
+    choisie: DureeMaxRecettes,
+    onChoisir: (DureeMaxRecettes) -> Unit,
+    onFermer: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onFermer,
+        title = { Text("Durée maximale des recettes") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Une période plus longue est refusée avant toute requête. Sans limite, une " +
+                        "longue période peut être lente à charger.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(Modifier.selectableGroup()) {
+                    DureeMaxRecettes.entries.forEach { duree ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .selectable(
+                                    selected = duree == choisie,
+                                    role = Role.RadioButton,
+                                    onClick = { onChoisir(duree) },
+                                )
+                                .testTag(TagsReglages.duree(duree)),
+                        ) {
+                            RadioButton(selected = duree == choisie, onClick = null)
+                            Text(duree.libelle, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onFermer) { Text("Annuler") } },
+        modifier = Modifier.testTag(TagsReglages.DIALOGUE_DUREE),
+    )
+}
+
+/** « Durée maximale d'une consultation : 3 mois », ou « sans limite ». */
+internal fun resumeRecettes(duree: DureeMaxRecettes): String =
+    "Durée maximale d'une consultation : ${duree.libelle.lowercase()}"
 
 /** « Dépôt X · tablette T2 », ou ce qui manque. */
 internal fun resumeConnexion(r: ResumeReglages): String = when {
@@ -209,5 +309,13 @@ private fun ApercuReglages() {
             apparence = Apparence.PAR_DEFAUT,
             onImport = {}, onConnexion = {}, onApparence = {},
         )
+    }
+}
+
+@ApercusClairSombre
+@Composable
+private fun ApercuDialogueDureeMaxRecettes() {
+    StockCollectTheme {
+        DialogueDureeMaxRecettes(choisie = DureeMaxRecettes.TROIS_MOIS, onChoisir = {}, onFermer = {})
     }
 }

@@ -1,6 +1,7 @@
 package com.jdcosmetics.stockcollect.domain.service
 
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
+import com.jdcosmetics.stockcollect.data.prefs.PreferencesRecettes
 import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.remote.ResultatReferentiel
 import javax.inject.Inject
@@ -13,12 +14,15 @@ import javax.inject.Singleton
  * Relie le client et les décisions pures de [RecettesEnLigne] ; n'écrit **rien**, ni dans Room ni
  * dans [ParametresSync]. Exige l'adresse du serveur et la clé d'API, pas le dépôt réglé : toute
  * clé voit toutes les caisses. La période est contrôlée **avant** l'appel : jamais de requête
- * sans `du`/`au`, ni pour une période que le serveur refuserait.
+ * sans `du`/`au`, ni pour une période plus longue que la durée maximale réglée sur la tablette
+ * ([PreferencesRecettes.dureeMax], sans limite par défaut). Une longue période reste une seule
+ * requête `du`/`au`, rien de plus.
  */
 @Singleton
 class RecettesEnLigneService @Inject constructor(
     private val client: NirgescomClient,
     private val parametres: ParametresSync,
+    private val preferences: PreferencesRecettes,
 ) {
 
     /** Adresse et clé réglées : la consultation est possible (réseau mis à part). */
@@ -31,7 +35,7 @@ class RecettesEnLigneService @Inject constructor(
      */
     suspend fun consulter(periode: PeriodeRecettes, caisse: String? = null): ResultatRecettes {
         if (!estConfigure) return ResultatRecettes.NonConfigure(RecettesEnLigne.MESSAGE_NON_CONFIGURE)
-        RecettesEnLigne.validerPeriode(periode)?.let { refus ->
+        RecettesEnLigne.validerPeriode(periode, preferences.dureeMax())?.let { refus ->
             return ResultatRecettes.Echec("Période refusée", refus, reessayable = false)
         }
         return when (val reponse = client.consulterRecettes(periode.du, periode.au, caisse)) {

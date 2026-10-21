@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.prefs.PreferencesRecettes
 import com.jdcosmetics.stockcollect.domain.service.CaisseRecettes
+import com.jdcosmetics.stockcollect.domain.service.DureeMaxRecettes
 import com.jdcosmetics.stockcollect.domain.service.FiltresRecettes
 import com.jdcosmetics.stockcollect.domain.service.PeriodeRapide
 import com.jdcosmetics.stockcollect.domain.service.PeriodeRecettes
@@ -30,6 +31,8 @@ import javax.inject.Inject
  * @property resultat reste affiché pendant une actualisation ([enCours]) ; `null` : rien encore lu.
  * @property refusPeriode une période personnalisée refusée avant tout appel (trop longue…) ; la
  *   période et le résultat précédents restent en place.
+ * @property dureeMax la durée maximale réglée dans Réglages › Recettes (relue au retour sur
+ *   l'écran) : bride les flèches, les raccourcis et les dates précises.
  */
 data class EtatRecettes(
     val configure: Boolean,
@@ -41,21 +44,30 @@ data class EtatRecettes(
     val enCours: Boolean = false,
     val resultat: ResultatRecettes? = null,
     val refusPeriode: String? = null,
+    val dureeMax: DureeMaxRecettes = DureeMaxRecettes.PAR_DEFAUT,
 ) {
     /** Le raccourci qui correspond exactement à la période, `null` pour des dates précises. */
     val rapide: PeriodeRapide? get() = FiltresRecettes.raccourci(periode, unite, aujourdhui)
 
     /** La période précédente / suivante des flèches, `null` si la flèche est inactive. */
-    val precedente: PeriodeRecettes? get() = FiltresRecettes.decaler(periode, unite, -1, aujourdhui)
-    val suivante: PeriodeRecettes? get() = FiltresRecettes.decaler(periode, unite, 1, aujourdhui)
+    val precedente: PeriodeRecettes? get() = FiltresRecettes.decaler(periode, unite, -1, aujourdhui, dureeMax)
+    val suivante: PeriodeRecettes? get() = FiltresRecettes.decaler(periode, unite, 1, aujourdhui, dureeMax)
+
+    /** La période affichée dépasse la limite (abaissée depuis) : pourquoi les flèches sont inactives. */
+    val horsLimite: String? get() = FiltresRecettes.horsLimite(periode, dureeMax)
 
     companion object {
         /** Par défaut : les 7 derniers jours, aujourd'hui compris (jamais d'appel sans période). */
-        fun initial(configure: Boolean, aujourdhui: LocalDate) = EtatRecettes(
+        fun initial(
+            configure: Boolean,
+            aujourdhui: LocalDate,
+            dureeMax: DureeMaxRecettes = DureeMaxRecettes.PAR_DEFAUT,
+        ) = EtatRecettes(
             configure = configure,
             aujourdhui = aujourdhui,
             periode = PeriodeRapide.SEPT_JOURS.periode(aujourdhui),
             unite = PeriodeRapide.SEPT_JOURS.unite,
+            dureeMax = dureeMax,
         )
     }
 }
@@ -74,7 +86,7 @@ class RecettesViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _etat = MutableLiveData(
-        EtatRecettes.initial(service.estConfigure, LocalDate.now())
+        EtatRecettes.initial(service.estConfigure, LocalDate.now(), preferences.dureeMax())
             .copy(caissesRecentes = preferences.caissesRecentes()),
     )
     val etat: LiveData<EtatRecettes> = _etat
@@ -87,11 +99,15 @@ class RecettesViewModel @Inject constructor(
 
     private fun etatCourant(): EtatRecettes = _etat.value!!
 
-    /** Au retour sur l'écran : la connexion a pu être réglée entre-temps dans Réglages. */
+    /**
+     * Au retour sur l'écran : la connexion ou la durée maximale ont pu être réglées entre-temps
+     * dans Réglages. Une période devenue trop longue reste affichée, flèches inactives
+     * ([EtatRecettes.horsLimite] dit pourquoi).
+     */
     fun rafraichir() {
         val configure = service.estConfigure
         val etat = etatCourant()
-        _etat.value = etat.copy(configure = configure)
+        _etat.value = etat.copy(configure = configure, dureeMax = preferences.dureeMax())
         val aRelire = etat.resultat == null || etat.resultat is ResultatRecettes.NonConfigure
         if (configure && aRelire && !etat.enCours) actualiser()
     }
@@ -104,7 +120,7 @@ class RecettesViewModel @Inject constructor(
     /** Période choisie par ses dates : refusée **avant** tout appel si le serveur ne l'accepterait pas. */
     fun choisirPeriode(du: LocalDate, au: LocalDate) {
         val aujourdhui = LocalDate.now()
-        val refus = FiltresRecettes.validerDates(du, au, aujourdhui)
+        val refus = FiltresRecettes.validerDates(du, au, aujourdhui, etatCourant().dureeMax)
         if (refus != null) {
             _etat.value = etatCourant().copy(refusPeriode = refus)
             return
@@ -117,12 +133,12 @@ class RecettesViewModel @Inject constructor(
     fun decaler(sens: Int) {
         val aujourdhui = LocalDate.now()
         val etat = etatCourant()
-        val periode = FiltresRecettes.decaler(etat.periode, etat.unite, sens, aujourdhui) ?: return
+        val periode = FiltresRecettes.decaler(etat.periode, etat.unite, sens, aujourdhui, etat.dureeMax) ?: return
         appliquer(periode, etat.unite, aujourdhui)
     }
 
     private fun appliquer(periode: PeriodeRecettes, unite: UnitePeriode, aujourdhui: LocalDate) {
-        val refus = RecettesEnLigne.validerPeriode(periode)
+        val refus = RecettesEnLigne.validerPeriode(periode, etatCourant().dureeMax)
         if (refus != null) {
             _etat.value = etatCourant().copy(refusPeriode = refus)
             return

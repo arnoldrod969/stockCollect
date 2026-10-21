@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.dao.ArtCodebarreDao
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
+import com.jdcosmetics.stockcollect.data.prefs.PreferencesRecettes
+import com.jdcosmetics.stockcollect.domain.service.DureeMaxRecettes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -18,6 +20,7 @@ import javax.inject.Inject
  * @property depot libellé du dépôt réglé, `""` si aucun.
  * @property tablette identifiant de la tablette, `""` si aucun.
  * @property dernierImport date ISO du dernier import du catalogue, `null` si jamais.
+ * @property dureeMaxRecettes durée maximale d'une consultation des recettes (TASK-28).
  */
 data class ResumeReglages(
     val connexionReglee: Boolean = false,
@@ -27,17 +30,20 @@ data class ResumeReglages(
     val nbArticles: Int = 0,
     val nbCodesBarres: Int = 0,
     val dernierImport: String? = null,
+    val dureeMaxRecettes: DureeMaxRecettes = DureeMaxRecettes.PAR_DEFAUT,
 )
 
 /**
- * Onglet Réglages : une liste de sections (Connexion, Import du catalogue, Apparence, À propos)
- * qui ouvrent chacune leur écran. Ne modifie rien ; l'apparence se lit dans le thème.
+ * Onglet Réglages : une liste de sections (Connexion, Import du catalogue, Apparence, Recettes,
+ * À propos). Les trois premières ouvrent leur écran ; Recettes se règle sur place, par un dialogue
+ * ([definirDureeMaxRecettes]). L'apparence se lit dans le thème.
  */
 @HiltViewModel
 class ReglagesViewModel @Inject constructor(
     private val parametres: ParametresSync,
     private val articleDao: ArticleDao,
     private val artCodebarreDao: ArtCodebarreDao,
+    private val preferencesRecettes: PreferencesRecettes,
 ) : ViewModel() {
 
     private val _resume = MutableLiveData(ResumeReglages())
@@ -57,7 +63,14 @@ class ReglagesViewModel @Inject constructor(
                 nbArticles = articleDao.count(),
                 nbCodesBarres = artCodebarreDao.count(),
                 dernierImport = articleDao.getLastImportDate(),
+                dureeMaxRecettes = preferencesRecettes.dureeMax(),
             )
         }
+    }
+
+    /** Écrit la durée maximale des recettes ; l'écran Recettes la relit à son retour au premier plan. */
+    fun definirDureeMaxRecettes(duree: DureeMaxRecettes) {
+        preferencesRecettes.definirDureeMax(duree)
+        _resume.value = (_resume.value ?: ResumeReglages()).copy(dureeMaxRecettes = duree)
     }
 }

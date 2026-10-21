@@ -3,6 +3,7 @@ package com.jdcosmetics.stockcollect.data.prefs
 import android.content.Context
 import android.content.SharedPreferences
 import com.jdcosmetics.stockcollect.domain.service.CaisseRecettes
+import com.jdcosmetics.stockcollect.domain.service.DureeMaxRecettes
 import com.jdcosmetics.stockcollect.domain.service.FiltresRecettes
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
@@ -12,9 +13,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Les dernières caisses choisies sur l'écran Recettes (TASK-27), au plus
- * [FiltresRecettes.MAX_RECENTES] : un confort propre à la tablette, rien de plus. Un fichier
- * absent, vide ou illisible donne simplement une liste vide.
+ * Réglages de l'écran Recettes propres à la tablette : les dernières caisses choisies (TASK-27),
+ * au plus [FiltresRecettes.MAX_RECENTES], et la durée maximale d'une consultation (TASK-28). Un
+ * fichier absent, vide ou illisible donne une liste vide et aucune limite.
  */
 @Singleton
 class PreferencesRecettes @Inject constructor(@ApplicationContext context: Context) {
@@ -45,9 +46,27 @@ class PreferencesRecettes @Inject constructor(@ApplicationContext context: Conte
         return recentes
     }
 
+    /**
+     * La durée maximale d'une consultation (TASK-28), réglée dans Réglages › Recettes. Absente ou
+     * illisible (valeur inconnue, autre type) : [DureeMaxRecettes.SANS_LIMITE].
+     */
+    fun dureeMax(): DureeMaxRecettes {
+        val cle = try {
+            prefs.getString(CLE_DUREE_MAX, null)
+        } catch (e: ClassCastException) {
+            null
+        }
+        return DureeMaxRecettes.depuisCle(cle)
+    }
+
+    fun definirDureeMax(duree: DureeMaxRecettes) {
+        prefs.edit().putString(CLE_DUREE_MAX, duree.name).apply()
+    }
+
     private companion object {
         const val FICHIER = "preferences_recettes"
         const val CLE_RECENTES = "caisses_recentes"
+        const val CLE_DUREE_MAX = "duree_max"
         const val CODE = "code"
         const val NOM = "nom"
     }

@@ -31,7 +31,9 @@ enum class PeriodeRapide(val libelle: String, val unite: UnitePeriode) {
     CETTE_SEMAINE("Cette semaine", UnitePeriode.SEMAINE),
     CE_MOIS("Ce mois", UnitePeriode.MOIS),
     MOIS_DERNIER("Mois dernier", UnitePeriode.MOIS),
-    TRENTE_JOURS("30 derniers jours", UnitePeriode.JOURS);
+    TRENTE_JOURS("30 derniers jours", UnitePeriode.JOURS),
+    CETTE_ANNEE("Cette année", UnitePeriode.ANNEE),
+    ANNEE_DERNIERE("Année dernière", UnitePeriode.ANNEE);
 
     fun periode(aujourdhui: LocalDate): PeriodeRecettes = when (this) {
         AUJOURDHUI -> PeriodeRecettes(aujourdhui, aujourdhui)
@@ -42,6 +44,8 @@ enum class PeriodeRapide(val libelle: String, val unite: UnitePeriode) {
         CE_MOIS -> PeriodeRecettes(aujourdhui.withDayOfMonth(1), aujourdhui)
         MOIS_DERNIER -> FiltresRecettes.moisEntier(aujourdhui.minusMonths(1))
         TRENTE_JOURS -> PeriodeRecettes(aujourdhui.minusDays(29), aujourdhui)
+        CETTE_ANNEE -> PeriodeRecettes(aujourdhui.withDayOfYear(1), aujourdhui)
+        ANNEE_DERNIERE -> FiltresRecettes.anneeEntiere(aujourdhui.minusYears(1))
     }
 }
 
@@ -162,8 +166,8 @@ sealed class ResultatRecettes {
  * `RecettesEnLigneService` exécute.
  *
  * Règles :
- * - jamais d'appel sans période ([validerPeriode] avant tout appel : `au` ≥ `du`, au plus
- *   [JOURS_MAX] jours) ;
+ * - jamais d'appel sans période ([validerPeriode] avant tout appel : `au` ≥ `du`, pas plus longue
+ *   que la [DureeMaxRecettes] réglée sur la tablette — l'API, elle, n'a pas de plafond) ;
  * - un montant `null` (ou non fini) compte pour zéro, comme côté API ; `montant_total` absent =
  *   somme des quatre moyens ;
  * - aucune ligne n'est écartée : un code caisse absent devient `""`, une journée illisible garde
@@ -173,8 +177,8 @@ sealed class ResultatRecettes {
  */
 object RecettesEnLigne {
 
-    /** Un trimestre : au-delà, la liste devient illisible et la requête lourde (SPEC §4.7). */
-    const val JOURS_MAX = 92L
+    /** Où se change la durée maximale d'une consultation, cité par chaque refus. */
+    const val CHEMIN_REGLAGE = "Réglages › Recettes"
 
     const val MESSAGE_NON_CONFIGURE =
         "Réglez l'adresse du serveur et la clé d'API dans Réglages › Connexion pour consulter " +
@@ -189,14 +193,17 @@ object RecettesEnLigne {
     private val FORMAT_JOUR = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRENCH)
     private val FORMAT_JOUR_ANNEE = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRENCH)
 
-    /** `null` si la période peut être demandée, sinon pourquoi elle ne le peut pas. */
-    fun validerPeriode(periode: PeriodeRecettes): String? = when {
+    /**
+     * `null` si la période peut être demandée, sinon pourquoi elle ne le peut pas. [dureeMax] est
+     * le réglage de la tablette ([DureeMaxRecettes.SANS_LIMITE] : seul l'ordre des dates compte).
+     */
+    fun validerPeriode(periode: PeriodeRecettes, dureeMax: DureeMaxRecettes): String? = when {
         periode.au.isBefore(periode.du) ->
             "La fin de la période (${FORMAT_COMPLET.format(periode.au)}) précède son début " +
                 "(${FORMAT_COMPLET.format(periode.du)})."
-        periode.nbJours > JOURS_MAX ->
-            "Période trop longue : $JOURS_MAX jours au plus (${periode.nbJours} demandés). " +
-                "Choisissez une période plus courte."
+        dureeMax.depassePar(periode) ->
+            "Période trop longue : au plus ${dureeMax.libelle} (${periode.nbJours} jours demandés) — " +
+                "modifiable dans $CHEMIN_REGLAGE."
         else -> null
     }
 

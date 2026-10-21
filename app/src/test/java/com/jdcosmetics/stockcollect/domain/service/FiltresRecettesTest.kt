@@ -26,7 +26,74 @@ class FiltresRecettesTest {
         assertEquals(p(oct(19), oct(21)), PeriodeRapide.CETTE_SEMAINE.periode(aujourdhui))
         assertEquals(p(d(2026, 9, 1), d(2026, 9, 30)), PeriodeRapide.MOIS_DERNIER.periode(aujourdhui))
         assertEquals(p(oct(1), oct(21)), PeriodeRapide.CE_MOIS.periode(aujourdhui))
-        assertEquals(7, PeriodeRapide.entries.size)
+        assertEquals(p(d(2026, 1, 1), oct(21)), PeriodeRapide.CETTE_ANNEE.periode(aujourdhui))
+        assertEquals(p(d(2025, 1, 1), d(2025, 12, 31)), PeriodeRapide.ANNEE_DERNIERE.periode(aujourdhui))
+        assertEquals(9, PeriodeRapide.entries.size)
+    }
+
+    @Test
+    fun `raccourcis annuels, 1er janvier, 31 decembre et annees bissextiles`() {
+        // Le 1er janvier, « Cette année » c'est aujourd'hui seulement.
+        assertEquals(p(d(2026, 1, 1), d(2026, 1, 1)), PeriodeRapide.CETTE_ANNEE.periode(d(2026, 1, 1)))
+        assertEquals(p(d(2025, 1, 1), d(2025, 12, 31)), PeriodeRapide.ANNEE_DERNIERE.periode(d(2026, 1, 1)))
+        // Le 31 décembre, toute l'année.
+        assertEquals(p(d(2026, 1, 1), d(2026, 12, 31)), PeriodeRapide.CETTE_ANNEE.periode(d(2026, 12, 31)))
+        // Un 29 février : l'année dernière n'en a pas.
+        assertEquals(p(d(2023, 1, 1), d(2023, 12, 31)), PeriodeRapide.ANNEE_DERNIERE.periode(d(2024, 2, 29)))
+        assertEquals(366L, PeriodeRapide.ANNEE_DERNIERE.periode(d(2025, 6, 1)).nbJours)
+        assertEquals(365L, PeriodeRapide.ANNEE_DERNIERE.periode(d(2026, 6, 1)).nbJours)
+    }
+
+    @Test
+    fun `raccourcis interdits par la duree reglee`() {
+        val annuels = setOf(PeriodeRapide.CETTE_ANNEE, PeriodeRapide.ANNEE_DERNIERE)
+        PeriodeRapide.entries.forEach { r ->
+            assertNull("$r", FiltresRecettes.refusRaccourci(r, aujourdhui, DureeMaxRecettes.SANS_LIMITE))
+            assertNull("$r", FiltresRecettes.refusRaccourci(r, aujourdhui, DureeMaxRecettes.UN_AN))
+            // La plus courte des limites laisse passer tout ce qui n'est pas annuel.
+            if (r !in annuels) assertNull("$r", FiltresRecettes.refusRaccourci(r, aujourdhui, DureeMaxRecettes.UN_MOIS))
+        }
+        assertEquals(
+            "limite réglée : 3 mois",
+            FiltresRecettes.refusRaccourci(PeriodeRapide.ANNEE_DERNIERE, aujourdhui, DureeMaxRecettes.TROIS_MOIS),
+        )
+        assertEquals(
+            "limite réglée : 6 mois",
+            FiltresRecettes.refusRaccourci(PeriodeRapide.CETTE_ANNEE, aujourdhui, DureeMaxRecettes.SIX_MOIS),
+        )
+        // Début d'année : « Cette année » tient encore dans 1 mois.
+        assertNull(FiltresRecettes.refusRaccourci(PeriodeRapide.CETTE_ANNEE, d(2026, 1, 20), DureeMaxRecettes.UN_MOIS))
+        // Une année bissextile entière tient dans « 1 an ».
+        assertNull(FiltresRecettes.refusRaccourci(PeriodeRapide.ANNEE_DERNIERE, d(2025, 3, 1), DureeMaxRecettes.UN_AN))
+    }
+
+    @Test
+    fun `duree maximale lue depuis sa cle, sans limite par defaut`() {
+        assertEquals(DureeMaxRecettes.SANS_LIMITE, DureeMaxRecettes.depuisCle(null))
+        assertEquals(DureeMaxRecettes.SANS_LIMITE, DureeMaxRecettes.depuisCle(""))
+        assertEquals(DureeMaxRecettes.SANS_LIMITE, DureeMaxRecettes.depuisCle("DEUX_ANS"))
+        assertEquals(DureeMaxRecettes.TROIS_MOIS, DureeMaxRecettes.depuisCle("TROIS_MOIS"))
+        DureeMaxRecettes.entries.forEach { assertEquals(it, DureeMaxRecettes.depuisCle(it.name)) }
+        assertEquals(
+            listOf("Sans limite", "1 mois", "3 mois", "6 mois", "1 an"),
+            DureeMaxRecettes.entries.map { it.libelle },
+        )
+    }
+
+    @Test
+    fun `chaque limite couvre ce que son libelle promet`() {
+        // 1 mois : le plus long des mois civils.
+        assertFalse(DureeMaxRecettes.UN_MOIS.depassePar(p(d(2026, 1, 1), d(2026, 1, 31))))
+        assertTrue(DureeMaxRecettes.UN_MOIS.depassePar(p(d(2026, 1, 1), d(2026, 2, 1))))
+        // 3 mois : juillet à septembre (92 jours).
+        assertFalse(DureeMaxRecettes.TROIS_MOIS.depassePar(p(d(2026, 7, 1), d(2026, 9, 30))))
+        // 6 mois : juillet à décembre (184 jours).
+        assertFalse(DureeMaxRecettes.SIX_MOIS.depassePar(p(d(2026, 7, 1), d(2026, 12, 31))))
+        assertTrue(DureeMaxRecettes.SIX_MOIS.depassePar(p(d(2026, 6, 30), d(2026, 12, 31))))
+        // 1 an : une année bissextile entière, pas un jour de plus.
+        assertFalse(DureeMaxRecettes.UN_AN.depassePar(p(d(2024, 1, 1), d(2024, 12, 31))))
+        assertTrue(DureeMaxRecettes.UN_AN.depassePar(p(d(2024, 1, 1), d(2025, 1, 1))))
+        assertFalse(DureeMaxRecettes.SANS_LIMITE.depassePar(p(FiltresRecettes.DATE_MIN, aujourdhui)))
     }
 
     @Test
@@ -53,7 +120,7 @@ class FiltresRecettesTest {
         listOf(aujourdhui, d(2024, 2, 29), d(2026, 1, 1), d(2026, 12, 31), oct(19)).forEach { jour ->
             PeriodeRapide.entries.forEach { r ->
                 val periode = r.periode(jour)
-                assertNull("$r $jour", RecettesEnLigne.validerPeriode(periode))
+                assertNull("$r $jour", RecettesEnLigne.validerPeriode(periode, DureeMaxRecettes.SANS_LIMITE))
                 assertFalse("$r $jour", periode.au.isAfter(jour))
             }
         }
@@ -81,6 +148,13 @@ class FiltresRecettesTest {
         assertEquals(UnitePeriode.SEMAINE, FiltresRecettes.uniteDe(p(oct(19), oct(21)), aujourdhui))
         assertEquals(UnitePeriode.JOURS, FiltresRecettes.uniteDe(p(oct(3), oct(12)), aujourdhui))
         assertEquals(UnitePeriode.JOURS, FiltresRecettes.uniteDe(p(oct(15), oct(21)), aujourdhui))
+        // Une année entière, l'année en cours jusqu'à aujourd'hui.
+        assertEquals(UnitePeriode.ANNEE, FiltresRecettes.uniteDe(p(d(2023, 1, 1), d(2023, 12, 31)), aujourdhui))
+        assertEquals(UnitePeriode.ANNEE, FiltresRecettes.uniteDe(p(d(2026, 1, 1), oct(21)), aujourdhui))
+        assertEquals(
+            PeriodeRapide.ANNEE_DERNIERE,
+            FiltresRecettes.raccourci(p(d(2025, 1, 1), d(2025, 12, 31)), UnitePeriode.ANNEE, aujourdhui),
+        )
     }
 
     // ---- Flèches ----------------------------------------------------------------------------
@@ -137,19 +211,55 @@ class FiltresRecettesTest {
     }
 
     @Test
+    fun `une annee decale d'une annee civile, sans jour futur`() {
+        val cetteAnnee = p(d(2026, 1, 1), oct(21))
+        assertEquals(p(d(2025, 1, 1), d(2025, 12, 31)), decaler(cetteAnnee, UnitePeriode.ANNEE, -1))
+        assertNull(decaler(cetteAnnee, UnitePeriode.ANNEE, 1))
+        // L'année suivante, si elle est en cours, s'arrête aujourd'hui.
+        assertEquals(cetteAnnee, decaler(p(d(2025, 1, 1), d(2025, 12, 31)), UnitePeriode.ANNEE, 1))
+        // Années bissextiles : 2024 a 366 jours, 2023 365.
+        assertEquals(p(d(2024, 1, 1), d(2024, 12, 31)), decaler(p(d(2025, 1, 1), d(2025, 12, 31)), UnitePeriode.ANNEE, -1))
+        assertEquals(p(d(2023, 1, 1), d(2023, 12, 31)), decaler(p(d(2024, 1, 1), d(2024, 12, 31)), UnitePeriode.ANNEE, -1))
+        // Rien avant la date minimale (2020).
+        assertNull(decaler(p(d(2020, 1, 1), d(2020, 12, 31)), UnitePeriode.ANNEE, -1))
+        // Le 1er janvier : « › » depuis l'année dernière mène à aujourd'hui seulement.
+        assertEquals(
+            p(d(2026, 1, 1), d(2026, 1, 1)),
+            decaler(p(d(2025, 1, 1), d(2025, 12, 31)), UnitePeriode.ANNEE, 1, d(2026, 1, 1)),
+        )
+    }
+
+    @Test
+    fun `une fleche qui depasserait la duree reglee est inactive`() {
+        val anneeDerniere = p(d(2025, 1, 1), d(2025, 12, 31))
+        assertNull(FiltresRecettes.decaler(anneeDerniere, UnitePeriode.ANNEE, -1, aujourdhui, DureeMaxRecettes.TROIS_MOIS))
+        assertNull(FiltresRecettes.decaler(anneeDerniere, UnitePeriode.ANNEE, 1, aujourdhui, DureeMaxRecettes.TROIS_MOIS))
+        assertNotNull(FiltresRecettes.decaler(anneeDerniere, UnitePeriode.ANNEE, -1, aujourdhui, DureeMaxRecettes.UN_AN))
+        // Les flèches habituelles ne sont pas touchées par la plus courte des limites.
+        assertEquals(
+            p(d(2026, 8, 1), d(2026, 8, 31)),
+            FiltresRecettes.decaler(p(d(2026, 9, 1), d(2026, 9, 30)), UnitePeriode.MOIS, -1, aujourdhui, DureeMaxRecettes.UN_MOIS),
+        )
+        // La période affichée elle-même dépasse la limite (abaissée depuis) : on le dit.
+        val message = FiltresRecettes.horsLimite(anneeDerniere, DureeMaxRecettes.TROIS_MOIS)
+        assertTrue(message!!, "3 mois" in message && "Réglages › Recettes" in message)
+        assertNull(FiltresRecettes.horsLimite(anneeDerniere, DureeMaxRecettes.SANS_LIMITE))
+    }
+
+    @Test
     fun `jamais de jour futur ni avant la date minimale`() {
         UnitePeriode.entries.forEach { unite ->
             PeriodeRapide.entries.forEach { r ->
                 var periode: PeriodeRecettes? = r.periode(aujourdhui)
                 repeat(5) { periode = periode?.let { decaler(it, unite, -1) } }
                 var pas = 0
-                while (periode != null && pas < 20) {
+                while (periode != null && pas < 200) {
                     assertFalse("$unite $r $periode", periode!!.au.isAfter(aujourdhui))
                     assertFalse("$unite $r $periode", periode!!.du.isAfter(periode!!.au))
                     periode = decaler(periode!!, unite, 1)
                     pas++
                 }
-                assertTrue("$unite $r : s'arrête", pas < 20)
+                assertTrue("$unite $r : s'arrête", pas < 200)
             }
         }
         val debut = FiltresRecettes.DATE_MIN
@@ -183,13 +293,47 @@ class FiltresRecettesTest {
     }
 
     @Test
+    fun `libelle d'une annee`() {
+        fun l(du: LocalDate, au: LocalDate, relatif: Boolean = true) =
+            FiltresRecettes.libellePeriode(p(du, au), aujourdhui, relatif)
+        assertEquals("2025", l(d(2025, 1, 1), d(2025, 12, 31)))
+        assertEquals("2024", l(d(2024, 1, 1), d(2024, 12, 31)))
+        assertEquals("2025", l(d(2025, 1, 1), d(2025, 12, 31), relatif = false))
+        // L'année en cours jusqu'à aujourd'hui ; sous le raccourci, les dates.
+        assertEquals("2026", l(d(2026, 1, 1), oct(21)))
+        assertEquals("1er janv. – 21 oct.", l(d(2026, 1, 1), oct(21), relatif = false))
+        // En janvier, du 1er à aujourd'hui, c'est un mois en cours, pas une année.
+        assertEquals(
+            "1er – 20 janv.",
+            FiltresRecettes.libellePeriode(p(d(2026, 1, 1), d(2026, 1, 20)), d(2026, 1, 20)),
+        )
+    }
+
+    @Test
     fun `dates precises validees avant tout appel`() {
-        assertNull(FiltresRecettes.validerDates(oct(1), oct(21), aujourdhui))
-        assertNull(FiltresRecettes.validerDates(oct(21), oct(21), aujourdhui))
-        assertEquals(FiltresRecettes.MESSAGE_DATE_FUTURE, FiltresRecettes.validerDates(oct(20), oct(22), aujourdhui))
-        assertTrue(FiltresRecettes.validerDates(oct(12), oct(10), aujourdhui)!!.contains("précède"))
-        assertTrue(FiltresRecettes.validerDates(aujourdhui.minusDays(92), aujourdhui, aujourdhui)!!.contains("92 jours"))
-        assertNull(FiltresRecettes.validerDates(aujourdhui.minusDays(91), aujourdhui, aujourdhui))
+        val sans = DureeMaxRecettes.SANS_LIMITE
+        assertNull(FiltresRecettes.validerDates(oct(1), oct(21), aujourdhui, sans))
+        assertNull(FiltresRecettes.validerDates(oct(21), oct(21), aujourdhui, sans))
+        assertEquals(FiltresRecettes.MESSAGE_DATE_FUTURE, FiltresRecettes.validerDates(oct(20), oct(22), aujourdhui, sans))
+        assertTrue(FiltresRecettes.validerDates(oct(12), oct(10), aujourdhui, sans)!!.contains("précède"))
+        // Sans limite, même plusieurs années.
+        assertNull(FiltresRecettes.validerDates(FiltresRecettes.DATE_MIN, aujourdhui, aujourdhui, sans))
+    }
+
+    @Test
+    fun `dates precises bornees par la duree reglee`() {
+        val troisMois = DureeMaxRecettes.TROIS_MOIS
+        val refus = FiltresRecettes.validerDates(aujourdhui.minusDays(92), aujourdhui, aujourdhui, troisMois)
+        assertTrue(refus!!, "au plus 3 mois" in refus && "Réglages › Recettes" in refus)
+        assertNull(FiltresRecettes.validerDates(aujourdhui.minusDays(91), aujourdhui, aujourdhui, troisMois))
+        // Un jour futur reste le premier refus, quelle que soit la limite.
+        assertEquals(
+            FiltresRecettes.MESSAGE_DATE_FUTURE,
+            FiltresRecettes.validerDates(d(2025, 1, 1), oct(22), aujourdhui, DureeMaxRecettes.UN_MOIS),
+        )
+        // 1 an : 2024 entière (bissextile) passe, un jour de plus non.
+        assertNull(FiltresRecettes.validerDates(d(2024, 1, 1), d(2024, 12, 31), aujourdhui, DureeMaxRecettes.UN_AN))
+        assertNotNull(FiltresRecettes.validerDates(d(2024, 1, 1), d(2025, 1, 1), aujourdhui, DureeMaxRecettes.UN_AN))
     }
 
     // ---- Caisses ----------------------------------------------------------------------------

@@ -44,22 +44,36 @@ class RecettesEnLigneTest {
 
     @Test
     fun `tous les raccourcis sont acceptes`() {
-        PeriodeRapide.entries.forEach { assertNull(it.name, RecettesEnLigne.validerPeriode(it.periode(aujourdhui))) }
+        PeriodeRapide.entries.forEach {
+            assertNull(it.name, RecettesEnLigne.validerPeriode(it.periode(aujourdhui), DureeMaxRecettes.SANS_LIMITE))
+            assertNull(it.name, RecettesEnLigne.validerPeriode(it.periode(aujourdhui), DureeMaxRecettes.UN_AN))
+        }
     }
 
     @Test
-    fun `une fin avant le debut est refusee avant tout appel`() {
-        val refus = RecettesEnLigne.validerPeriode(PeriodeRecettes(aujourdhui, aujourdhui.minusDays(1)))
+    fun `une fin avant le debut est refusee avant tout appel, meme sans limite`() {
+        val refus = RecettesEnLigne.validerPeriode(
+            PeriodeRecettes(aujourdhui, aujourdhui.minusDays(1)),
+            DureeMaxRecettes.SANS_LIMITE,
+        )
         assertNotNull(refus)
         assertTrue(refus!!, "20/10/2026" in refus && "21/10/2026" in refus)
     }
 
     @Test
-    fun `la periode est bornee a 92 jours inclus`() {
-        assertNull(RecettesEnLigne.validerPeriode(PeriodeRecettes(aujourdhui.minusDays(91), aujourdhui)))
-        val refus = RecettesEnLigne.validerPeriode(PeriodeRecettes(aujourdhui.minusDays(92), aujourdhui))
+    fun `sans limite, aucune duree n'est refusee`() {
+        val dixAns = PeriodeRecettes(LocalDate.of(2016, 1, 1), aujourdhui)
+        assertNull(RecettesEnLigne.validerPeriode(dixAns, DureeMaxRecettes.SANS_LIMITE))
+    }
+
+    @Test
+    fun `la periode est bornee par la duree reglee, bornes incluses`() {
+        val troisMois = DureeMaxRecettes.TROIS_MOIS
+        assertNull(RecettesEnLigne.validerPeriode(PeriodeRecettes(aujourdhui.minusDays(91), aujourdhui), troisMois))
+        val refus = RecettesEnLigne.validerPeriode(PeriodeRecettes(aujourdhui.minusDays(92), aujourdhui), troisMois)
         assertNotNull(refus)
-        assertTrue(refus!!, "92 jours" in refus && "93" in refus)
+        // Le message cite la limite, ce qui est demandé, et où la changer.
+        assertTrue(refus!!, "au plus 3 mois" in refus && "93 jours" in refus && "Réglages › Recettes" in refus)
     }
 
     @Test

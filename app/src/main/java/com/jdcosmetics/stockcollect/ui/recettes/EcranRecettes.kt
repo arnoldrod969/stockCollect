@@ -71,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -90,6 +91,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.jdcosmetics.stockcollect.domain.service.CaisseMontant
 import com.jdcosmetics.stockcollect.domain.service.CaisseRecettes
+import com.jdcosmetics.stockcollect.domain.service.DureeMaxRecettes
 import com.jdcosmetics.stockcollect.domain.service.FiltresRecettes
 import com.jdcosmetics.stockcollect.domain.service.JourneeRecettes
 import com.jdcosmetics.stockcollect.domain.service.Montants
@@ -118,6 +120,7 @@ object TagsRecettes {
     const val PERIODE_PRECEDENTE = "recettes_periode_precedente"
     const val PERIODE_SUIVANTE = "recettes_periode_suivante"
     const val PERIODE_LIBELLE = "recettes_periode_libelle"
+    const val HORS_LIMITE = "recettes_hors_limite"
     const val FEUILLE_PERIODE = "recettes_feuille_periode"
     const val RACCOURCI_PREFIXE = "recettes_raccourci_"
     const val CHAMP_DU = "recettes_champ_du"
@@ -351,6 +354,17 @@ private fun FiltresRecettes(
         modifier = Modifier.padding(horizontal = 16.dp),
     ) {
         SelecteurPeriode(etat, onOuvrirPeriode, onDecaler)
+        val horsLimite = etat.horsLimite
+        if (horsLimite != null) {
+            Text(
+                horsLimite,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .testTag(TagsRecettes.HORS_LIMITE),
+            )
+        }
         val refus = etat.refusPeriode
         if (refus != null) {
             MessageErreur(
@@ -475,12 +489,19 @@ private fun FeuillePeriode(
             val courant = etat.rapide
             PeriodeRapide.entries.forEach { rapide ->
                 val choisie = rapide == courant
+                // Un raccourci plus long que la limite réglée reste visible, désactivé, et dit pourquoi.
+                val refus = FiltresRecettes.refusRaccourci(rapide, etat.aujourdhui, etat.dureeMax)
+                val dates = FiltresRecettes.libellePeriode(rapide.periode(etat.aujourdhui), etat.aujourdhui, relatif = false)
+                val attenue = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 ListItem(
-                    headlineContent = { Text(rapide.libelle) },
+                    headlineContent = {
+                        Text(rapide.libelle, color = if (refus == null) Color.Unspecified else attenue)
+                    },
                     supportingContent = {
                         Text(
-                            FiltresRecettes.libellePeriode(rapide.periode(etat.aujourdhui), etat.aujourdhui, relatif = false),
+                            if (refus == null) dates else "$dates · $refus",
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (refus == null) Color.Unspecified else attenue,
                         )
                     },
                     trailingContent = if (choisie) {
@@ -490,7 +511,7 @@ private fun FeuillePeriode(
                     },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier
-                        .selectable(selected = choisie, role = Role.RadioButton) {
+                        .selectable(selected = choisie, enabled = refus == null, role = Role.RadioButton) {
                             fermerPuis { onRaccourci(rapide) }
                         }
                         .padding(horizontal = 8.dp)
@@ -502,6 +523,7 @@ private fun FeuillePeriode(
                 du = LocalDate.ofEpochDay(du),
                 au = LocalDate.ofEpochDay(au),
                 aujourdhui = etat.aujourdhui,
+                dureeMax = etat.dureeMax,
                 onDu = { du = it.toEpochDay() },
                 onAu = { au = it.toEpochDay() },
                 onAppliquer = {
@@ -524,6 +546,7 @@ internal fun DatesPrecises(
     du: LocalDate,
     au: LocalDate,
     aujourdhui: LocalDate,
+    dureeMax: DureeMaxRecettes,
     onDu: (LocalDate) -> Unit,
     onAu: (LocalDate) -> Unit,
     onAppliquer: () -> Unit,
@@ -534,7 +557,7 @@ internal fun DatesPrecises(
         "du" -> DialogueDate("Du", du, aujourdhui, onChoisir = { onDu(it); calendrier = null }, onFermer = { calendrier = null })
         "au" -> DialogueDate("Au", au, aujourdhui, onChoisir = { onAu(it); calendrier = null }, onFermer = { calendrier = null })
     }
-    val probleme = FiltresRecettes.validerDates(du, au, aujourdhui)
+    val probleme = FiltresRecettes.validerDates(du, au, aujourdhui, dureeMax)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = modifier.fillMaxWidth()) {
         Text(
             "Dates précises",
