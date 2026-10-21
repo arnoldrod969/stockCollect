@@ -34,19 +34,27 @@ sealed class ImportUiState {
      * a besoin du détail — il doit corriger le fichier source — alors qu'il n'avait jusqu'ici
      * qu'un message fugace sans aucune indication de ligne.
      */
-    data class Error(val message: String, val erreurs: List<String> = emptyList()) : ImportUiState()
+    data class Error(
+        val message: String,
+        val erreurs: List<String> = emptyList(),
+        /** Codes-barres écartés d'un import refusé : listés en entier eux aussi (TASK-21). */
+        val ecartes: List<String> = emptyList()
+    ) : ImportUiState()
 
     /**
      * Compte rendu d'une mise à jour depuis Nirgescom qui n'a rien écrit : déjà à jour, liste vide
      * conservée, ou refus du serveur. Toujours en dialogue : ces messages disent qui doit agir
      * (WiFi, clé, informatique) et ne tiennent pas dans une Snackbar. [ecartes] : codes-barres
      * dont l'article n'est pas au catalogue, listés en entier même quand rien n'a été écrit.
+     * [refus] : le serveur ou les données ont empêché la mise à jour (affiché comme une erreur),
+     * par opposition à « déjà à jour » ou « liste vide conservée », qui sont normaux.
      */
     data class Message(
         val titre: String,
         val message: String,
         val erreurs: List<String> = emptyList(),
-        val ecartes: List<String> = emptyList()
+        val ecartes: List<String> = emptyList(),
+        val refus: Boolean = false
     ) : ImportUiState()
 }
 
@@ -157,7 +165,7 @@ class ImportCatalogueViewModel @Inject constructor(
                 is AnalyseNirgescom.Echec -> {
                     oublierAnalyse()
                     _catalogueState.value = ImportUiState.Message(
-                        "Catalogue non mis à jour", analyse.message, analyse.erreurs
+                        "Catalogue non mis à jour", analyse.message, analyse.erreurs, refus = true
                     )
                 }
             }
@@ -214,7 +222,9 @@ class ImportCatalogueViewModel @Inject constructor(
             ImportUiState.Error(
                 result.messageErreur
                     ?: "L'import a échoué sans raison identifiable. Réessayez ; si cela se " +
-                    "reproduit, appelez le service informatique."
+                    "reproduit, appelez le service informatique.",
+                result.erreurs,
+                result.ecartes
             )
         }
     }
@@ -232,7 +242,9 @@ class ImportCatalogueViewModel @Inject constructor(
                 ImportUiState.Error(
                     result.messageErreur
                         ?: "L'import a échoué sans raison identifiable. Réessayez ; si cela se " +
-                        "reproduit, appelez le service informatique."
+                        "reproduit, appelez le service informatique.",
+                    result.erreurs,
+                    result.ecartes
                 )
             }
         }
@@ -258,7 +270,7 @@ class ImportCatalogueViewModel @Inject constructor(
                     "Codes-barres conservés", ImportNirgescom.MESSAGE_CODES_BARRES_VIDE
                 )
                 is ImportCodesBarresNirgescom.Echec -> ImportUiState.Message(
-                    "Codes-barres non mis à jour", r.message, r.erreurs, r.ecartes
+                    "Codes-barres non mis à jour", r.message, r.erreurs, r.ecartes, refus = true
                 )
             }
         }
