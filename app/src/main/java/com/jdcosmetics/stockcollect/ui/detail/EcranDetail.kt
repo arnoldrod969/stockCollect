@@ -464,7 +464,10 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(LARGEUR_LIBELLE),
             )
-            if (PresentationDetail.actionEnvoi(session).let { it == ActionEnvoi.Envoyer || it == ActionEnvoi.Renvoyer }) {
+            // Un brouillon abandonné ne partira jamais : « Pas encore envoyée » laisserait croire l'inverse.
+            if (!PresentationDetail.estAbandonnee(session) &&
+                PresentationDetail.actionEnvoi(session).let { it == ActionEnvoi.Envoyer || it == ActionEnvoi.Renvoyer }
+            ) {
                 PastilleEnvoi(session.statutSync)
             } else {
                 Text("Ne s'envoie pas", style = MaterialTheme.typography.bodyLarge)
