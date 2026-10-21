@@ -341,7 +341,7 @@ private fun ElementSession(session: SessionEntity, selectionne: Boolean, onClick
         }
         if (commande) {
             Text(
-                listOfNotNull(session.nomClient?.takeIf { it.isNotBlank() }, session.numDocument).joinToString(" · "),
+                listOfNotNull(session.nomClient?.takeIf { it.isNotBlank() }, session.numDocument).joinToString("\u00A0· "),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

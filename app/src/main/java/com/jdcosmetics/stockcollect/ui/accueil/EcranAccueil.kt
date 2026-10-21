@@ -333,7 +333,7 @@ private fun CarteSessionEnCours(enCours: SessionEnCours, onReprendre: () -> Unit
             val client = session.nomClient?.takeIf { it.isNotBlank() }
             if (session.typeOperation == TypeOperation.COMMANDE && client != null) {
                 Text(
-                    text = listOfNotNull(client, session.numDocument).joinToString(" · "),
+                    text = listOfNotNull(client, session.numDocument).joinToString("\u00A0· "),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

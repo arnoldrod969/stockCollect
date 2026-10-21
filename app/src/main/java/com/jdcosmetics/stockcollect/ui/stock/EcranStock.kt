@@ -299,10 +299,12 @@ fun OngletMonDepot(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             ) {
+                // Copie masquée : l'encadré ambre ci-dessous porte l'explication, pas de doublon ici.
+                val copieMasquee = etat != null && etat.nbLignes > 0 && !etat.valide
                 if (configure) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            description,
+                            if (copieMasquee) "Copie d'un autre dépôt" else description,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
@@ -333,7 +335,7 @@ fun OngletMonDepot(
                         TextButton(onClick = onConnexion) { Text("Régler") }
                     }
                 }
-                if (etat != null && etat.nbLignes > 0 && !etat.valide) {
+                if (copieMasquee) {
                     // Dépôt réglé changé : la copie est masquée (inconnu partout), pas effacée.
                     Surface(
                         // Avertissement, pas une erreur : l'ambre de prudence des statuts.

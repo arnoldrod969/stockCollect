@@ -416,7 +416,7 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
         )
         if (PresentationDetail.estCommande(session)) {
             LigneInfo("Client", session.nomClient.orEmpty())
-            LigneInfo("N° de pré-commande", session.numDocument.orEmpty(), selectionnable = true, chiffres = true)
+            LigneInfo("N° pré-commande", session.numDocument.orEmpty(), selectionnable = true, chiffres = true)
         }
         LigneInfo("Ouverte le", DateUtils.toDisplay(session.dateHeureDebut), chiffres = true)
         session.dateHeureCloture?.let { LigneInfo("Clôturée le", DateUtils.toDisplay(it), chiffres = true) }
@@ -454,7 +454,7 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
     }
 }
 
-/** Assez large pour « N° de pré-commande » sur une ligne. */
+/** Assez large pour « N° pré-commande » sur une ligne, téléphone comme tablette. */
 private val LARGEUR_LIBELLE = 164.dp
 
 @Composable
