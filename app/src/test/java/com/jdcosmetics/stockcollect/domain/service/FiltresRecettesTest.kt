@@ -277,4 +277,13 @@ class FiltresRecettesTest {
         assertEquals("CAISSE GARE", FiltresRecettes.libelleChoix(CaisseRecettes("", "CAISSE GARE")))
         assertEquals(RecettesEnLigne.LIBELLE_SANS_CODE, FiltresRecettes.libelleChoix(CaisseRecettes("", null)))
     }
+
+    @Test
+    fun libellePeriode_nonRelatif_ecritLaDate() {
+        val aujourdhui = java.time.LocalDate.of(2026, 10, 21)
+        assertEquals("Aujourd'hui", FiltresRecettes.libellePeriode(PeriodeRecettes(aujourdhui, aujourdhui), aujourdhui))
+        assertEquals("mer. 21 oct.", FiltresRecettes.libellePeriode(PeriodeRecettes(aujourdhui, aujourdhui), aujourdhui, relatif = false))
+        val hier = aujourdhui.minusDays(1)
+        assertEquals("mar. 20 oct.", FiltresRecettes.libellePeriode(PeriodeRecettes(hier, hier), aujourdhui, relatif = false))
+    }
 }

@@ -221,11 +221,30 @@ object RecettesEnLigne {
         )
     }
 
-    /** Les caisses présentes, une fois chacune, par libellé puis code. */
+    /**
+     * Ordre « naturel » des libellés : les nombres comparés comme des nombres, la casse ignorée.
+     * « CAISSE 2 » avant « CAISSE 10 » — l'ordre alphabétique brut donnait 1, 10, 2.
+     */
+    val ORDRE_NATUREL: Comparator<String> = Comparator { a, b ->
+        val morceauxA = MORCEAUX.findAll(a).map { it.value }.toList()
+        val morceauxB = MORCEAUX.findAll(b).map { it.value }.toList()
+        for (i in 0 until minOf(morceauxA.size, morceauxB.size)) {
+            val x = morceauxA[i]
+            val y = morceauxB[i]
+            val nx = x.toBigIntegerOrNull()
+            val ny = y.toBigIntegerOrNull()
+            val c = if (nx != null && ny != null) nx.compareTo(ny) else x.compareTo(y, ignoreCase = true)
+            if (c != 0) return@Comparator c
+        }
+        morceauxA.size.compareTo(morceauxB.size)
+    }
+    private val MORCEAUX = Regex("\\d+|\\D+")
+
+    /** Les caisses présentes, une fois chacune, par libellé (ordre naturel) puis code. */
     fun caisses(lignes: List<RecetteCaisse>): List<CaisseRecettes> =
         lignes.groupBy { it.codeCaisse }
             .map { (code, ls) -> CaisseRecettes(code, ls.firstNotNullOfOrNull { it.nomCaisse }) }
-            .sortedWith(compareBy<CaisseRecettes, String>(String.CASE_INSENSITIVE_ORDER) { it.libelle }.thenBy { it.code })
+            .sortedWith(compareBy(ORDRE_NATUREL) { it: CaisseRecettes -> it.libelle }.thenBy { it.code })
 
     /** Les lignes de la caisse [codeCaisse] (`null` : toutes), totalisées et groupées par jour. */
     fun selection(lignes: List<RecetteCaisse>, codeCaisse: String?): SelectionRecettes {
@@ -238,7 +257,7 @@ object RecettesEnLigne {
 
     /**
      * Une entrée par journée, la plus récente d'abord ; les journées illisibles à la fin, par
-     * texte. Dans une journée, les caisses par libellé puis code.
+     * texte. Dans une journée, les caisses par libellé (ordre naturel) puis code.
      */
     fun jours(lignes: List<RecetteCaisse>): List<JourneeRecettes> =
         lignes.groupBy { it.journee to (if (it.journee == null) it.journeeBrute else "") }
@@ -247,8 +266,7 @@ object RecettesEnLigne {
                     journee = cle.first,
                     journeeBrute = ls.first().journeeBrute,
                     caisses = ls.sortedWith(
-                        compareBy<RecetteCaisse, String>(String.CASE_INSENSITIVE_ORDER) { it.libelleCaisse }
-                            .thenBy { it.codeCaisse },
+                        compareBy(ORDRE_NATUREL) { it: RecetteCaisse -> it.libelleCaisse }.thenBy { it.codeCaisse },
                     ),
                     total = totaux(ls),
                 )

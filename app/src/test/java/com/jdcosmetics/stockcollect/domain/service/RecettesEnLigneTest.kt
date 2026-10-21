@@ -245,4 +245,10 @@ class RecettesEnLigneTest {
         assertEquals("0", FormatUtils.formatMontant(-0.2))
         assertEquals("250", FormatUtils.formatMontant(250.0))
     }
+
+    @Test
+    fun ordreNaturel_lesNombresSeComparentCommeDesNombres() {
+        val tries = listOf("CAISSE 10", "caisse 2", "CAISSE 1", "CAISSE B", "CAISSE A 3").sortedWith(RecettesEnLigne.ORDRE_NATUREL)
+        assertEquals(listOf("CAISSE 1", "caisse 2", "CAISSE 10", "CAISSE A 3", "CAISSE B"), tries)
+    }
 }

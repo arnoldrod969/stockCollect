@@ -110,14 +110,15 @@ object FiltresRecettes {
     /**
      * Libellé du sélecteur : « Aujourd'hui », « Hier », « mer. 15 oct. », « 15 – 21 oct. »,
      * « 28 sept. – 4 oct. », « Septembre » pour un mois entier. L'année n'est écrite que hors de
-     * l'année en cours.
+     * l'année en cours. [relatif] à `false` écrit toujours la date (« mer. 21 oct. ») : sous les
+     * raccourcis « Aujourd'hui » / « Hier », répéter le mot n'apprendrait rien.
      */
-    fun libellePeriode(periode: PeriodeRecettes, aujourdhui: LocalDate): String {
+    fun libellePeriode(periode: PeriodeRecettes, aujourdhui: LocalDate, relatif: Boolean = true): String {
         val (du, au) = periode
         if (du == au) {
-            return when (du) {
-                aujourdhui -> "Aujourd'hui"
-                aujourdhui.minusDays(1) -> "Hier"
+            return when {
+                relatif && du == aujourdhui -> "Aujourd'hui"
+                relatif && du == aujourdhui.minusDays(1) -> "Hier"
                 else -> "${FORMAT_JOUR_SEMAINE.format(du)} ${jourMois(du)}${annee(du, aujourdhui)}"
             }
         }

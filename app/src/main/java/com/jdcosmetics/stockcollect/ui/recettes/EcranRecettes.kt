@@ -479,7 +479,7 @@ private fun FeuillePeriode(
                     headlineContent = { Text(rapide.libelle) },
                     supportingContent = {
                         Text(
-                            FiltresRecettes.libellePeriode(rapide.periode(etat.aujourdhui), etat.aujourdhui),
+                            FiltresRecettes.libellePeriode(rapide.periode(etat.aujourdhui), etat.aujourdhui, relatif = false),
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         )
                     },
