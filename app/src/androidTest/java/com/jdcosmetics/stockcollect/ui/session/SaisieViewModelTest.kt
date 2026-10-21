@@ -150,7 +150,9 @@ class SaisieViewModelTest {
         surThreadPrincipal { vm.chargerSessionExistante(a) }
         val stock = vm.stockLignes.attendre { it.size == 2 }
 
-        assertTrue(stock.getValue("P1"), stock.getValue("P1").startsWith("Stock Nirgescom : 12"))
+        // Libellé court sur la ligne ; la date de la copie n'est affichée qu'une fois, au-dessus.
+        assertEquals("Stock 12", stock.getValue("P1"))
+        assertTrue(vm.dateStockLignes.value.orEmpty(), vm.dateStockLignes.value.orEmpty().startsWith("Stock Nirgescom au 25/09"))
         // Pas de ligne de stock : inconnu, jamais 0.
         assertEquals("Stock inconnu", stock.getValue("P2"))
     }
