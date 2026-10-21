@@ -1,0 +1,635 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-21T10:57:24+00:00",
+  "title": "Design System: StockCollect",
+  "extensions": {
+    "colorMeta": {
+      "bandeau-bleu-jd": {
+        "role": "primary",
+        "displayName": "Bleu JD de bandeau",
+        "tonalRamp": [
+          "#00264B",
+          "#003C70",
+          "#005398",
+          "#2C6CB3",
+          "#5993DC",
+          "#8ABBFF",
+          "#BCD6FF",
+          "#EBF1FF"
+        ],
+        "note": "primary clair, ton 40 ; généré par SchemaCouleurs depuis la couleur source (défaut #185FA5) ; valeur du préréglage Bleu JD"
+      },
+      "sur-bandeau": {
+        "role": "primary",
+        "displayName": "Texte du bandeau",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "onPrimary clair"
+      },
+      "conteneur-bleu-jd": {
+        "role": "primary",
+        "displayName": "Ciel de conteneur",
+        "tonalRamp": [
+          "#00264B",
+          "#003C70",
+          "#005398",
+          "#2C6CB3",
+          "#5993DC",
+          "#8ABBFF",
+          "#BCD6FF",
+          "#EBF1FF"
+        ],
+        "note": "primaryContainer clair, ton 90 ; généré par SchemaCouleurs depuis la couleur source (défaut #185FA5) ; valeur du préréglage Bleu JD"
+      },
+      "sur-conteneur-bleu-jd": {
+        "role": "primary",
+        "displayName": "Texte sur ciel",
+        "tonalRamp": [
+          "#00264B",
+          "#003C70",
+          "#005398",
+          "#2C6CB3",
+          "#5993DC",
+          "#8ABBFF",
+          "#BCD6FF",
+          "#EBF1FF"
+        ],
+        "note": "onPrimaryContainer clair"
+      },
+      "bandeau-sombre": {
+        "role": "primary",
+        "displayName": "Bleu JD de bandeau, sombre",
+        "tonalRamp": [
+          "#00264B",
+          "#003C70",
+          "#005398",
+          "#2C6CB3",
+          "#5993DC",
+          "#8ABBFF",
+          "#BCD6FF",
+          "#EBF1FF"
+        ],
+        "note": "primaryContainer sombre, ton 30 ; généré par SchemaCouleurs depuis la couleur source (défaut #185FA5) ; valeur du préréglage Bleu JD"
+      },
+      "sur-bandeau-sombre": {
+        "role": "primary",
+        "displayName": "Texte du bandeau sombre",
+        "tonalRamp": [
+          "#00264B",
+          "#003C70",
+          "#005398",
+          "#2C6CB3",
+          "#5993DC",
+          "#8ABBFF",
+          "#BCD6FF",
+          "#EBF1FF"
+        ],
+        "note": "onPrimaryContainer sombre"
+      },
+      "conteneur-secondaire": {
+        "role": "secondary",
+        "displayName": "Ciel secondaire",
+        "tonalRamp": [
+          "#00264B",
+          "#003C70",
+          "#005398",
+          "#2C6CB3",
+          "#5993DC",
+          "#8ABBFF",
+          "#BCD6FF",
+          "#EBF1FF"
+        ],
+        "note": "secondaryContainer clair"
+      },
+      "surface-papier": {
+        "role": "neutral",
+        "displayName": "Papier bleuté",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "surface-conteneur-bas": {
+        "role": "neutral",
+        "displayName": "Conteneur bas",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "surface-conteneur-haut": {
+        "role": "neutral",
+        "displayName": "Conteneur haut",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "surface-conteneur-plus-haut": {
+        "role": "neutral",
+        "displayName": "Conteneur le plus haut",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "encre": {
+        "role": "neutral",
+        "displayName": "Encre",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "encre-secondaire": {
+        "role": "neutral",
+        "displayName": "Encre secondaire",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "contour": {
+        "role": "neutral",
+        "displayName": "Contour",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "contour-discret": {
+        "role": "neutral",
+        "displayName": "Contour discret",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "surface-sombre": {
+        "role": "neutral",
+        "displayName": "Surface sombre",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "encre-sombre": {
+        "role": "neutral",
+        "displayName": "Encre sombre",
+        "tonalRamp": [
+          "#23262B",
+          "#393B41",
+          "#505258",
+          "#686A70",
+          "#8F9096",
+          "#B7B8BF",
+          "#D3D4DA",
+          "#EFF0F7"
+        ],
+        "note": "neutre teinté de la source (chroma / 8)"
+      },
+      "erreur": {
+        "role": "error",
+        "displayName": "Rouge erreur",
+        "tonalRamp": [
+          "#540003",
+          "#771411",
+          "#972C25",
+          "#B8443A",
+          "#E9685C",
+          "#FF9F94",
+          "#FFC7C0",
+          "#FFEDEA"
+        ],
+        "note": "colorScheme.error"
+      },
+      "conteneur-erreur": {
+        "role": "error",
+        "displayName": "Conteneur erreur",
+        "tonalRamp": [
+          "#540003",
+          "#771411",
+          "#972C25",
+          "#B8443A",
+          "#E9685C",
+          "#FF9F94",
+          "#FFC7C0",
+          "#FFEDEA"
+        ],
+        "note": "colorScheme.errorContainer"
+      },
+      "statut-brouillon-ambre": {
+        "role": "status",
+        "displayName": "Ambre brouillon",
+        "tonalRamp": [
+          "#362100",
+          "#533500",
+          "#724A00",
+          "#926000",
+          "#C28417",
+          "#F0AC3F",
+          "#FFCC85",
+          "#FFEEDC"
+        ],
+        "note": "palette fixe, indépendante de la couleur source ; sombre (conteneur / texte) #624000 / #FFDDB2"
+      },
+      "sur-statut-brouillon-ambre": {
+        "role": "status",
+        "displayName": "Texte ambre brouillon",
+        "tonalRamp": [
+          "#362100",
+          "#533500",
+          "#724A00",
+          "#926000",
+          "#C28417",
+          "#F0AC3F",
+          "#FFCC85",
+          "#FFEEDC"
+        ]
+      },
+      "statut-cloturee-bleu": {
+        "role": "status",
+        "displayName": "Bleu clôturée",
+        "tonalRamp": [
+          "#00264D",
+          "#043C71",
+          "#28538A",
+          "#436CA4",
+          "#6B92CD",
+          "#93BAF8",
+          "#BED6FF",
+          "#EBF1FF"
+        ],
+        "note": "palette fixe, indépendante de la couleur source ; sombre (conteneur / texte) #19477D / #D5E3FF"
+      },
+      "sur-statut-cloturee-bleu": {
+        "role": "status",
+        "displayName": "Texte bleu clôturée",
+        "tonalRamp": [
+          "#00264D",
+          "#043C71",
+          "#28538A",
+          "#436CA4",
+          "#6B92CD",
+          "#93BAF8",
+          "#BED6FF",
+          "#EBF1FF"
+        ]
+      },
+      "statut-exportee-ardoise": {
+        "role": "status",
+        "displayName": "Ardoise exportée",
+        "tonalRamp": [
+          "#1A282E",
+          "#303D44",
+          "#47545C",
+          "#5F6D74",
+          "#85939B",
+          "#ADBBC3",
+          "#C8D6DF",
+          "#E5F3FC"
+        ],
+        "note": "palette fixe, indépendante de la couleur source ; sombre (conteneur / texte) #3B4950 / #D6E5EE"
+      },
+      "sur-statut-exportee-ardoise": {
+        "role": "status",
+        "displayName": "Texte ardoise exportée",
+        "tonalRamp": [
+          "#1A282E",
+          "#303D44",
+          "#47545C",
+          "#5F6D74",
+          "#85939B",
+          "#ADBBC3",
+          "#C8D6DF",
+          "#E5F3FC"
+        ]
+      },
+      "statut-envoyee-vert": {
+        "role": "status",
+        "displayName": "Vert envoyée",
+        "tonalRamp": [
+          "#002D05",
+          "#114514",
+          "#2A5D29",
+          "#43763F",
+          "#689E62",
+          "#8FC787",
+          "#AAE3A0",
+          "#C9FFBE"
+        ],
+        "note": "palette fixe, indépendante de la couleur source ; sombre (conteneur / texte) #1E511E / #B8F1AD"
+      },
+      "sur-statut-envoyee-vert": {
+        "role": "status",
+        "displayName": "Texte vert envoyée",
+        "tonalRamp": [
+          "#002D05",
+          "#114514",
+          "#2A5D29",
+          "#43763F",
+          "#689E62",
+          "#8FC787",
+          "#AAE3A0",
+          "#C9FFBE"
+        ]
+      },
+      "statut-echec-rouge": {
+        "role": "status",
+        "displayName": "Rouge échec",
+        "tonalRamp": [
+          "#540003",
+          "#771411",
+          "#972C25",
+          "#B8443A",
+          "#E9685C",
+          "#FF9F94",
+          "#FFC7C0",
+          "#FFEDEA"
+        ],
+        "note": "palette fixe, indépendante de la couleur source ; sombre (conteneur / texte) #87201B / #FFDAD6"
+      },
+      "sur-statut-echec-rouge": {
+        "role": "status",
+        "displayName": "Texte rouge échec",
+        "tonalRamp": [
+          "#540003",
+          "#771411",
+          "#972C25",
+          "#B8443A",
+          "#E9685C",
+          "#FF9F94",
+          "#FFC7C0",
+          "#FFEDEA"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "chiffre-cle": {
+        "displayName": "Chiffre clé",
+        "purpose": "Grand nombre du bandeau et quantité du stepper Grande, tabulaire (displaySmall SemiBold + tnum)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titres de dialogue et d'états vides."
+      },
+      "title": {
+        "displayName": "Titre",
+        "purpose": "Titre du bandeau ; quantité du stepper de ligne."
+      },
+      "title-small": {
+        "displayName": "Titre de section",
+        "purpose": "Titres de section des formulaires, en primary."
+      },
+      "body": {
+        "displayName": "Corps",
+        "purpose": "Noms d'articles et texte courant, un cran au-dessus de Material."
+      },
+      "body-small": {
+        "displayName": "Corps petit",
+        "purpose": "Ligne « code · Stock N » et prix, tabulaire."
+      },
+      "label": {
+        "displayName": "Libellé",
+        "purpose": "Boutons, badge +1."
+      },
+      "label-medium": {
+        "displayName": "Libellé de pastille",
+        "purpose": "Pastilles de statut."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ressort",
+        "value": "spring(dampingRatio = 1, stiffness = StiffnessMediumLow)",
+        "purpose": "Défaut pour tout déplacement ou changement de taille, interruptible."
+      },
+      {
+        "name": "ressort-feuille",
+        "value": "spring(dampingRatio = 0.85, stiffness = StiffnessMediumLow)",
+        "purpose": "Seulement les feuilles lâchées au geste."
+      },
+      {
+        "name": "fondu-court",
+        "value": "120ms",
+        "purpose": "Remplacement quand « Supprimer les animations » est actif ; sinon coupe nette (snap)."
+      },
+      {
+        "name": "fade-through",
+        "value": "sortie 90ms FastOutSlowIn, entrée 210ms LinearOutSlowIn retardée de 90ms",
+        "purpose": "Entre les quatre destinations principales."
+      },
+      {
+        "name": "mise-en-evidence-scan",
+        "value": "1200ms",
+        "purpose": "Durée de la teinte primaryContainer et du badge +1 après un scan."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "rail-deux-volets",
+        "value": "600dp"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bandeau d'en-tête",
+      "kind": "custom",
+      "refersTo": "bandeau-entete",
+      "description": "Le seul geste identitaire : bandeau plein primary, titre, contexte, chiffre clé.",
+      "html": "<header class=\"ds-bandeau\"><div class=\"ds-bandeau-rang\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-label=\"Retour\"><path d=\"M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z\"/></svg><div><div class=\"ds-bandeau-titre\">Inventaire</div><div class=\"ds-bandeau-ctx\">DEPOT DEMO CENTRE · Brouillon</div></div></div><div class=\"ds-chiffre\"><span class=\"ds-chiffre-v\">8</span><span class=\"ds-chiffre-l\">articles</span><span class=\"ds-chiffre-v\">75,5</span><span class=\"ds-chiffre-l\">unités</span></div></header>",
+      "css": ".ds-bandeau{background:#1960A6;color:#fff;font-family:Roboto,sans-serif;padding:0 4px 20px 16px}.ds-bandeau-rang{display:flex;align-items:center;gap:16px;min-height:64px}.ds-bandeau-titre{font-size:22px;line-height:28px;font-weight:600}.ds-bandeau-ctx{font-size:15px;line-height:21px;opacity:.86}.ds-chiffre{display:flex;align-items:baseline;gap:10px;margin-top:4px}.ds-chiffre-v{font-size:36px;line-height:44px;font-weight:600;font-variant-numeric:tabular-nums}.ds-chiffre-l{font-size:18px;font-weight:500;opacity:.86;margin-right:14px}"
+    },
+    {
+      "name": "Bouton plein",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "L'acte suivant de l'écran, un seul par écran.",
+      "html": "<button class=\"ds-btn-plein\">Envoyer à Nirgescom</button>",
+      "css": ".ds-btn-plein{background:#1960A6;color:#fff;border:none;border-radius:9999px;min-height:48px;padding:0 24px;font:500 15px/20px Roboto,sans-serif;letter-spacing:.1px;cursor:pointer;transition:filter .15s}.ds-btn-plein:hover{filter:brightness(1.08)}.ds-btn-plein:focus-visible{outline:2px solid #001C39;outline-offset:2px}.ds-btn-plein:active{filter:brightness(.92)}"
+    },
+    {
+      "name": "Bouton tonal",
+      "kind": "button",
+      "refersTo": "button-tonal",
+      "description": "Secondaire ou répétition : Tout envoyer, Renvoyer.",
+      "html": "<button class=\"ds-btn-tonal\">Tout envoyer</button>",
+      "css": ".ds-btn-tonal{background:#D4E3FF;color:#001C39;border:none;border-radius:9999px;min-height:48px;padding:0 24px;font:500 15px/20px Roboto,sans-serif;cursor:pointer}.ds-btn-tonal:hover{filter:brightness(.97)}.ds-btn-tonal:focus-visible{outline:2px solid #1960A6;outline-offset:2px}"
+    },
+    {
+      "name": "Bouton outlined",
+      "kind": "button",
+      "refersTo": "button-outlined",
+      "description": "L'alternative : Exporter en CSV, Nouvelle session.",
+      "html": "<button class=\"ds-btn-contour\">Exporter en CSV</button>",
+      "css": ".ds-btn-contour{background:transparent;color:#1960A6;border:1px solid #727782;border-radius:9999px;min-height:48px;padding:0 24px;font:500 15px/20px Roboto,sans-serif;cursor:pointer}.ds-btn-contour:hover{background:rgba(25,96,166,.08)}.ds-btn-contour:focus-visible{outline:2px solid #1960A6;outline-offset:2px}"
+    },
+    {
+      "name": "Pastilles de statut",
+      "kind": "chip",
+      "refersTo": "pastille-brouillon",
+      "description": "Une teinte fixe par sens, libellé toujours présent.",
+      "html": "<div class=\"ds-pastilles\"><span class=\"ds-p ds-p-br\">Brouillon</span><span class=\"ds-p ds-p-cl\">Clôturée</span><span class=\"ds-p ds-p-ex\">Exportée</span><span class=\"ds-p ds-p-ok\">Envoyée à Nirgescom</span><span class=\"ds-p ds-p-er\">Envoi échoué</span><span class=\"ds-p ds-p-ne\">Pas encore envoyée</span></div>",
+      "css": ".ds-pastilles{display:flex;flex-wrap:wrap;gap:8px}.ds-p{border-radius:8px;padding:4px 10px;font:500 13px/18px Roboto,sans-serif;letter-spacing:.4px}.ds-p-br{background:#FFDDB2;color:#533500}.ds-p-cl{background:#D5E3FF;color:#043C71}.ds-p-ex{background:#D6E5EE;color:#303D44}.ds-p-ok{background:#B8F1AD;color:#114514}.ds-p-er{background:#FFDAD6;color:#771411}.ds-p-ne{background:#E1E2E9;color:#191C20}"
+    },
+    {
+      "name": "Ligne de saisie scannée",
+      "kind": "custom",
+      "refersTo": "ligne-saisie-scannee",
+      "description": "Ligne après scan : primaryContainer, badge +1, stepper 48 dp à 16 dp du bord.",
+      "html": "<div class=\"ds-ligne\"><div class=\"ds-ligne-txt\"><div class=\"ds-ligne-nom\">Crème hydratante Aloe 50ML</div><div class=\"ds-ligne-sec\">1000001 · Stock 16</div></div><span class=\"ds-plus1\">+1</span><button class=\"ds-rond\" aria-label=\"Retirer 1\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M19 13H5v-2h14v2z\"/></svg></button><span class=\"ds-qte\">15</span><button class=\"ds-rond\" aria-label=\"Ajouter 1\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z\"/></svg></button></div>",
+      "css": ".ds-ligne{display:flex;align-items:center;gap:8px;min-height:72px;padding:8px 16px;background:#D4E3FF;color:#001C39;font-family:Roboto,sans-serif}.ds-ligne-txt{flex:1}.ds-ligne-nom{font-size:17px;line-height:24px;font-weight:500}.ds-ligne-sec{font-size:13px;line-height:18px;opacity:.8;font-variant-numeric:tabular-nums}.ds-plus1{background:#1960A6;color:#fff;border-radius:8px;padding:2px 8px;font:500 15px/20px Roboto,sans-serif}.ds-rond{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;border:none;background:#F8F9FF;color:#001C39;cursor:pointer}.ds-rond:hover{filter:brightness(.96)}.ds-rond:focus-visible{outline:2px solid #1960A6;outline-offset:2px}.ds-qte{min-width:64px;text-align:center;font-size:22px;line-height:28px;font-weight:600;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Champ de recherche",
+      "kind": "input",
+      "refersTo": "champ-recherche",
+      "description": "Recherche par nom ou code, pilule pleine.",
+      "html": "<label class=\"ds-recherche\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M15.5 14h-.79l-.28-.27A6.47 6.47 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z\"/></svg><input placeholder=\"Rechercher par nom ou code\"></label>",
+      "css": ".ds-recherche{display:flex;align-items:center;gap:12px;background:#E7E8EE;color:#424751;border-radius:9999px;min-height:56px;padding:0 16px}.ds-recherche input{flex:1;border:none;background:transparent;font:400 17px/24px Roboto,sans-serif;color:#191C20;outline:none}.ds-recherche:focus-within{box-shadow:inset 0 0 0 2px #1960A6}"
+    },
+    {
+      "name": "Barre de navigation",
+      "kind": "nav",
+      "refersTo": "button-text",
+      "description": "Quatre destinations principales en bas sur téléphone ; NavigationRail à partir de 600 dp.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-i ds-actif\"><span class=\"ds-ind\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z\"/></svg></span>Accueil</a><a class=\"ds-nav-i\"><span class=\"ds-ind\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><path d=\"M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z\"/></svg></span>Sessions</a><a class=\"ds-nav-i\"><span class=\"ds-ind\"></span>Stock</a><a class=\"ds-nav-i\"><span class=\"ds-ind\"></span>Réglages</a></nav>",
+      "css": ".ds-nav{display:flex;background:#EDEDF4;height:80px;font:500 12px/16px Roboto,sans-serif}.ds-nav-i{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#424751;cursor:pointer}.ds-ind{display:flex;align-items:center;justify-content:center;width:64px;height:32px;border-radius:16px}.ds-actif{color:#191C20}.ds-actif .ds-ind{background:#D4E3FF;color:#001C39}.ds-nav-i:hover .ds-ind{background:rgba(25,96,166,.08)}.ds-nav-i:focus-visible{outline:2px solid #1960A6}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Le registre de quai",
+    "overview": "StockCollect est Material 3 joué droit, au niveau des bonnes apps Android, avec **un seul geste identitaire** : le bandeau d'en-tête plein, dans la couleur de marque choisie par l'utilisateur, qui monte jusque sous la barre d'état et porte le titre, une ligne de contexte (dépôt, statut, client) et le chiffre clé de l'écran en grand. Tout le reste est du Material 3 sans surcharge : surfaces tonales générées depuis la couleur source, Roboto, cartes et listes sobres, boutons à forme pleine arrondie.\n\nLa densité vise la lecture à bout de bras, debout, en lumière d'entrepôt, souvent une main occupée : échelle typographique un cran au-dessus de Material pour le corps et les libellés, cibles de 48 dp partout, chiffres tabulaires pour toute quantité ou tout prix. Le comptage domine : une ligne scannée remonte, se teinte et dit « +1 » au même instant que le bip et la vibration.\n\nLa couleur sert à dire un état, jamais à décorer. Les statuts ont une palette fixe, indépendante de la couleur de marque, pour qu'un brouillon reste ambre et un échec rouge sur toutes les tablettes. Le direction contract refuse l'écran gris à accent unique et le tableau de bord de tuiles ; le build les évite.",
+    "keyCharacteristics": [
+      "Un bandeau plein `primary` (clair) / `primaryContainer` (sombre), seule surface saturée de grande taille.",
+      "Schéma de couleurs entièrement généré depuis une couleur source (défaut Bleu JD `#185FA5`), clair et sombre.",
+      "Palette de statuts fixe, une teinte par sens, toujours accompagnée d'un libellé.",
+      "Au plus un bouton plein par écran, pour l'acte suivant.",
+      "Chiffres tabulaires, formatage français à l'écran, formatage CSV séparé.",
+      "Mouvement en ressorts critiquement amortis, respect de « Supprimer les animations »."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning, One Tint Rule",
+        "body": "Chaque statut a sa teinte, et une teinte n'a qu'un sens : le vert ne signifie qu'« arrivé dans Nirgescom » (ou une réussite), le rouge que l'erreur, l'ambre que « en cours / attention ». Jamais une teinte de statut en décoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Tertiary Rule",
+        "body": "`tertiary` et `tertiaryContainer` ne sont utilisés nulle part : générés à +60° de la source, ils virent au rose depuis le bleu JD et n'ont aucun sens dans l'app.",
+        "section": "colors"
+      },
+      {
+        "name": "The Generated Scheme Rule",
+        "body": "Aucun écran ne code une couleur en dur : tout rôle vient de `MaterialTheme.colorScheme` (généré par `SchemaCouleurs` depuis la couleur source) ou de `StockCollectTheme.couleursStatut`. Seul `SchemaCouleurs.kt` touche aux utilitaires `@RestrictTo` de Material.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Toute quantité, tout prix, tout compteur affiché porte `tnum`, pour que les colonnes ne dansent pas pendant le comptage.",
+        "section": "typography"
+      },
+      {
+        "name": "The Two Formatters Rule",
+        "body": "L'écran formate en français (`FormatUtils.formatQuantiteAffichage` : « 15 », « 1,25 » ; `formatPrix` : « 1 500 FCFA ») ; le CSV et l'API gardent `formatQuantite` (« 12.0 », « 1.25 »). Les deux ne se mélangent jamais.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tonal Not Shadow Rule",
+        "body": "Pour détacher une carte, changer de conteneur tonal, jamais ajouter une ombre.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** poser chaque écran sous un `BandeauEntete` avec un titre, une ligne de contexte et, s'il existe, le chiffre clé de l'écran en `ChiffreCle`.",
+      "**Do** lire les couleurs dans `MaterialTheme.colorScheme` et `StockCollectTheme.couleursStatut`, pour suivre la couleur source et le mode sombre.",
+      "**Do** réserver le bouton plein à l'acte suivant de l'écran, un seul par écran ; tonal pour répéter, outlined pour l'alternative, text pour revenir.",
+      "**Do** accompagner toute couleur de statut de son libellé.",
+      "**Do** formater les nombres affichés avec `formatQuantiteAffichage` / `formatPrix` et `tnum`.",
+      "**Do** animer avec `MouvementStockCollect.ressort()` et prévoir la coupe nette ou le fondu de 120 ms sous `LocalAnimationsReduites`.",
+      "**Do** garder des cibles ≥ 48 dp et passer au rail et aux deux volets à partir de 600 dp."
+    ],
+    "donts": [
+      "**Don't** utiliser `tertiary` / `tertiaryContainer` (rose depuis le bleu JD).",
+      "**Don't** réutiliser une teinte de statut pour un autre sens : le vert n'est qu'« envoyée » ou réussite, le rouge que l'erreur.",
+      "**Don't** mettre plus d'un bouton plein dans un écran.",
+      "**Don't** ajouter une ombre pour détacher une surface ; changer de conteneur tonal.",
+      "**Don't** afficher une quantité formatée pour le CSV (« 12.0 ») à l'écran, ni l'inverse.",
+      "**Don't** introduire un emoji ou un glyphe Unicode comme icône : copier le tracé Material manquant dans `IconesStockCollect.kt`.",
+      "**Don't** étaler `primary` sombre (ton 80) sur le bandeau en mode sombre."
+    ]
+  }
+}
