@@ -295,8 +295,58 @@ class MigrationTest {
         }
     }
 
+    /**
+     * 5 → 6 (TASK-33.2) : `sessions.emplacement_id`, nullable. Une session Odoo non envoyée
+     * d'avant la connexion par compte garde tout, sans emplacement : l'envoi la refusera plutôt
+     * que d'en inventer un.
+     */
     @Test
-    fun migration1vers5_enchainee() {
+    fun migration5vers6_sessionsIntactes_sansEmplacement() {
+        helper.createDatabase(nomBase, 5).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, date_heure_cloture, statut,
+                     lieu, nb_lignes, uuid_session, statut_sync, nb_tentatives, catalogue)
+                VALUES (1, 'INVENTAIRE', '2026-11-12T09:00:00', '2026-11-12T10:00:00',
+                        'CLOTUREE', 'WH/STOCK', 1, '2fa48e44-b49f-42dc-bd1b-133a72e1f3a4',
+                        'ECHEC_SYNC', 2, 'ODOO')
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO lignes_collecte (id_ligne, id_session, code_produit, nom_produit_snap,
+                                             quantite, date_saisie, id_produit_odoo, lot)
+                VALUES (3, 1, 'P01', 'ARTICLE UN', 2.0, '2026-11-12T09:10:00', 4512, 'L2026-11')
+                """.trimIndent()
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(nomBase, 6, true, MIGRATION_5_6)
+
+        db.query("SELECT catalogue, statut_sync, nb_tentatives, lieu, emplacement_id FROM sessions").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("ODOO", c.getString(0))
+            assertEquals("ECHEC_SYNC", c.getString(1))
+            assertEquals(2, c.getInt(2))
+            assertEquals("WH/STOCK", c.getString(3))
+            assertTrue(c.isNull(4))
+        }
+        db.query("SELECT id_produit_odoo, lot, quantite FROM lignes_collecte WHERE id_ligne = 3").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(4512L, c.getLong(0))
+            assertEquals("L2026-11", c.getString(1))
+            assertEquals(2.0, c.getDouble(2), 0.0)
+        }
+        db.execSQL("UPDATE sessions SET emplacement_id = 8 WHERE id_session = 1")
+        db.query("SELECT emplacement_id FROM sessions").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(8L, c.getLong(0))
+        }
+    }
+
+    @Test
+    fun migration1vers6_enchainee() {
         helper.createDatabase(nomBase, 1).use { db ->
             db.execSQL(
                 """
@@ -306,7 +356,7 @@ class MigrationTest {
                 """.trimIndent()
             )
         }
-        val db = helper.runMigrationsAndValidate(nomBase, 5, true, *MIGRATIONS)
+        val db = helper.runMigrationsAndValidate(nomBase, 6, true, *MIGRATIONS)
         db.query("SELECT catalogue FROM sessions WHERE id_session = 1").use { c ->
             assertTrue(c.moveToFirst())
             assertEquals("NIRGESCOM", c.getString(0))

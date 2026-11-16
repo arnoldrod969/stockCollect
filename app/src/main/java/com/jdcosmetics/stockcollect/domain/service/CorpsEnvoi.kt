@@ -59,7 +59,11 @@ object CorpsEnvoi {
                     ligne.lot?.let { put("lot", it) }
                 }
             }
-        )
+        ).apply {
+            // Session Odoo comptée avec un compte Odoo (TASK-33.2) : l'emplacement choisi alors.
+            // Absent d'une session Nirgescom, dont le corps ne change pas.
+            session.emplacementId?.let { put("emplacement_id", it) }
+        }
     }
 
     /**

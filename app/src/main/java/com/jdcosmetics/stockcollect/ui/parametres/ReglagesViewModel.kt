@@ -8,6 +8,7 @@ import com.jdcosmetics.stockcollect.data.db.dao.ArtCodebarreDao
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.prefs.PreferencesRecettes
+import com.jdcosmetics.stockcollect.domain.service.ConnexionOdooService
 import com.jdcosmetics.stockcollect.domain.service.DureeMaxRecettes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -21,6 +22,8 @@ import javax.inject.Inject
  * @property tablette identifiant de la tablette, `""` si aucun.
  * @property dernierImport date ISO du dernier import du catalogue, `null` si jamais.
  * @property dureeMaxRecettes durée maximale d'une consultation des recettes (TASK-28).
+ * @property modeOdoo connexion par compte Odoo (TASK-33.2) : les sections Compte Odoo et
+ *   Emplacement remplacent la connexion à Nirgescom.
  */
 data class ResumeReglages(
     val connexionReglee: Boolean = false,
@@ -31,6 +34,10 @@ data class ResumeReglages(
     val nbCodesBarres: Int = 0,
     val dernierImport: String? = null,
     val dureeMaxRecettes: DureeMaxRecettes = DureeMaxRecettes.PAR_DEFAUT,
+    val modeOdoo: Boolean = false,
+    val utilisateurOdoo: String = "",
+    val loginOdoo: String = "",
+    val entrepotOdoo: String = "",
 )
 
 /**
@@ -44,13 +51,19 @@ class ReglagesViewModel @Inject constructor(
     private val articleDao: ArticleDao,
     private val artCodebarreDao: ArtCodebarreDao,
     private val preferencesRecettes: PreferencesRecettes,
+    private val connexionOdoo: ConnexionOdooService,
 ) : ViewModel() {
 
     private val _resume = MutableLiveData(ResumeReglages())
     val resume: LiveData<ResumeReglages> = _resume
 
     init {
-        rafraichir()
+        // Relu aussi à chaque changement d'étape de connexion (TASK-33.2) : un emplacement
+        // choisi par-dessus cet écran, ou une déconnexion. Le premier état reçu fait la lecture
+        // initiale.
+        viewModelScope.launch {
+            parametres.etapeConnexion.collect { rafraichir() }
+        }
     }
 
     fun rafraichir() {
@@ -64,8 +77,20 @@ class ReglagesViewModel @Inject constructor(
                 nbCodesBarres = artCodebarreDao.count(),
                 dernierImport = articleDao.getLastImportDate(),
                 dureeMaxRecettes = preferencesRecettes.dureeMax(),
+                modeOdoo = parametres.modeOdoo,
+                utilisateurOdoo = parametres.utilisateurOdooNom,
+                loginOdoo = parametres.utilisateurOdooLogin,
+                entrepotOdoo = parametres.entrepotOdooNom,
             )
         }
+    }
+
+    /** Rouvre le choix de l'emplacement, par-dessus l'app ; « Annuler » y garde l'actuel. */
+    fun changerEmplacementOdoo() = connexionOdoo.changerEmplacement()
+
+    /** La porte de connexion s'affiche d'elle-même ; les sessions restent sur la tablette. */
+    fun deconnecterOdoo() {
+        viewModelScope.launch { connexionOdoo.deconnecter() }
     }
 
     /** Écrit la durée maximale des recettes ; l'écran Recettes la relit à son retour au premier plan. */

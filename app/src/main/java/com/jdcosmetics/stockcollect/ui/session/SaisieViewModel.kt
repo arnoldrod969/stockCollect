@@ -239,7 +239,9 @@ class SaisieViewModel @Inject constructor(
                         identifiantTablette = parametres.identifiantTablette
                     )
                 } else {
-                    repository.creerSession(typeOperation, lieu, observations, catalogue)
+                    // L'emplacement Odoo choisi, figé avec la session (TASK-33.2).
+                    val emplacementId = if (catalogue == Catalogue.ODOO) parametres.emplacementOdooId else null
+                    repository.creerSession(typeOperation, lieu, observations, catalogue, emplacementId)
                 }
                 reprendre(id)
             } catch (e: Exception) {

@@ -41,7 +41,7 @@ object ImportOdoo {
 
     const val MESSAGE_CATALOGUE_VIDE =
         "Le serveur Odoo n'a renvoyé aucun article. Le catalogue de la tablette est conservé tel " +
-            "quel. Vérifiez le dépôt de la clé d'API auprès du service informatique."
+            "quel. Prévenez le service informatique."
 
     fun preparer(distants: List<ArticleOdooDistant>, dateImport: String): CatalogueOdooPrepare {
         val articles = LinkedHashMap<Long, ArticleOdooEntity>()
@@ -87,9 +87,16 @@ class ImportOdooService @Inject constructor(
     private val articleOdooDao: ArticleOdooDao
 ) {
 
-    suspend fun importerCatalogue(): ImportCatalogueOdoo {
+    /**
+     * [emplacementId] : l'emplacement dont viennent les lots, par défaut celui choisi. Le choix
+     * d'un emplacement passe le nouveau avant de l'enregistrer (TASK-33.2) : l'ETag du serveur
+     * dépend de l'emplacement, un autre emplacement redonne donc le catalogue complet.
+     */
+    suspend fun importerCatalogue(
+        emplacementId: Long? = parametres.emplacementOdooId,
+    ): ImportCatalogueOdoo {
         val etag = if (articleOdooDao.count() > 0) parametres.etagCatalogueOdoo.orEmpty() else ""
-        return when (val resultat = client.recupererCatalogueOdoo(etag)) {
+        return when (val resultat = client.recupererCatalogueOdoo(etag, emplacementId)) {
             is ResultatReferentiel.Ok -> {
                 val prepare = ImportOdoo.preparer(resultat.donnees, DateUtils.nowIso())
                 if (prepare.articles.isEmpty()) {

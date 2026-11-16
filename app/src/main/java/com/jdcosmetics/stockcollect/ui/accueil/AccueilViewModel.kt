@@ -53,6 +53,8 @@ data class EnvoiGroupe(
 data class EtatAccueil(
     val charge: Boolean = false,
     val magasinLibelle: String = "",
+    /** Le compte Odoo connecté, `""` hors mode Odoo (TASK-33.2). */
+    val utilisateur: String = "",
     val envoiConfigure: Boolean = false,
     /**
      * Adresse et clé d'API réglées : les consultations en ligne (recettes des caisses) sont
@@ -94,7 +96,12 @@ class AccueilViewModel @Inject constructor(
                 _etat.update { it.copy(aEnvoyer = ResumeAccueil.sessionsAEnvoyer(sessions)) }
             }
         }
-        rafraichir()
+        // Relu aussi quand la porte de connexion Odoo se ferme (TASK-33.2) : l'emplacement et
+        // son catalogue arrivent sans que l'Accueil quitte le premier plan. Le premier état
+        // reçu fait la lecture initiale.
+        viewModelScope.launch {
+            parametres.etapeConnexion.collect { rafraichir() }
+        }
     }
 
     /**
@@ -106,6 +113,7 @@ class AccueilViewModel @Inject constructor(
         _etat.update {
             it.copy(
                 magasinLibelle = parametres.magasinLibelle,
+                utilisateur = if (parametres.modeOdoo) parametres.utilisateurOdooNom else "",
                 envoiConfigure = parametres.estConfigure,
                 consultationConfiguree = parametres.urlApi.isNotBlank() && parametres.cleApi.isNotBlank(),
             )

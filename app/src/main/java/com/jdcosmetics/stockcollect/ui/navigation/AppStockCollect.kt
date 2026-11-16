@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -48,7 +49,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -60,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavHostController
@@ -69,7 +76,11 @@ import androidx.navigation.compose.rememberNavController
 import com.jdcosmetics.stockcollect.ui.accueil.grapheAccueil
 import com.jdcosmetics.stockcollect.ui.composants.BandeauDefaults
 import com.jdcosmetics.stockcollect.ui.composants.LocalAnimationsReduites
+import com.jdcosmetics.stockcollect.ui.composants.LocalScansMaterielsActifs
 import com.jdcosmetics.stockcollect.ui.composants.lireAnimationsReduites
+import com.jdcosmetics.stockcollect.domain.service.EtapeConnexion
+import com.jdcosmetics.stockcollect.ui.connexion.ConnexionOdooViewModel
+import com.jdcosmetics.stockcollect.ui.connexion.PorteConnexionOdoo
 import com.jdcosmetics.stockcollect.ui.historique.grapheSessions
 import com.jdcosmetics.stockcollect.ui.parametres.grapheReglagesEtStock
 import com.jdcosmetics.stockcollect.ui.session.grapheSession
@@ -107,6 +118,10 @@ private const val LARGEUR_RAIL_DP = 600
  * - Fournit [LocalAnimationsReduites] (relu à chaque retour au premier plan) et règle les icônes
  *   des barres système sur la teinte du bandeau.
  *
+ * En mode Odoo, la [PorteConnexionOdoo] couvre le tout tant que la tablette n'est pas connectée
+ * avec un emplacement choisi (TASK-33.2). La navigation dessous ne reçoit alors ni toucher, ni
+ * focus clavier, ni scan de douchette ([LocalScansMaterielsActifs]).
+ *
  * Le `NavHost` n'appelle que quatre fonctions, chacune dans son propre fichier : [grapheAccueil],
  * [grapheSession], [grapheSessions], [grapheReglagesEtStock].
  */
@@ -121,6 +136,10 @@ fun AppStockCollect(
 
     IconesBarresSysteme()
 
+    val porte: ConnexionOdooViewModel = hiltViewModel()
+    val etape by porte.etape.collectAsStateWithLifecycle()
+    val porteAffichee = etape != EtapeConnexion.PRETE
+
     val entree by nav.currentBackStackEntryAsState()
     val destination = entree?.destination
     val afficherNavigation = destination == null || Routes.estPrincipale(destination.route)
@@ -134,10 +153,17 @@ fun AppStockCollect(
         else -> WindowInsets.navigationBars
     }
 
-    CompositionLocalProvider(LocalAnimationsReduites provides reduites) {
+    CompositionLocalProvider(
+        LocalAnimationsReduites provides reduites,
+        LocalScansMaterielsActifs provides !porteAffichee,
+    ) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = modifier.fillMaxSize()) {
             Box {
-                Row(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier
+                        .fillMaxSize()
+                        .sousLaPorte(porteAffichee),
+                ) {
                     if (rail && afficherNavigation) {
                         // La bande sous la barre d'état, au-dessus du rail, prend la couleur du
                         // bandeau des écrans : le haut de l'écran reste d'une seule teinte (et
@@ -178,6 +204,8 @@ fun AppStockCollect(
                         }
                     }
                 }
+                // Mode Odoo : connexion et choix de l'emplacement par-dessus la navigation (TASK-33.2).
+                PorteConnexionOdoo(porte)
             }
         }
     }
@@ -217,6 +245,17 @@ private fun RailNavigation(destination: NavDestination?, nav: NavHostController)
         }
     }
 }
+
+/**
+ * La navigation recouverte par la porte de connexion : la porte arrête déjà les touchers, ceci
+ * en écarte aussi le focus clavier (une douchette tape Entrée, qui cliquerait un bouton caché)
+ * et TalkBack.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.sousLaPorte(couverte: Boolean): Modifier =
+    focusProperties { if (couverte) enter = { FocusRequester.Cancel } }
+        .focusGroup()
+        .then(if (couverte) Modifier.clearAndSetSemantics {} else Modifier)
 
 private fun NavDestination?.estDans(route: String): Boolean =
     this?.hierarchy?.any { it.route == route } == true

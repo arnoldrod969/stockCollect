@@ -369,12 +369,116 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
 
     /**
      * `GET /catalog` d'**odoo-api** (TASK-32) : même route, mêmes codes HTTP et même ETag que
-     * [recupererCatalogue], articles décodés avec leurs champs Odoo.
+     * [recupererCatalogue], articles décodés avec leurs champs Odoo. Avec [emplacementId]
+     * (connexion par compte, TASK-33.2), les lots sont ceux de cet emplacement.
      */
-    suspend fun recupererCatalogueOdoo(etag: String): ResultatReferentiel<List<ArticleOdooDistant>> =
-        recupererReferentiel(CHEMIN_CATALOGUE, etag) { lecteur ->
+    suspend fun recupererCatalogueOdoo(
+        etag: String,
+        emplacementId: Long? = parametres.emplacementOdooId,
+    ): ResultatReferentiel<List<ArticleOdooDistant>> =
+        recupererReferentiel(ReponsesConnexion.cheminCatalogue(emplacementId), etag) { lecteur ->
             lireTableau(lecteur, "articles") { lireArticleOdoo(it) }
         }
+
+    /**
+     * `GET /entrepots` d'odoo-api (TASK-33.2) : les entrepôts autorisés pour le compte connecté,
+     * avec leurs emplacements internes. Jamais d'`ETag` : la liste est relue à chaque choix.
+     */
+    suspend fun recupererEntrepots(): ResultatReferentiel<List<EntrepotDistant>> =
+        recupererReferentiel(CHEMIN_ENTREPOTS, "") { lecteur ->
+            lireTableau(lecteur, "entrepots") { lireEntrepot(it) }
+        }
+
+    /**
+     * `POST /connexion` d'odoo-api (TASK-33.2) : le compte Odoo du magasinier contre un jeton.
+     *
+     * Le mot de passe ne fait que traverser cet appel : il n'est ni gardé, ni journalisé, ni
+     * repris dans un message d'erreur.
+     */
+    suspend fun connecter(
+        urlRacine: String,
+        login: String,
+        motDePasse: String,
+        tablette: String,
+    ): ResultatConnexion = withContext(Dispatchers.IO) {
+        val url = try {
+            URL(ReponsesNirgescom.url(urlRacine, CHEMIN_CONNEXION))
+        } catch (e: MalformedURLException) {
+            return@withContext ResultatConnexion.UrlInvalide(
+                "Adresse illisible. Attendu : http://192.168.1.10:8000"
+            )
+        }
+        val corps = JSONObject().apply {
+            put("login", login)
+            put("mot_de_passe", motDePasse)
+            put("tablette", tablette.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+        }
+
+        var connexion: HttpURLConnection? = null
+        try {
+            connexion = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = DELAI_MS
+                // Odoo vérifie le mot de passe puis odoo-api relit le compte : plusieurs appels.
+                readTimeout = DELAI_CONNEXION_MS
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+            connexion.outputStream.bufferedWriter().use { it.write(corps.toString()) }
+
+            val code = connexion.responseCode
+            val texte = lireCorps(connexion, code)
+            val ouverte = if (code == HttpURLConnection.HTTP_OK) lireConnexion(texte) else null
+            ReponsesConnexion.connexion(code, lireDetail(texte), ouverte)
+        } catch (e: SocketTimeoutException) {
+            ResultatConnexion.Injoignable("Pas de réponse après ${DELAI_CONNEXION_MS / 1000} s.")
+        } catch (e: IOException) {
+            ResultatConnexion.Injoignable(e.message ?: "Serveur injoignable.")
+        } finally {
+            connexion?.disconnect()
+        }
+    }
+
+    /**
+     * `POST /deconnexion` : le jeton ne servira plus côté serveur. Au mieux : sans réseau, la
+     * tablette l'oublie quand même, et il expirera de lui-même.
+     */
+    suspend fun deconnecter(): Boolean = withContext(Dispatchers.IO) {
+        val jeton = parametres.jetonActif ?: return@withContext false
+        var connexion: HttpURLConnection? = null
+        try {
+            connexion = (URL(ReponsesNirgescom.url(parametres.urlApi, CHEMIN_DECONNEXION))
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = DELAI_MS
+                readTimeout = DELAI_MS
+                setRequestProperty(EN_TETE_JETON, PREFIXE_JETON + jeton)
+            }
+            connexion.responseCode == HttpURLConnection.HTTP_OK
+        } catch (e: IOException) {
+            false
+        } finally {
+            connexion?.disconnect()
+        }
+    }
+
+    /** `null` sur un corps illisible ou sans jeton : [ReponsesConnexion.connexion] le refuse. */
+    private fun lireConnexion(corps: String): ConnexionDistante? = try {
+        val objet = JSONObject(corps)
+        val utilisateur = objet.getJSONObject("utilisateur")
+        val jeton = objet.getString("jeton")
+        if (jeton.isBlank()) null else ConnexionDistante(
+            jeton = jeton,
+            expireLe = if (objet.isNull("expire_le")) null else objet.optString("expire_le").takeIf { it.isNotBlank() },
+            utilisateur = UtilisateurOdooDistant(
+                id = utilisateur.getLong("id"),
+                login = utilisateur.getString("login"),
+                nom = utilisateur.optString("nom").ifBlank { utilisateur.getString("login") },
+            ),
+        )
+    } catch (e: org.json.JSONException) {
+        null
+    }
 
     /** `GET /codes-barres` — la correspondance code-barres secondaire → code produit (SPEC §8). */
     suspend fun recupererCodesBarres(etag: String): ResultatReferentiel<List<CodeBarreDistant>> =
@@ -463,11 +567,12 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
                 // La requête du catalogue prend déjà ~2 s côté base (mesure SPEC), avant le
                 // transfert de plusieurs milliers d'articles sur le WiFi du magasin.
                 readTimeout = DELAI_REFERENTIEL_MS
-                setRequestProperty(EN_TETE_CLE, parametres.cleApi)
+                authentifier()
                 setRequestProperty("Accept", "application/json")
                 if (etag.isNotBlank()) setRequestProperty("If-None-Match", etag)
             }
             val code = connexion.responseCode
+            signalerRefus(code)
 
             if (code == HttpURLConnection.HTTP_OK) {
                 val donnees = connexion.inputStream.use { flux ->
@@ -593,6 +698,59 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         return textes
     }
 
+    private fun lireEntrepot(lecteur: JsonReader): EntrepotDistant {
+        var id: Long? = null
+        var code: String? = null
+        var nom: String? = null
+        var principal: Long? = null
+        var emplacements: List<EmplacementDistant> = emptyList()
+        lecteur.beginObject()
+        while (lecteur.hasNext()) {
+            when (lecteur.nextName()) {
+                "id" -> id = lireNombre(lecteur)?.toLong()
+                "code" -> code = lireTexte(lecteur)
+                "nom" -> nom = lireTexte(lecteur)
+                "emplacement_principal_id" -> principal = lireNombre(lecteur)?.toLong()
+                "emplacements" -> emplacements = lireEmplacements(lecteur)
+                else -> lecteur.skipValue()
+            }
+        }
+        lecteur.endObject()
+        // Un entrepôt sans id ni code est illisible : decoderFlux en fait une réponse inattendue.
+        return EntrepotDistant(
+            id = id ?: throw IllegalStateException("entrepot sans id"),
+            code = code ?: throw IllegalStateException("entrepot sans code"),
+            nom = nom ?: code,
+            emplacementPrincipalId = principal,
+            emplacements = emplacements,
+        )
+    }
+
+    private fun lireEmplacements(lecteur: JsonReader): List<EmplacementDistant> {
+        if (lecteur.peek() != JsonToken.BEGIN_ARRAY) {
+            lecteur.skipValue()
+            return emptyList()
+        }
+        val liste = ArrayList<EmplacementDistant>()
+        lecteur.beginArray()
+        while (lecteur.hasNext()) {
+            var id: Long? = null
+            var nom: String? = null
+            lecteur.beginObject()
+            while (lecteur.hasNext()) {
+                when (lecteur.nextName()) {
+                    "id" -> id = lireNombre(lecteur)?.toLong()
+                    "nom" -> nom = lireTexte(lecteur)
+                    else -> lecteur.skipValue()
+                }
+            }
+            lecteur.endObject()
+            if (id != null && nom != null) liste.add(EmplacementDistant(id, nom))
+        }
+        lecteur.endArray()
+        return liste
+    }
+
     private fun lireCodeBarre(lecteur: JsonReader): CodeBarreDistant {
         var codeBarre: String? = null
         var codeProduit: String? = null
@@ -650,12 +808,13 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
                 // de temps pour répondre que pour un simple GET.
                 readTimeout = DELAI_ENVOI_MS
                 doOutput = true
-                setRequestProperty(EN_TETE_CLE, parametres.cleApi)
+                authentifier()
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
             connexion.outputStream.bufferedWriter().use { it.write(corps.toString()) }
 
             val code = connexion.responseCode
+            signalerRefus(code)
             val texte = lireCorps(connexion, code)
             val recap = if (code == HttpURLConnection.HTTP_CREATED) lireRecapitulatif(texte) else null
 
@@ -699,9 +858,10 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
                 requestMethod = "GET"
                 connectTimeout = DELAI_MS
                 readTimeout = DELAI_MS
-                setRequestProperty(EN_TETE_CLE, parametres.cleApi)
+                authentifier()
             }
             val code = connexion.responseCode
+            signalerRefus(code)
             val texte = lireCorps(connexion, code)
             val etat = if (code == HttpURLConnection.HTTP_OK) lireEtat(texte) else null
 
@@ -732,6 +892,30 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         )
     } catch (e: org.json.JSONException) {
         null
+    }
+
+    /**
+     * L'en-tête d'authentification : le jeton du compte Odoo connecté (`Authorization: Bearer`),
+     * sinon la clé d'API, comme avant la connexion par compte.
+     */
+    private fun HttpURLConnection.authentifier() {
+        val jeton = parametres.jetonActif
+        if (jeton != null) {
+            setRequestProperty(EN_TETE_JETON, PREFIXE_JETON + jeton)
+        } else {
+            setRequestProperty(EN_TETE_CLE, parametres.cleApi)
+        }
+    }
+
+    /**
+     * Un `401` sur une requête faite avec le jeton veut dire qu'il a expiré ou été révoqué : la
+     * tablette l'oublie, et la racine de l'interface redemande la connexion. Les sessions, elles,
+     * restent sur la tablette.
+     */
+    private fun signalerRefus(code: Int) {
+        if (code == HttpURLConnection.HTTP_UNAUTHORIZED && parametres.jetonActif != null) {
+            parametres.oublierJeton(expiree = true)
+        }
     }
 
     /** Les erreurs (≥ 400) arrivent par `errorStream`, pas par `inputStream`. */
@@ -770,6 +954,14 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         const val CHEMIN_CATALOGUE = "/api/catalog"
         const val CHEMIN_CODES_BARRES = "/api/codes-barres"
         const val EN_TETE_CLE = "X-Api-Key"
+        const val CHEMIN_CONNEXION = "/api/connexion"
+        const val CHEMIN_DECONNEXION = "/api/deconnexion"
+        const val CHEMIN_ENTREPOTS = "/api/entrepots"
+        const val EN_TETE_JETON = "Authorization"
+        const val PREFIXE_JETON = "Bearer "
+
+        /** Connexion : Odoo vérifie le mot de passe, odoo-api relit le compte et ses entrepôts. */
+        const val DELAI_CONNEXION_MS = 30_000
 
         /** Catalogue et codes-barres : requête lourde côté base, puis un gros transfert. */
         const val DELAI_REFERENTIEL_MS = 60_000

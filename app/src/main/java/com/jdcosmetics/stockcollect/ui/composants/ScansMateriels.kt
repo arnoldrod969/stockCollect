@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -60,9 +61,16 @@ fun rememberScannerMateriel(): ScannerMateriel? {
 }
 
 /**
+ * Faux tant qu'un écran couvre la navigation (la porte de connexion Odoo, TASK-33.2) : les écrans
+ * cachés dessous restent `RESUMED`, mais ne doivent pas recevoir de scans qu'on ne verrait pas.
+ */
+val LocalScansMaterielsActifs = staticCompositionLocalOf { true }
+
+/**
  * Reçoit les codes des douchettes (scanners en mode clavier) **tant que ce composable est affiché
  * et que sa destination est au premier plan** (`RESUMED`) : dans un `NavHost`, l'écran recouvert
- * ou en cours de sortie n'en reçoit plus. Un code lu quand aucun écran n'écoute est perdu, voulu
+ * ou en cours de sortie n'en reçoit plus, ni l'écran couvert par la porte de connexion
+ * ([LocalScansMaterielsActifs]). Un code lu quand aucun écran n'écoute est perdu, voulu
  * (pas de scan fantôme appliqué plus tard à la mauvaise session).
  *
  * Passer chaque code au même chemin que la caméra (`ApercuCamera(onCode = …)`). Quand un champ de
@@ -74,6 +82,7 @@ fun rememberScannerMateriel(): ScannerMateriel? {
  */
 @Composable
 fun CollecterScansMateriels(onIllisible: (() -> Unit)? = null, onCode: (String) -> Unit) {
+    if (!LocalScansMaterielsActifs.current) return
     val scanner = rememberScannerMateriel() ?: return
     val onCodeCourant by rememberUpdatedState(onCode)
     val onIllisibleCourant by rememberUpdatedState(onIllisible)

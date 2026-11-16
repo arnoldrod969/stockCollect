@@ -36,6 +36,15 @@ object ResumeAccueil {
     /** Libellé du chiffre clé du bandeau : « session à envoyer » (0 ou 1), « sessions à envoyer ». */
     fun libelleChiffreCle(nombre: Int): String = if (nombre < 2) "session à envoyer" else "sessions à envoyer"
 
+    /**
+     * Sous-titre du bandeau : le dépôt (ou l'emplacement Odoo) et, connecté avec un compte Odoo,
+     * le nom du magasinier (TASK-33.2) — « WH/MAGASIN CENTRAL PF · Awa Diallo ».
+     */
+    fun sousTitre(magasinLibelle: String, utilisateur: String): String =
+        listOf(magasinLibelle.ifBlank { "Aucun dépôt réglé" }, utilisateur)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+
     /** « Inventaire · 18/10/2026 », « Pré-commande · Mme A. Diallo ». */
     fun titreSession(session: SessionEntity): String {
         val type = TypeOperation.label(session.typeOperation)

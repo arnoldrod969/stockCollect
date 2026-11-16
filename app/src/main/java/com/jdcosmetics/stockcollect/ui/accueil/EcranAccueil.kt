@@ -167,7 +167,7 @@ internal fun ContenuAccueil(
                     modifier = Modifier.testTag(TagsAccueil.CHIFFRE_A_ENVOYER),
                 )
             }
-            val sousTitre = etat.magasinLibelle.ifBlank { "Aucun dépôt réglé" }
+            val sousTitre = ResumeAccueil.sousTitre(etat.magasinLibelle, etat.utilisateur)
             BandeauEntete(
                 titre = "StockCollect",
                 sousTitre = sousTitre,

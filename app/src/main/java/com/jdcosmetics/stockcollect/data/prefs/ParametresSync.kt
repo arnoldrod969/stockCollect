@@ -3,7 +3,15 @@ package com.jdcosmetics.stockcollect.data.prefs
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import com.jdcosmetics.stockcollect.data.remote.ConnexionDistante
+import com.jdcosmetics.stockcollect.domain.service.ConnexionOdoo
+import com.jdcosmetics.stockcollect.domain.service.EtapeConnexion
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,7 +36,10 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
     /** Racine de l'API, sans le `/api` final — il est ajouté par le client. */
     var urlApi: String
         get() = prefs.getString(CLE_URL, "").orEmpty()
-        set(valeur) = prefs.edit().putString(CLE_URL, valeur.trim().trimEnd('/')).apply()
+        set(valeur) {
+            prefs.edit().putString(CLE_URL, valeur.trim().trimEnd('/')).apply()
+            publierEtape()
+        }
 
     var cleApi: String
         get() = prefs.getString(CLE_API, "").orEmpty()
@@ -43,7 +54,7 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
      * retrouver l'un à partir de l'autre supposerait que le cache soit toujours peuplé.
      */
     var magasinCode: String
-        get() = prefs.getString(CLE_MAGASIN_CODE, "").orEmpty()
+        get() = if (modeOdoo) entrepotOdooCode else prefs.getString(CLE_MAGASIN_CODE, "").orEmpty()
         set(valeur) = prefs.edit().putString(CLE_MAGASIN_CODE, valeur.trim()).apply()
 
     /**
@@ -52,7 +63,7 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
      * liste venue du serveur plutôt qu'une saisie libre.
      */
     var magasinLibelle: String
-        get() = prefs.getString(CLE_MAGASIN_LIBELLE, "").orEmpty()
+        get() = if (modeOdoo) emplacementOdooNom else prefs.getString(CLE_MAGASIN_LIBELLE, "").orEmpty()
         set(valeur) = prefs.edit().putString(CLE_MAGASIN_LIBELLE, valeur.trim()).apply()
 
     /**
@@ -149,7 +160,156 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
             .putString(CLE_SYSTEME_URL, url.trim().trimEnd('/'))
             .putString(CLE_SYSTEME, systeme)
             .apply()
+        publierEtape()
     }
+
+    /** Le serveur réglé est odoo-api : connexion par compte Odoo, catalogue Odoo (TASK-33.2). */
+    val modeOdoo: Boolean
+        get() = systemeServeur == Catalogue.ODOO
+
+    // ---- Connexion par compte Odoo (TASK-33.2) ----
+    //
+    // Le mot de passe n'est jamais écrit ici, ni nulle part sur la tablette : il ne sert qu'à
+    // l'appel POST /connexion. Seul le jeton rendu par odoo-api est gardé, avec sa date
+    // d'expiration, le compte (pour l'afficher) et l'emplacement choisi.
+    //
+    // En mode Odoo, magasinLibelle et magasinCode rendent l'emplacement et l'entrepôt choisis :
+    // la session en garde l'instantané dans `lieu`, comme le dépôt Nirgescom. Les réglages
+    // Nirgescom restent dans leurs propres clés, intacts.
+
+    val jetonOdoo: String
+        get() = prefs.getString(CLE_JETON, "").orEmpty()
+
+    val jetonExpireLe: String
+        get() = prefs.getString(CLE_JETON_EXPIRE, "").orEmpty()
+
+    val utilisateurOdooLogin: String
+        get() = prefs.getString(CLE_UTILISATEUR_LOGIN, "").orEmpty()
+
+    val utilisateurOdooNom: String
+        get() = prefs.getString(CLE_UTILISATEUR_NOM, "").orEmpty()
+
+    val entrepotOdooCode: String
+        get() = prefs.getString(CLE_ENTREPOT_CODE, "").orEmpty()
+
+    val entrepotOdooNom: String
+        get() = prefs.getString(CLE_ENTREPOT_NOM, "").orEmpty()
+
+    /** L'emplacement Odoo choisi (`stock.location`), `null` tant qu'aucun ne l'est. */
+    val emplacementOdooId: Long?
+        get() = if (prefs.contains(CLE_EMPLACEMENT_ID)) prefs.getLong(CLE_EMPLACEMENT_ID, 0L) else null
+
+    val emplacementOdooNom: String
+        get() = prefs.getString(CLE_EMPLACEMENT_NOM, "").orEmpty()
+
+    /**
+     * Le jeton à envoyer en `Authorization: Bearer`, `null` hors mode Odoo ou sans connexion :
+     * la clé d'API part alors comme avant.
+     */
+    val jetonActif: String?
+        get() = jetonOdoo.takeIf { modeOdoo && it.isNotBlank() }
+
+    /** Le nom qui accompagne un envoi : le compte Odoo connecté, sinon l'identifiant tablette. */
+    val utilisateurEnvoi: String
+        get() = if (modeOdoo) utilisateurOdooNom else identifiantTablette
+
+    /** Le nom de la tablette dans les journaux d'odoo-api : son identifiant, sinon son modèle. */
+    val tabletteConnexion: String
+        get() = identifiantTablette.ifBlank { Build.MODEL.orEmpty() }
+
+    /**
+     * Ouvre la connexion rendue par `POST /connexion` sur [url] : le serveur est désormais Odoo.
+     * Un autre compte que le précédent repart sans emplacement : il n'a peut-être pas les mêmes
+     * entrepôts.
+     */
+    fun ouvrirConnexionOdoo(url: String, connexion: ConnexionDistante) {
+        val urlPropre = url.trim().trimEnd('/')
+        val autreCompte = connexion.utilisateur.login != utilisateurOdooLogin
+        prefs.edit().apply {
+            putString(CLE_URL, urlPropre)
+            putString(CLE_SYSTEME_URL, urlPropre)
+            putString(CLE_SYSTEME, Catalogue.ODOO)
+            putString(CLE_JETON, connexion.jeton)
+            putString(CLE_JETON_EXPIRE, connexion.expireLe.orEmpty())
+            putString(CLE_UTILISATEUR_LOGIN, connexion.utilisateur.login)
+            putString(CLE_UTILISATEUR_NOM, connexion.utilisateur.nom)
+            remove(CLE_CONNEXION_EXPIREE)
+            if (autreCompte) {
+                remove(CLE_ENTREPOT_CODE)
+                remove(CLE_ENTREPOT_NOM)
+                remove(CLE_EMPLACEMENT_ID)
+                remove(CLE_EMPLACEMENT_NOM)
+            }
+        }.apply()
+        publierEtape()
+    }
+
+    fun choisirEmplacementOdoo(entrepotCode: String, entrepotNom: String, emplacementId: Long, emplacementNom: String) {
+        prefs.edit()
+            .putString(CLE_ENTREPOT_CODE, entrepotCode)
+            .putString(CLE_ENTREPOT_NOM, entrepotNom)
+            .putLong(CLE_EMPLACEMENT_ID, emplacementId)
+            .putString(CLE_EMPLACEMENT_NOM, emplacementNom)
+            .apply()
+        changementEmplacementDemande = false
+        publierEtape()
+    }
+
+    /**
+     * Le jeton ne sert plus : déconnexion, ou `401` du serveur (expiré, révoqué). Le compte et
+     * l'emplacement sont gardés pour reprendre au même endroit ; les sessions ne sont pas touchées.
+     * [expiree] : c'est le serveur qui n'en veut plus — l'écran de connexion le dira.
+     */
+    fun oublierJeton(expiree: Boolean = false) {
+        prefs.edit()
+            .remove(CLE_JETON)
+            .remove(CLE_JETON_EXPIRE)
+            .putBoolean(CLE_CONNEXION_EXPIREE, expiree)
+            .apply()
+        publierEtape()
+    }
+
+    /**
+     * La connexion a pris fin sans déconnexion : refusée par le serveur (`401`), ou échue à
+     * l'horloge de la tablette.
+     */
+    val connexionExpiree: Boolean
+        get() = prefs.getBoolean(CLE_CONNEXION_EXPIREE, false) ||
+            (jetonOdoo.isNotBlank() && !ConnexionOdoo.jetonValide(jetonOdoo, jetonExpireLe, LocalDateTime.now()))
+
+    /** Rouvre le choix de l'emplacement sans perdre l'actuel, gardé si on annule. */
+    fun demanderChangementEmplacement() {
+        changementEmplacementDemande = true
+        publierEtape()
+    }
+
+    fun annulerChangementEmplacement() {
+        changementEmplacementDemande = false
+        publierEtape()
+    }
+
+    /** En mémoire seulement : relancer l'app ramène à l'emplacement en vigueur. */
+    private var changementEmplacementDemande = false
+
+    private val _etapeConnexion = MutableStateFlow(calculerEtape())
+
+    /** L'étape de connexion, observée par la racine de l'interface. */
+    val etapeConnexion: StateFlow<EtapeConnexion> = _etapeConnexion.asStateFlow()
+
+    /** À rappeler au retour au premier plan : le jeton a pu expirer entre-temps. */
+    fun publierEtape() {
+        _etapeConnexion.value = calculerEtape()
+    }
+
+    private fun calculerEtape(): EtapeConnexion = ConnexionOdoo.etape(
+        urlApi = urlApi,
+        systeme = systemeServeur,
+        jeton = jetonOdoo,
+        expireLe = jetonExpireLe,
+        emplacementId = emplacementOdooId,
+        changementDemande = changementEmplacementDemande,
+        maintenant = LocalDateTime.now(),
+    )
 
     /** ETag du dernier catalogue Odoo écrit dans `articles_odoo` (séparé de celui de Nirgescom). */
     var etagCatalogueOdoo: String?
@@ -159,9 +319,14 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
     /**
      * Sans ces trois-là, aucun envoi n'est possible. L'identifiant tablette reste optionnel pour un
      * inventaire ; la création d'une pré-commande l'exige (`NumeroDocument.problemeReglages`).
+     * En mode Odoo : l'adresse, un jeton et un emplacement choisi.
      */
     val estConfigure: Boolean
-        get() = urlApi.isNotBlank() && cleApi.isNotBlank() && magasinCode.isNotBlank()
+        get() = if (modeOdoo) {
+            urlApi.isNotBlank() && jetonOdoo.isNotBlank() && emplacementOdooId != null
+        } else {
+            urlApi.isNotBlank() && cleApi.isNotBlank() && magasinCode.isNotBlank()
+        }
 
     private companion object {
         const val FICHIER = "parametres_sync"
@@ -180,5 +345,14 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         const val CLE_SYSTEME = "systeme_serveur"
         const val CLE_SYSTEME_URL = "systeme_serveur_url"
         const val CLE_ETAG_CATALOGUE_ODOO = "etag_catalogue_odoo"
+        const val CLE_JETON = "odoo_jeton"
+        const val CLE_JETON_EXPIRE = "odoo_jeton_expire_le"
+        const val CLE_CONNEXION_EXPIREE = "odoo_connexion_expiree"
+        const val CLE_UTILISATEUR_LOGIN = "odoo_utilisateur_login"
+        const val CLE_UTILISATEUR_NOM = "odoo_utilisateur_nom"
+        const val CLE_ENTREPOT_CODE = "odoo_entrepot_code"
+        const val CLE_ENTREPOT_NOM = "odoo_entrepot_nom"
+        const val CLE_EMPLACEMENT_ID = "odoo_emplacement_id"
+        const val CLE_EMPLACEMENT_NOM = "odoo_emplacement_nom"
     }
 }

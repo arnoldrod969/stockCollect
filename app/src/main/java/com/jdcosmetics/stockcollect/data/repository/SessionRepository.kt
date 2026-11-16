@@ -44,7 +44,8 @@ class SessionRepository @Inject constructor(
         typeOperation: String,
         lieu: String?,
         observations: String?,
-        catalogue: String = Catalogue.NIRGESCOM
+        catalogue: String = Catalogue.NIRGESCOM,
+        emplacementId: Long? = null
     ): Long {
         val session = SessionEntity(
             typeOperation = typeOperation,
@@ -53,7 +54,8 @@ class SessionRepository @Inject constructor(
             lieu = lieu,
             observations = observations,
             uuidSession = UUID.randomUUID().toString(),
-            catalogue = catalogue
+            catalogue = catalogue,
+            emplacementId = emplacementId
         )
         return sessionDao.insert(session)
     }

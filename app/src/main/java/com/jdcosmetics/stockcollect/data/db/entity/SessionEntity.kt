@@ -98,7 +98,18 @@ data class SessionEntity(
      * Nirgescom qu'à nirgescom-api. Les sessions d'avant la version 5 sont Nirgescom.
      */
     @ColumnInfo(name = "catalogue", defaultValue = "'NIRGESCOM'")
-    val catalogue: String = Catalogue.NIRGESCOM
+    val catalogue: String = Catalogue.NIRGESCOM,
+
+    // ---- Connexion par compte Odoo (ajouté en version 6, TASK-33.2) ----
+
+    /**
+     * L'emplacement Odoo (`stock.location`) choisi quand la session a été créée, figé comme
+     * `lieu` (qui en garde le nom) : la session s'envoie à cet emplacement même si la tablette
+     * en a changé depuis. Null pour une session Nirgescom, et pour une session Odoo d'avant la
+     * connexion par compte.
+     */
+    @ColumnInfo(name = "emplacement_id")
+    val emplacementId: Long? = null
 )
 
 /**

@@ -73,6 +73,21 @@ class CorpsEnvoiTest {
     }
 
     @Test
+    fun `session Odoo comptee avec un compte - l'emplacement part en plus, rien d'autre ne change`() {
+        val sansEmplacement = CorpsEnvoi.construire(
+            session(TypeOperation.INVENTAIRE), uuid, "Awa Diallo",
+            listOf(ligne("9501101370104", null)), "2026-09-08T12:00:00"
+        )
+        val corps = CorpsEnvoi.construire(
+            session(TypeOperation.INVENTAIRE).copy(emplacementId = 8L), uuid, "Awa Diallo",
+            listOf(ligne("9501101370104", null)), "2026-09-08T12:00:00"
+        )
+        assertFalse(sansEmplacement.containsKey("emplacement_id"))
+        assertEquals(8L, corps["emplacement_id"])
+        assertEquals(sansEmplacement, corps - "emplacement_id")
+    }
+
+    @Test
     fun `inventaire - un prix present en base n'est jamais envoye`() {
         val corps = CorpsEnvoi.construire(
             session(TypeOperation.INVENTAIRE), uuid, "T2",

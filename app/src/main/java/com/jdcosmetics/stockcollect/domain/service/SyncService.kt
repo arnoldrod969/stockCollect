@@ -64,8 +64,24 @@ class SyncService @Inject constructor(
         }
         if (!parametres.estConfigure) {
             return ResultatSync.Impossible(
-                "La tablette n'est pas encore reliée à Nirgescom. Réglez l'adresse du serveur, " +
-                    "la clé d'API et le dépôt dans Paramètres."
+                if (parametres.modeOdoo) {
+                    "La tablette n'est pas connectée à Odoo. Connectez-vous avec votre compte " +
+                        "Odoo ; la session reste sur la tablette en attendant."
+                } else {
+                    "La tablette n'est pas encore reliée à Nirgescom. Réglez l'adresse du serveur, " +
+                        "la clé d'API et le dépôt dans Paramètres."
+                }
+            )
+        }
+
+        // Avec un compte Odoo, odoo-api exige l'emplacement compté. Une session Odoo d'avant la
+        // connexion par compte n'en a pas : en inventer un rangerait la collecte ailleurs.
+        if (session.catalogue == Catalogue.ODOO && session.emplacementId == null &&
+            parametres.jetonActif != null
+        ) {
+            return ResultatSync.Impossible(
+                "Cette session a été comptée avant la connexion par compte Odoo : elle ne dit " +
+                    "pas dans quel emplacement. Exportez-la en CSV."
             )
         }
 
@@ -122,7 +138,7 @@ class SyncService @Inject constructor(
         // en « lignes[37].code_barre ». Rien n'est tenté : pas d'échec de synchro à consigner.
         val problemes = ValidationEnvoi.verifier(
             magasin = session.lieu.orEmpty(),
-            utilisateur = parametres.identifiantTablette,
+            utilisateur = parametres.utilisateurEnvoi,
             lignes = lignes,
             typeOperation = session.typeOperation,
             numDocument = session.numDocument,
@@ -142,7 +158,7 @@ class SyncService @Inject constructor(
         val corps = CorpsEnvoi.construire(
             session = session,
             uuid = uuid,
-            utilisateur = parametres.identifiantTablette,
+            utilisateur = parametres.utilisateurEnvoi,
             lignes = lignes,
             maintenant = DateUtils.nowIso()
         )
@@ -188,8 +204,13 @@ class SyncService @Inject constructor(
             ) { ResultatSync.Refuse(it) }
             is ResultatEnvoi.CleRefusee -> echec(
                 idSession, maintenant,
-                "Clé d'API refusée par Nirgescom. Vérifiez la clé dans Paramètres ; si elle est " +
-                    "correcte, appelez le service informatique.\n\n${resultat.detail}"
+                if (session.catalogue == Catalogue.ODOO) {
+                    "Votre connexion Odoo a expiré. Reconnectez-vous avec votre compte Odoo, " +
+                        "puis renvoyez la session : elle reste sur la tablette.\n\n${resultat.detail}"
+                } else {
+                    "Clé d'API refusée par Nirgescom. Vérifiez la clé dans Paramètres ; si elle est " +
+                        "correcte, appelez le service informatique.\n\n${resultat.detail}"
+                }
             ) { ResultatSync.Refuse(it) }
             is ResultatEnvoi.Invalide -> echec(
                 idSession, maintenant,

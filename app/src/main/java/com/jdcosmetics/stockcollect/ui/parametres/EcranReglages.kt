@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,6 +67,9 @@ object TagsReglages {
     const val SECTION_RECETTES = "reglages_section_recettes"
     const val DIALOGUE_DUREE = "reglages_dialogue_duree"
     const val DUREE_PREFIXE = "reglages_duree_"
+    const val SECTION_COMPTE_ODOO = "reglages_section_compte_odoo"
+    const val SECTION_EMPLACEMENT = "reglages_section_emplacement"
+    const val DIALOGUE_DECONNEXION = "reglages_dialogue_deconnexion"
 
     fun duree(duree: DureeMaxRecettes) = DUREE_PREFIXE + duree.name
 }
@@ -74,6 +79,9 @@ object TagsReglages {
  * dépôt, tablette), Import du catalogue (articles, dernier import), Apparence (thème et couleur en
  * vigueur), qui ouvrent leur écran ; Recettes (durée maximale d'une consultation), qui se règle
  * dans un dialogue ; À propos (version).
+ *
+ * En mode Odoo (TASK-33.2), Compte Odoo (déconnexion, après confirmation) et Emplacement (qui
+ * rouvre son choix) remplacent la connexion à Nirgescom.
  */
 @Composable
 fun EcranReglages(
@@ -91,6 +99,8 @@ fun EcranReglages(
         onConnexion = onConnexion,
         onApparence = onApparence,
         onDureeMaxRecettes = vm::definirDureeMaxRecettes,
+        onChangerEmplacement = vm::changerEmplacementOdoo,
+        onDeconnecter = vm::deconnecterOdoo,
     )
 }
 
@@ -102,8 +112,21 @@ internal fun ContenuReglages(
     onConnexion: () -> Unit,
     onApparence: () -> Unit,
     onDureeMaxRecettes: (DureeMaxRecettes) -> Unit = {},
+    onChangerEmplacement: () -> Unit = {},
+    onDeconnecter: () -> Unit = {},
 ) {
     var choixDuree by rememberSaveable { mutableStateOf(false) }
+    var confirmationDeconnexion by rememberSaveable { mutableStateOf(false) }
+    if (confirmationDeconnexion) {
+        DialogueDeconnexion(
+            utilisateur = resume.utilisateurOdoo,
+            onConfirmer = {
+                confirmationDeconnexion = false
+                onDeconnecter()
+            },
+            onFermer = { confirmationDeconnexion = false },
+        )
+    }
     if (choixDuree) {
         DialogueDureeMaxRecettes(
             choisie = resume.dureeMaxRecettes,
@@ -130,7 +153,24 @@ internal fun ContenuReglages(
                 .verticalScroll(rememberScrollState()),
         ) {
             Column(Modifier.largeurContenu().padding(vertical = 8.dp)) {
-                SectionReglage(
+                if (resume.modeOdoo) {
+                    SectionReglage(
+                        titre = "Compte Odoo",
+                        resume = resumeCompteOdoo(resume),
+                        icone = { Icon(Icons.Filled.Person, contentDescription = null) },
+                        etat = { Pastille("Connecté", StockCollectTheme.couleursStatut.synchronisee) },
+                        onClick = { confirmationDeconnexion = true },
+                        chevron = false,
+                        modifier = Modifier.testTag(TagsReglages.SECTION_COMPTE_ODOO),
+                    )
+                    SectionReglage(
+                        titre = "Emplacement",
+                        resume = resumeEmplacementOdoo(resume),
+                        icone = { Icon(Icons.Filled.Place, contentDescription = null) },
+                        onClick = onChangerEmplacement,
+                        modifier = Modifier.testTag(TagsReglages.SECTION_EMPLACEMENT),
+                    )
+                } else SectionReglage(
                     titre = "Connexion à Nirgescom",
                     resume = resumeConnexion(resume),
                     icone = { Icon(Icons.Filled.Lock, contentDescription = null) },
@@ -259,6 +299,44 @@ internal fun DialogueDureeMaxRecettes(
         dismissButton = { TextButton(onClick = onFermer) { Text("Annuler") } },
         modifier = Modifier.testTag(TagsReglages.DIALOGUE_DUREE),
     )
+}
+
+/**
+ * Confirmation de la déconnexion du compte Odoo. Rien n'est effacé : les sessions non envoyées
+ * restent sur la tablette et partiront après la reconnexion.
+ */
+@Composable
+internal fun DialogueDeconnexion(utilisateur: String, onConfirmer: () -> Unit, onFermer: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onFermer,
+        title = { Text("Se déconnecter ?") },
+        text = {
+            Text(
+                buildString {
+                    if (utilisateur.isNotBlank()) append("Le compte de $utilisateur sera déconnecté de la tablette. ")
+                    append(
+                        "Les sessions non envoyées restent sur la tablette : elles pourront être " +
+                            "envoyées après une nouvelle connexion."
+                    )
+                },
+            )
+        },
+        confirmButton = { TextButton(onClick = onConfirmer) { Text("Se déconnecter") } },
+        dismissButton = { TextButton(onClick = onFermer) { Text("Annuler") } },
+        modifier = Modifier.testTag(TagsReglages.DIALOGUE_DECONNEXION),
+    )
+}
+
+/** « Awa Diallo · awa.diallo » : le compte connecté. */
+internal fun resumeCompteOdoo(r: ResumeReglages): String =
+    listOf(r.utilisateurOdoo, r.loginOdoo).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+        .ifBlank { "Compte connecté" }
+
+/** « WH/MAGASIN CENTRAL PF · entrepôt Magasin central ». */
+internal fun resumeEmplacementOdoo(r: ResumeReglages): String = when {
+    r.depot.isBlank() -> "Emplacement à choisir"
+    r.entrepotOdoo.isBlank() -> r.depot
+    else -> "${r.depot} · entrepôt ${r.entrepotOdoo}"
 }
 
 /** « Durée maximale d'une consultation : 3 mois », ou « sans limite ». */
