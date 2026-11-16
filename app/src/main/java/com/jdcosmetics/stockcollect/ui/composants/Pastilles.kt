@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.composants
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -75,14 +76,19 @@ fun PastilleStatut(statut: String, modifier: Modifier = Modifier) {
  * exemple le message d'erreur court d'un échec.
  */
 @Composable
-fun PastilleEnvoi(statutSync: String, modifier: Modifier = Modifier, libelle: String? = null) {
+fun PastilleEnvoi(
+    statutSync: String,
+    modifier: Modifier = Modifier,
+    libelle: String? = null,
+    catalogue: String = Catalogue.NIRGESCOM,
+) {
     val couleurs = StockCollectTheme.couleursStatut
     val couleur = when (statutSync) {
         StatutSync.SYNCHRONISEE -> couleurs.synchronisee
         StatutSync.ECHEC_SYNC -> couleurs.erreur
         else -> null
     }
-    Pastille(libelle = libelle ?: StatutSync.label(statutSync), couleur = couleur, modifier = modifier)
+    Pastille(libelle = libelle ?: StatutSync.label(statutSync, catalogue), couleur = couleur, modifier = modifier)
 }
 
 @ApercusClairSombre

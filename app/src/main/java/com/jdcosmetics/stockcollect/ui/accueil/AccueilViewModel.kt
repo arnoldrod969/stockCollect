@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.ui.accueil
 
+import com.jdcosmetics.stockcollect.data.db.dao.ArticleOdooDao
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
@@ -74,6 +76,7 @@ class AccueilViewModel @Inject constructor(
     private val sessionDao: SessionDao,
     private val ligneDao: LigneCollecteDao,
     private val articleDao: ArticleDao,
+    private val articleOdooDao: ArticleOdooDao,
     private val parametres: ParametresSync,
     private val syncService: SyncService,
 ) : ViewModel() {
@@ -116,7 +119,9 @@ class AccueilViewModel @Inject constructor(
                     unites = ligneDao.sommeQuantitesSession(it.idSession),
                 )
             }
-            val nbArticles = articleDao.count()
+            // Le catalogue qu'utilisera une nouvelle session : celui du serveur réglé (TASK-32).
+            val nbArticles = if (parametres.systemeServeur == Catalogue.ODOO) articleOdooDao.count()
+            else articleDao.count()
             val dernierImport = articleDao.getLastImportDate()
             _etat.update {
                 it.copy(

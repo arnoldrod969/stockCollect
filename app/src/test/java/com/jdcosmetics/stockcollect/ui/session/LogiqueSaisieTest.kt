@@ -10,7 +10,7 @@ import org.junit.Test
 class LogiqueSaisieTest {
 
     private fun ajout(quantite: Double, creee: Boolean) =
-        AnnulationAjout(idLigne = 7, codeProduit = "P1", quantiteAjoutee = quantite, ligneCreee = creee)
+        AnnulationAjout(idLigne = 7, cle = "P1", quantiteAjoutee = quantite, ligneCreee = creee)
 
     // ---- decisionAnnulation ----
 

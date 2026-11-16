@@ -22,16 +22,14 @@ import androidx.room.PrimaryKey
             childColumns = ["id_session"],
             onDelete = ForeignKey.CASCADE
         ),
-        ForeignKey(
-            entity = ArticleEntity::class,
-            parentColumns = ["code_produit"],
-            childColumns = ["code_produit"],
-            onDelete = ForeignKey.RESTRICT  // Ne pas supprimer un article si une ligne le référence
-        )
     ],
+    // Plus de clé étrangère vers `articles` depuis la version 5 : une ligne peut venir du catalogue
+    // Odoo (`articles_odoo`), et SQLite ne sait pas viser deux tables. Elle n'était d'ailleurs
+    // jamais sollicitée — aucun article n'est jamais supprimé — et la ligne garde son instantané.
     indices = [
         Index(value = ["id_session"]),
-        Index(value = ["code_produit"])
+        Index(value = ["code_produit"]),
+        Index(value = ["id_produit_odoo"])
     ]
 )
 data class LigneCollecteEntity(
@@ -68,5 +66,30 @@ data class LigneCollecteEntity(
      * alors `prix_vente = null`). Ajouté en version 4.
      */
     @ColumnInfo(name = "prix_vente_snap")
-    val prixVenteSnap: Double? = null
-)
+    val prixVenteSnap: Double? = null,
+
+    /**
+     * L'id du produit Odoo d'une ligne de session Odoo (version 5, TASK-32), envoyé tel quel dans
+     * `id_produit_odoo` : seul identifiant sûr, le code Odoo pouvant être porté par deux produits.
+     * Null pour une ligne Nirgescom.
+     */
+    @ColumnInfo(name = "id_produit_odoo")
+    val idProduitOdoo: Long? = null,
+
+    /** Le lot compté, pour un article Odoo suivi par lot ; null sinon (version 5). */
+    @ColumnInfo(name = "lot")
+    val lot: String? = null
+) {
+    /**
+     * Ce qui distingue une ligne d'une autre dans sa session : le code pour une ligne Nirgescom
+     * (comme avant), l'id Odoo et le lot pour une ligne Odoo. Sert de clé d'affichage et de
+     * regroupement ; deux articles Odoo de même code restent deux lignes.
+     */
+    val cle: String
+        get() = if (idProduitOdoo != null) cleOdoo(idProduitOdoo, lot) else codeProduit
+
+    companion object {
+        fun cleOdoo(idProduitOdoo: Long, lot: String?): String =
+            "odoo:$idProduitOdoo" + (lot?.let { "|$it" } ?: "")
+    }
+}

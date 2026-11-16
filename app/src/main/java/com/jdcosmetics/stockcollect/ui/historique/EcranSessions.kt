@@ -372,7 +372,7 @@ private fun ElementSession(session: SessionEntity, selectionne: Boolean, onClick
         }
         LigneMeta(session)
         if (envoyable) {
-            PastilleEnvoi(session.statutSync, modifier = Modifier.padding(top = 4.dp))
+            PastilleEnvoi(session.statutSync, modifier = Modifier.padding(top = 4.dp), catalogue = session.catalogue)
             if (session.statutSync == StatutSync.ECHEC_SYNC && !session.messageErreurSync.isNullOrBlank()) {
                 Text(
                     session.messageErreurSync,

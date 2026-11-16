@@ -63,7 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
+import com.jdcosmetics.stockcollect.domain.ArticleSaisie
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
@@ -118,6 +118,7 @@ fun EcranSaisie(
     val resultats by vm.searchResults.observeAsState(emptyList())
     val retours by vm.retours.observeAsState(emptyList())
     val aQuantifier by vm.articleAQuantifier.observeAsState()
+    val aLot by vm.articleALot.observeAsState()
     val ajoutRefuse by vm.ajoutRefuse.observeAsState()
     val etat by vm.uiState.observeAsState(SaisieUiState.Idle)
 
@@ -229,7 +230,7 @@ fun EcranSaisie(
                 is RetourSaisie.Ajoute -> {
                     retourScan.succes()
                     val ajout = "+" + formatUnites(r.annulation.quantiteAjoutee)
-                    evidence = Triple(r.annulation.codeProduit, ajout, r.jeton)
+                    evidence = Triple(r.annulation.cle, ajout, r.jeton)
                     montrerSnackbar("${r.nomProduit} : $ajout", "Annuler") { vm.annulerAjout(r.annulation) }
                 }
                 is RetourSaisie.Reconnu -> retourScan.succes()
@@ -256,7 +257,7 @@ fun EcranSaisie(
     val ordonnees = remember(lignes, recents) { ordonnerLignes(lignes, recents) }
     // La ligne qui vient d'être comptée passe en tête : on y remonte pour qu'elle se voie. Sans
     // cela, la liste garde à l'écran l'ancienne première ligne et la nouvelle reste au-dessus.
-    val premiere = ordonnees.firstOrNull()?.codeProduit
+    val premiere = ordonnees.firstOrNull()?.cle
     LaunchedEffect(premiere, evidence?.third) {
         val code = evidence?.first ?: return@LaunchedEffect
         if (code == premiere && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
@@ -348,7 +349,7 @@ fun EcranSaisie(
         val enRecherche = recherche.trim().length >= 2
         // Caméra en pause derrière toute feuille ou tout dialogue : un code lu à travers ne doit
         // rien compter que le magasinier ne voie.
-        val cameraActive = aQuantifier == null && !feuilleCloture && ajoutRefuse == null && !sessionVide &&
+        val cameraActive = aQuantifier == null && aLot == null && !feuilleCloture && ajoutRefuse == null && !sessionVide &&
             etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert
 
         val panneauScan: @Composable (Modifier) -> Unit = { modifier ->
@@ -374,7 +375,7 @@ fun EcranSaisie(
             }
         }
 
-        val choisir: (ArticleEntity) -> Unit = { article ->
+        val choisir: (ArticleSaisie) -> Unit = { article ->
             recherche = ""
             focus.clearFocus()
             focusSurRacine()
@@ -434,6 +435,13 @@ fun EcranSaisie(
         }
     }
 
+    aLot?.let { enAttente ->
+        FeuilleLot(
+            enAttente = enAttente,
+            onAjouter = { lot, q -> vm.ajouterAvecLot(enAttente, lot, q) },
+            onFermer = vm::fermerFeuilleLot,
+        )
+    }
     aQuantifier?.let { enAttente ->
         FeuilleQuantiteCommande(
             enAttente = enAttente,
@@ -602,7 +610,7 @@ private fun LignesAnimees(
             .testTag(TagsSaisie.LISTE),
     ) {
         items(lignes, key = { it.idLigne }) { ligne ->
-            val misEnEvidence = evidence?.first == ligne.codeProduit
+            val misEnEvidence = evidence?.first == ligne.cle
             Column(
                 Modifier
                     // La ligne qui remonte passe au-dessus de ses voisines, pas dessous.
@@ -615,7 +623,7 @@ private fun LignesAnimees(
             ) {
                 LigneSaisieBalayable(
                     ligne = ligne,
-                    libelleStock = stock[ligne.codeProduit],
+                    libelleStock = if (ligne.idProduitOdoo == null) stock[ligne.codeProduit] else null,
                     ajoutAffiche = evidence?.takeIf { misEnEvidence }?.second,
                     onQuantite = { q -> onQuantite(ligne, q) },
                     onSupprimer = { onSupprimer(ligne) },
@@ -628,10 +636,10 @@ private fun LignesAnimees(
 
 @Composable
 private fun ListeResultats(
-    resultats: List<ArticleEntity>,
+    resultats: List<ArticleSaisie>,
     vm: SaisieViewModel,
     commande: Boolean,
-    onChoisir: (ArticleEntity) -> Unit,
+    onChoisir: (ArticleSaisie) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (resultats.isEmpty()) {
@@ -651,10 +659,11 @@ private fun ListeResultats(
             .padding(top = 8.dp)
             .testTag(TagsSaisie.RESULTATS),
     ) {
-        items(resultats, key = { it.codeProduit }) { article ->
+        // La clé est l'id Odoo pour un article Odoo : deux produits Odoo partagent parfois un code.
+        items(resultats, key = { it.cle }) { article ->
             ResultatRecherche(
                 article = article,
-                libelleStock = vm.libelleStockRecherche(article.codeProduit),
+                libelleStock = if (article.idProduitOdoo == null) vm.libelleStockRecherche(article.codeProduit) else null,
                 commande = commande,
                 onChoisir = { onChoisir(article) },
             )

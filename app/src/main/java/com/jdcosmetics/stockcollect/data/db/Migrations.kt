@@ -86,5 +86,93 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+/**
+ * 4 → 5 : catalogue Odoo (TASK-32).
+ *
+ * - tables `articles_odoo` et `lots_odoo`, créées vides : le premier import Odoo les remplit ;
+ * - `sessions.catalogue`, `'NIRGESCOM'` pour toutes les sessions existantes ;
+ * - `lignes_collecte` **reconstruite**, pour retirer sa clé étrangère vers `articles` (une ligne
+ *   peut désormais venir d'`articles_odoo`) et ajouter `id_produit_odoo` et `lot`. SQLite ne sait
+ *   pas retirer une contrainte : nouvelle table, recopie de **toutes** les lignes avec leur
+ *   `id_ligne`, puis échange. Les sessions non envoyées gardent leurs lignes à l'identique, et
+ *   l'`AUTOINCREMENT` repart après le plus grand id recopié.
+ *
+ * Les `CREATE` doivent correspondre au caractère près à `app/schemas/5.json`.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `articles_odoo` (" +
+                "`id_produit_odoo` INTEGER NOT NULL, " +
+                "`code_produit` TEXT NOT NULL, " +
+                "`code_barre` TEXT, " +
+                "`nom_produit` TEXT NOT NULL, " +
+                "`unite` TEXT, " +
+                "`suivi_lot` INTEGER NOT NULL, " +
+                "`prix` REAL NOT NULL, " +
+                "`date_import` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id_produit_odoo`))"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_articles_odoo_code_produit` " +
+                "ON `articles_odoo` (`code_produit`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_articles_odoo_code_barre` " +
+                "ON `articles_odoo` (`code_barre`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_articles_odoo_nom_produit` " +
+                "ON `articles_odoo` (`nom_produit`)"
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lots_odoo` (" +
+                "`id_produit_odoo` INTEGER NOT NULL, " +
+                "`nom_lot` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id_produit_odoo`, `nom_lot`))"
+        )
+
+        db.execSQL("ALTER TABLE sessions ADD COLUMN catalogue TEXT NOT NULL DEFAULT 'NIRGESCOM'")
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `lignes_collecte_v5` (" +
+                "`id_ligne` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`id_session` INTEGER NOT NULL, " +
+                "`code_produit` TEXT NOT NULL, " +
+                "`code_barre_scanne` TEXT, " +
+                "`nom_produit_snap` TEXT NOT NULL, " +
+                "`quantite` REAL NOT NULL, " +
+                "`date_saisie` TEXT NOT NULL, " +
+                "`prix_vente_snap` REAL, " +
+                "`id_produit_odoo` INTEGER, " +
+                "`lot` TEXT, " +
+                "FOREIGN KEY(`id_session`) REFERENCES `sessions`(`id_session`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
+        db.execSQL(
+            "INSERT INTO `lignes_collecte_v5` (`id_ligne`, `id_session`, `code_produit`, " +
+                "`code_barre_scanne`, `nom_produit_snap`, `quantite`, `date_saisie`, " +
+                "`prix_vente_snap`) " +
+                "SELECT `id_ligne`, `id_session`, `code_produit`, `code_barre_scanne`, " +
+                "`nom_produit_snap`, `quantite`, `date_saisie`, `prix_vente_snap` " +
+                "FROM `lignes_collecte`"
+        )
+        db.execSQL("DROP TABLE `lignes_collecte`")
+        db.execSQL("ALTER TABLE `lignes_collecte_v5` RENAME TO `lignes_collecte`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_lignes_collecte_id_session` " +
+                "ON `lignes_collecte` (`id_session`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_lignes_collecte_code_produit` " +
+                "ON `lignes_collecte` (`code_produit`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_lignes_collecte_id_produit_odoo` " +
+                "ON `lignes_collecte` (`id_produit_odoo`)"
+        )
+    }
+}
+
 /** Toutes les migrations, dans l'ordre. À passer à `Room.databaseBuilder().addMigrations(...)`. */
-val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

@@ -1,14 +1,18 @@
 package com.jdcosmetics.stockcollect.data.repository
 
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
+import com.jdcosmetics.stockcollect.data.db.dao.ArticleOdooDao
 import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
+import com.jdcosmetics.stockcollect.domain.ArticleSaisie
 import com.jdcosmetics.stockcollect.domain.service.NumeroDocument
+import com.jdcosmetics.stockcollect.domain.versSaisie
 import com.jdcosmetics.stockcollect.util.DateUtils
 import com.jdcosmetics.stockcollect.util.FormatUtils
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +27,8 @@ import javax.inject.Singleton
 class SessionRepository @Inject constructor(
     private val sessionDao: SessionDao,
     private val ligneDao: LigneCollecteDao,
-    private val articleDao: ArticleDao
+    private val articleDao: ArticleDao,
+    private val articleOdooDao: ArticleOdooDao
 ) {
     fun getAllSessions(): Flow<List<SessionEntity>> = sessionDao.getAllSessions()
 
@@ -35,14 +40,20 @@ class SessionRepository @Inject constructor(
      * mêmes hash, sinon la session est insérée deux fois côté Nirgescom. Le générer plus tard
      * ouvrirait une fenêtre où deux envois concurrents porteraient deux identifiants différents.
      */
-    suspend fun creerSession(typeOperation: String, lieu: String?, observations: String?): Long {
+    suspend fun creerSession(
+        typeOperation: String,
+        lieu: String?,
+        observations: String?,
+        catalogue: String = Catalogue.NIRGESCOM
+    ): Long {
         val session = SessionEntity(
             typeOperation = typeOperation,
             dateHeureDebut = DateUtils.nowIso(),
             statut = StatutSession.BROUILLON,
             lieu = lieu,
             observations = observations,
-            uuidSession = UUID.randomUUID().toString()
+            uuidSession = UUID.randomUUID().toString(),
+            catalogue = catalogue
         )
         return sessionDao.insert(session)
     }
@@ -136,8 +147,20 @@ class SessionRepository @Inject constructor(
         article: ArticleEntity,
         codeBarreScanne: String?,
         quantite: Double
+    ): Long = ajouterLigne(idSession, article.versSaisie(), codeBarreScanne, quantite, lot = null)
+
+    /**
+     * Une ligne par article et, pour Odoo, par lot (TASK-32) : un article Odoo est retrouvé par
+     * son id, jamais par son code, que deux produits peuvent porter.
+     */
+    suspend fun ajouterLigne(
+        idSession: Long,
+        article: ArticleSaisie,
+        codeBarreScanne: String?,
+        quantite: Double,
+        lot: String?
     ): Long {
-        val ligneExistante = ligneDao.getLigneBySessionAndProduit(idSession, article.codeProduit)
+        val ligneExistante = ligneDe(idSession, article, lot)
         if (ligneExistante != null) {
             // La somme de deux Double dérive (1.1 + 2.2 = 3.3000000000000003) : normalisée, sinon
             // la session deviendrait inenvoyable après sa clôture.
@@ -153,7 +176,9 @@ class SessionRepository @Inject constructor(
             nomProduitSnap = article.nomProduit,
             quantite = FormatUtils.normaliserQuantite(quantite),
             dateSaisie = DateUtils.nowIso(),
-            prixVenteSnap = if (estCommande) article.prix else null
+            prixVenteSnap = if (estCommande) article.prix else null,
+            idProduitOdoo = article.idProduitOdoo,
+            lot = lot
         )
         val id = ligneDao.insert(ligne)
         val nb = ligneDao.countBySession(idSession)
@@ -171,15 +196,31 @@ class SessionRepository @Inject constructor(
         article: ArticleEntity,
         codeBarreScanne: String?,
         quantite: Double
+    ): AjoutLigne = ajouterLigneTracee(idSession, article.versSaisie(), codeBarreScanne, quantite, lot = null)
+
+    suspend fun ajouterLigneTracee(
+        idSession: Long,
+        article: ArticleSaisie,
+        codeBarreScanne: String?,
+        quantite: Double,
+        lot: String?
     ): AjoutLigne {
-        val existait = ligneDao.getLigneBySessionAndProduit(idSession, article.codeProduit) != null
-        val id = ajouterLigne(idSession, article, codeBarreScanne, quantite)
+        val existait = ligneDe(idSession, article, lot) != null
+        val id = ajouterLigne(idSession, article, codeBarreScanne, quantite, lot)
         return AjoutLigne(idLigne = id, creee = !existait)
     }
 
     /** La ligne de [codeProduit] dans la session, ou `null` : lecture ponctuelle, hors Flow. */
     suspend fun getLigne(idSession: Long, codeProduit: String): LigneCollecteEntity? =
         ligneDao.getLigneBySessionAndProduit(idSession, codeProduit)
+
+    /** La ligne de [article] (et de [lot], pour Odoo) dans la session, ou `null`. */
+    suspend fun ligneDe(idSession: Long, article: ArticleSaisie, lot: String?): LigneCollecteEntity? =
+        if (article.idProduitOdoo != null) {
+            ligneDao.getLigneOdoo(idSession, article.idProduitOdoo, lot)
+        } else {
+            ligneDao.getLigneBySessionAndProduit(idSession, article.codeProduit)
+        }
 
     /**
      * Remet une ligne supprimée (« Annuler » après un balayage), **telle qu'elle était** : même
@@ -191,7 +232,11 @@ class SessionRepository @Inject constructor(
      * [ajouterLigne]), et la ligne existante garde son prix figé.
      */
     suspend fun restaurerLigne(ligne: LigneCollecteEntity) {
-        val existante = ligneDao.getLigneBySessionAndProduit(ligne.idSession, ligne.codeProduit)
+        val existante = if (ligne.idProduitOdoo != null) {
+            ligneDao.getLigneOdoo(ligne.idSession, ligne.idProduitOdoo, ligne.lot)
+        } else {
+            ligneDao.getLigneBySessionAndProduit(ligne.idSession, ligne.codeProduit)
+        }
         if (existante != null) {
             ligneDao.update(
                 existante.copy(quantite = FormatUtils.normaliserQuantite(existante.quantite + ligne.quantite))
@@ -215,6 +260,30 @@ class SessionRepository @Inject constructor(
 
     suspend fun searchArticles(query: String): List<ArticleEntity> =
         articleDao.searchAllSync(query)
+
+    /** Recherche dans le catalogue de la session : Nirgescom ou Odoo (TASK-32). */
+    suspend fun rechercherArticles(query: String, catalogue: String): List<ArticleSaisie> =
+        if (catalogue == Catalogue.ODOO) {
+            articleOdooDao.rechercher(query).map { it.versSaisie() }
+        } else {
+            articleDao.searchAllSync(query).map { it.versSaisie() }
+        }
+
+    /**
+     * Code lu par la caméra ou la douchette, dans le catalogue Odoo : le code-barres (unique dans
+     * Odoo), sinon le code produit s'il ne désigne qu'**un** article. Un code porté par deux
+     * produits n'est pas tranché au hasard : `null`, le magasinier passe par la recherche.
+     */
+    suspend fun resoudreCodeOdoo(code: String): ArticleSaisie? {
+        articleOdooDao.parCodeBarre(code)?.let { return it.versSaisie() }
+        val parCode = articleOdooDao.rechercher(code).filter { it.codeProduit == code }
+        return parCode.singleOrNull()?.versSaisie()
+    }
+
+    suspend fun codeBarreOdoo(idProduitOdoo: Long): String? = articleOdooDao.parId(idProduitOdoo)?.codeBarre
+
+    /** Les lots en stock de l'article Odoo, à proposer (le dernier import). */
+    suspend fun lotsOdoo(idProduitOdoo: Long): List<String> = articleOdooDao.lots(idProduitOdoo)
 
     suspend fun getNbArticles(): Int = articleDao.count()
 }

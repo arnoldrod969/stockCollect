@@ -5,13 +5,16 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
+import com.jdcosmetics.stockcollect.domain.ArticleSaisie
 import com.jdcosmetics.stockcollect.domain.service.BarcodeScanService
+import com.jdcosmetics.stockcollect.domain.versSaisie
 import com.jdcosmetics.stockcollect.domain.service.InfoStock
 import com.jdcosmetics.stockcollect.domain.service.ResolutionResult
 import com.jdcosmetics.stockcollect.domain.service.NumeroDocument
@@ -94,11 +97,23 @@ sealed class RetourSaisie {
  * (un cumul garde le prix déjà figé), sinon le prix rayon actuel.
  */
 data class ArticleAQuantifier(
-    val article: ArticleEntity,
+    val article: ArticleSaisie,
     val codeBarre: String?,
     val prixFige: Double?,
     val quantiteDejaCommandee: Double?,
     val libelleStock: String,
+)
+
+/**
+ * Article Odoo suivi par lot en attente de son lot et de sa quantité (feuille « Lot », TASK-32).
+ * [lots] : les lots en stock au dernier import, proposés ; un autre reste saisissable.
+ * [lotPropose] : le dernier lot compté pour cet article dans la session, présélectionné.
+ */
+data class ArticleALot(
+    val article: ArticleSaisie,
+    val codeBarre: String?,
+    val lots: List<String>,
+    val lotPropose: String?,
 )
 
 @HiltViewModel
@@ -157,8 +172,8 @@ class SaisieViewModel @Inject constructor(
     /** Libellés de stock des résultats de recherche, remplis avant leur publication. */
     private var stocksRecherche: Map<String, InfoStock> = emptyMap()
 
-    private val _searchResults = MutableLiveData<List<ArticleEntity>>(emptyList())
-    val searchResults: LiveData<List<ArticleEntity>> = _searchResults
+    private val _searchResults = MutableLiveData<List<ArticleSaisie>>(emptyList())
+    val searchResults: LiveData<List<ArticleSaisie>> = _searchResults
 
     /**
      * Le dépôt n'est plus saisi ici : la session hérite du magasin réglé dans les Paramètres, dont
@@ -175,6 +190,8 @@ class SaisieViewModel @Inject constructor(
     fun creerSession(typeOperation: String, observations: String?, nomClient: String? = null) {
         val lieu = parametres.magasinLibelle.takeIf { it.isNotBlank() }
         val estCommande = typeOperation == TypeOperation.COMMANDE
+        // Le catalogue suit le serveur réglé, et la session le garde (TASK-32).
+        val catalogue = parametres.systemeServeur
         _uiState.value = SaisieUiState.Loading
         viewModelScope.launch {
             try {
@@ -209,7 +226,7 @@ class SaisieViewModel @Inject constructor(
                     return@launch
                 }
                 val id = if (estCommande) {
-                    val refus = refusCommande(lieu, nomClient)
+                    val refus = refusCommande(lieu, nomClient, catalogue)
                     if (refus != null) {
                         _uiState.value = SaisieUiState.Erreur(refus)
                         return@launch
@@ -222,7 +239,7 @@ class SaisieViewModel @Inject constructor(
                         identifiantTablette = parametres.identifiantTablette
                     )
                 } else {
-                    repository.creerSession(typeOperation, lieu, observations)
+                    repository.creerSession(typeOperation, lieu, observations, catalogue)
                 }
                 reprendre(id)
             } catch (e: Exception) {
@@ -240,7 +257,8 @@ class SaisieViewModel @Inject constructor(
      * Pourquoi une pré-commande ne peut pas être créée, ou `null`. Refuser ici plutôt qu'à l'envoi :
      * le numéro est figé à la création, et une session clôturée ne se corrige plus.
      */
-    private fun refusCommande(lieu: String?, nomClient: String?): String? {
+    private fun refusCommande(lieu: String?, nomClient: String?, catalogue: String): String? {
+        if (catalogue == Catalogue.ODOO) return REFUS_COMMANDE_ODOO
         ValidationEnvoi.problemeNomClient(nomClient?.trim())?.let { return it }
         if (lieu == null) {
             return "Aucun dépôt n'est réglé sur la tablette : une pré-commande doit pouvoir être " +
@@ -292,6 +310,8 @@ class SaisieViewModel @Inject constructor(
         if (idSession != _idSessionCourante) {
             _recents.value = emptyList()
             _articleAQuantifier.value = null
+            _articleALot.value = null
+            derniersLots.clear()
             _retours.value = emptyList()
         }
         _idSessionCourante = idSession
@@ -324,7 +344,8 @@ class SaisieViewModel @Inject constructor(
      * pas à chaque « + » : la copie locale ne bouge pas pendant la collecte.
      */
     private suspend fun rafraichirStockLignes(lignes: List<LigneCollecteEntity>) {
-        val codes = lignes.map { it.codeProduit }.toSet()
+        // Le stock est celui de Nirgescom : une ligne Odoo n'en a pas, même si son code y existe.
+        val codes = lignes.filter { it.idProduitOdoo == null }.map { it.codeProduit }.toSet()
         if (codes == codesStockCalcules) return
         codesStockCalcules = codes
         // infos() omet les articles sans ligne de stock : ils sont inconnus, pas absents de l'écran.
@@ -346,7 +367,10 @@ class SaisieViewModel @Inject constructor(
     fun libelleStockRecherche(codeProduit: String): String =
         StockNirgescom.libelle(stocksRecherche[codeProduit] ?: InfoStock.Inconnu)
 
-    fun ajouterLigne(article: ArticleEntity, codeBarreScanne: String?, quantite: Double) {
+    fun ajouterLigne(article: ArticleEntity, codeBarreScanne: String?, quantite: Double) =
+        ajouterLigne(article.versSaisie(), codeBarreScanne, quantite)
+
+    fun ajouterLigne(article: ArticleSaisie, codeBarreScanne: String?, quantite: Double) {
         val idSession = _idSessionCourante
         if (idSession < 0) return
         // Pré-commande : un prix que l'API refuserait est arrêté ici, pas à l'envoi — la clôture
@@ -354,7 +378,7 @@ class SaisieViewModel @Inject constructor(
         // client est déjà reparti avec son numéro. Seulement pour un article nouveau dans la
         // commande : au cumul, c'est le prix déjà figé (et déjà accepté) qui compte.
         val commande = _sessionCourante.value?.typeOperation == TypeOperation.COMMANDE
-        val dejaPresent = _lignes.value.orEmpty().any { it.codeProduit == article.codeProduit }
+        val dejaPresent = _lignes.value.orEmpty().any { it.cle == article.cle }
         if (commande && !dejaPresent) {
             refusPrix(article)?.let { refus ->
                 _ajoutRefuse.value = refus
@@ -362,14 +386,14 @@ class SaisieViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            repository.ajouterLigne(idSession, article, codeBarreScanne, quantite)
+            repository.ajouterLigne(idSession, article, codeBarreScanne, quantite, lot = null)
             chargerSession(idSession)
         }
     }
 
     /** Pourquoi [article] ne peut pas entrer dans une pré-commande (prix que l'API refuserait). */
-    private fun refusPrix(article: ArticleEntity): String? =
-        ValidationEnvoi.problemePrix(article.prix)?.let { probleme ->
+    private fun refusPrix(article: ArticleSaisie): String? =
+        ValidationEnvoi.problemePrix(article.prix ?: 0.0)?.let { probleme ->
             "« ${article.nomProduit} » (${article.codeProduit}) ne peut " +
                 "pas entrer dans une pré-commande : son prix $probleme. Le prix se corrige " +
                 "dans Nirgescom, puis mettez à jour le catalogue de la tablette."
@@ -408,6 +432,19 @@ class SaisieViewModel @Inject constructor(
     /** Feuille de quantité refermée sans ajout. */
     fun fermerFeuilleCommande() { _articleAQuantifier.value = null }
 
+    private val _articleALot = MutableLiveData<ArticleALot?>(null)
+    val articleALot: LiveData<ArticleALot?> = _articleALot
+
+    /** Feuille « Lot » refermée sans ajout. */
+    fun fermerFeuilleLot() { _articleALot.value = null }
+
+    /** Dernier lot compté par article Odoo ([ArticleSaisie.cle]) dans la session courante. */
+    private val derniersLots = mutableMapOf<String, String>()
+
+    /** Une feuille attend une réponse : un scan arrivé pendant ce temps ne la remplace pas. */
+    private val feuilleOuverte: Boolean
+        get() = _articleAQuantifier.value != null || _articleALot.value != null
+
     /**
      * Un code lu par la caméra ou la douchette. Inventaire : +1 sur l'article, sans quitter
      * l'écran. Pré-commande : la feuille de quantité s'ouvre. Code inconnu : retour distinct,
@@ -421,12 +458,21 @@ class SaisieViewModel @Inject constructor(
         if (idSession < 0 || code.isBlank()) return
         viewModelScope.launch {
             verrouScans.withLock {
-                if (_articleAQuantifier.value != null) return@withLock
+                if (feuilleOuverte) return@withLock
+                val session = _sessionCourante.value?.takeIf { it.idSession == idSession }
+                    ?: repository.getById(idSession)
+                if (session?.catalogue == Catalogue.ODOO) {
+                    val lu = code.trim()
+                    val article = repository.resoudreCodeOdoo(lu)
+                    if (article == null) publier { RetourSaisie.Inconnu(it, lu) }
+                    else articleChoisi(idSession, article, lu)
+                    return@withLock
+                }
                 when (val resolution = scanService.resoudre(code)) {
                     is ResolutionResult.NonTrouve ->
                         publier { RetourSaisie.Inconnu(it, resolution.codeBarre) }
                     is ResolutionResult.Trouve ->
-                        articleChoisi(idSession, resolution.article, resolution.codeBarre)
+                        articleChoisi(idSession, resolution.article.versSaisie(), resolution.codeBarre)
                 }
             }
         }
@@ -436,25 +482,27 @@ class SaisieViewModel @Inject constructor(
      * Article choisi dans la recherche : même chemin qu'un scan (+1 en inventaire, feuille de
      * quantité en pré-commande), sans code-barres scanné.
      */
-    fun choisirArticle(article: ArticleEntity) {
+    fun choisirArticle(article: ArticleEntity) = choisirArticle(article.versSaisie())
+
+    fun choisirArticle(article: ArticleSaisie) {
         val idSession = _idSessionCourante
         if (idSession < 0) return
         viewModelScope.launch {
             verrouScans.withLock {
-                if (_articleAQuantifier.value != null) return@withLock
+                if (feuilleOuverte) return@withLock
                 articleChoisi(idSession, article, null)
             }
         }
     }
 
-    private suspend fun articleChoisi(idSession: Long, article: ArticleEntity, codeBarre: String?) {
+    private suspend fun articleChoisi(idSession: Long, article: ArticleSaisie, codeBarre: String?) {
         val session = _sessionCourante.value?.takeIf { it.idSession == idSession }
             ?: repository.getById(idSession)
         if (idSession != _idSessionCourante || session == null) return
         // Une session clôturée ne bouge plus : rien n'y est ajouté, même par un scan tardif.
         if (session.statut != StatutSession.BROUILLON) return
         if (session.typeOperation == TypeOperation.COMMANDE) {
-            val existante = repository.getLigne(idSession, article.codeProduit)
+            val existante = repository.ligneDe(idSession, article, null)
             if (existante == null) {
                 refusPrix(article)?.let { refus ->
                     _ajoutRefuse.value = refus
@@ -471,8 +519,34 @@ class SaisieViewModel @Inject constructor(
                 libelleStock = StockNirgescom.libelle(stock ?: InfoStock.Inconnu)
             )
             publier { RetourSaisie.Reconnu(it) }
+        } else if (article.suiviLot) {
+            // Odoo refuse une ligne sans lot pour un article suivi : le lot se choisit d'abord.
+            _articleALot.value = ArticleALot(
+                article = article,
+                codeBarre = codeBarre,
+                lots = article.idProduitOdoo?.let { repository.lotsOdoo(it) }.orEmpty(),
+                lotPropose = derniersLots[article.cle]
+            )
+            publier { RetourSaisie.Reconnu(it) }
         } else {
-            ajouterTrace(idSession, article, codeBarre, 1.0)
+            ajouterTrace(idSession, article, codeBarre, 1.0, lot = null)
+        }
+    }
+
+    /**
+     * « Ajouter » de la feuille « Lot » : [quantite] de [enAttente] dans le lot [lot], une ligne
+     * par lot. Même prudence que [ajouterALaCommande] : l'article est passé par l'écran.
+     */
+    fun ajouterAvecLot(enAttente: ArticleALot, lot: String, quantite: Double) {
+        val idSession = _idSessionCourante
+        val nomLot = lot.trim()
+        if (idSession < 0 || quantite <= 0.0 || nomLot.isEmpty()) return
+        viewModelScope.launch {
+            verrouScans.withLock {
+                if (_articleALot.value == enAttente) _articleALot.value = null
+                derniersLots[enAttente.article.cle] = nomLot
+                ajouterTrace(idSession, enAttente.article, enAttente.codeBarre, quantite, nomLot)
+            }
         }
     }
 
@@ -492,34 +566,36 @@ class SaisieViewModel @Inject constructor(
                 if (_articleAQuantifier.value == enAttente) _articleAQuantifier.value = null
                 // Le prix a été contrôlé à l'ouverture de la feuille ; rejoué ici, au cas où
                 // l'article serait sorti de la commande entre-temps (« Annuler », balayage).
-                if (repository.getLigne(idSession, enAttente.article.codeProduit) == null) {
+                if (repository.ligneDe(idSession, enAttente.article, null) == null) {
                     refusPrix(enAttente.article)?.let { refus ->
                         _ajoutRefuse.value = refus
                         publier { RetourSaisie.Refuse(it) }
                         return@withLock
                     }
                 }
-                ajouterTrace(idSession, enAttente.article, enAttente.codeBarre, quantite)
+                ajouterTrace(idSession, enAttente.article, enAttente.codeBarre, quantite, lot = null)
             }
         }
     }
 
     private suspend fun ajouterTrace(
         idSession: Long,
-        article: ArticleEntity,
+        article: ArticleSaisie,
         codeBarre: String?,
-        quantite: Double
+        quantite: Double,
+        lot: String?
     ) {
-        val ajout = repository.ajouterLigneTracee(idSession, article, codeBarre, quantite)
-        _recents.value = toucher(_recents.value.orEmpty(), article.codeProduit)
+        val ajout = repository.ajouterLigneTracee(idSession, article, codeBarre, quantite, lot)
+        val cle = article.idProduitOdoo?.let { LigneCollecteEntity.cleOdoo(it, lot) } ?: article.codeProduit
+        _recents.value = toucher(_recents.value.orEmpty(), cle)
         chargerSession(idSession)
         publier {
             RetourSaisie.Ajoute(
                 jeton = it,
-                nomProduit = article.nomProduit,
+                nomProduit = article.nomProduit + (lot?.let { " · lot $it" } ?: ""),
                 annulation = AnnulationAjout(
                     idLigne = ajout.idLigne,
-                    codeProduit = article.codeProduit,
+                    cle = cle,
                     quantiteAjoutee = FormatUtils.normaliserQuantite(quantite),
                     ligneCreee = ajout.creee
                 )
@@ -561,6 +637,7 @@ class SaisieViewModel @Inject constructor(
      * identifiant de tablette), ou `null` : affiché sur la carte Pré-commande avant le geste.
      */
     fun refusReglagesCommande(): String? {
+        if (parametres.systemeServeur == Catalogue.ODOO) return REFUS_COMMANDE_ODOO
         if (parametres.magasinLibelle.isBlank()) {
             return "Aucun dépôt n'est réglé sur la tablette. Choisissez-le dans Réglages."
         }
@@ -592,8 +669,10 @@ class SaisieViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            val articles = repository.searchArticles(query)
-            stocksRecherche = stockService.infos(articles.map { it.codeProduit })
+            val catalogue = _sessionCourante.value?.catalogue ?: Catalogue.NIRGESCOM
+            val articles = repository.rechercherArticles(query, catalogue)
+            stocksRecherche = if (catalogue == Catalogue.ODOO) emptyMap()
+            else stockService.infos(articles.map { it.codeProduit })
             _searchResults.value = articles
         }
     }
@@ -683,3 +762,9 @@ class SaisieViewModel @Inject constructor(
 
     fun resetState() { _uiState.value = SaisieUiState.Idle }
 }
+
+/** La pré-commande est un document Nirgescom : odoo-api ne la reçoit pas (TASK-32). */
+const val REFUS_COMMANDE_ODOO =
+    "La pré-commande n'existe que pour Nirgescom : le serveur réglé est Odoo. Réglez la " +
+        "connexion Nirgescom dans Réglages pour en créer une."
+

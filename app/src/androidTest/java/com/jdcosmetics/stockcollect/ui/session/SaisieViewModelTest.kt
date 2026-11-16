@@ -51,7 +51,7 @@ class SaisieViewModelTest {
     fun preparer() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         db = Room.inMemoryDatabaseBuilder(context, StockCollectDatabase::class.java).build()
-        val repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao())
+        val repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao(), db.articleOdooDao())
         parametres = ParametresSync(context)
         reglagesAvant = listOf(parametres.magasinCode, parametres.stockMagasinCode, parametres.stockArreteLe)
         // Jamais appelé en réseau ici : la saisie ne lit que la copie locale du stock.

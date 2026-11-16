@@ -54,7 +54,7 @@ class ExportSessionDesigneeTest {
         store = ViewModelStore()
         service = CsvExportService(
             context,
-            SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao()),
+            SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao(), db.articleOdooDao()),
             db.articleDao(),
             db.sessionDao(),
             db.exportDao()

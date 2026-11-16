@@ -46,13 +46,18 @@ object CorpsEnvoi {
             "num_document" to if (commande) session.numDocument else null,
             "nom_client" to if (commande) session.nomClient else null,
             "lignes" to lignes.map { ligne ->
-                linkedMapOf(
+                linkedMapOf<String, Any?>(
                     "code_barre" to ligne.codeBarreScanne,
                     "code_produit" to ligne.codeProduit,
                     "nom_produit" to ligne.nomProduitSnap,
                     "quantite" to ligne.quantite,
                     "prix_vente" to if (commande) ligne.prixVenteSnap else null
-                )
+                ).apply {
+                    // Ligne Odoo seulement (TASK-32) : une ligne Nirgescom garde son corps à
+                    // l'octet près, sans ces clés, que nirgescom-api ne connaît pas.
+                    ligne.idProduitOdoo?.let { put("id_produit_odoo", it) }
+                    ligne.lot?.let { put("lot", it) }
+                }
             }
         )
     }

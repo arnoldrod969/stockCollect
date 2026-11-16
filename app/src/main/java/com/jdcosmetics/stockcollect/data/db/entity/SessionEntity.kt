@@ -88,8 +88,32 @@ data class SessionEntity(
      * caisse. Null pour un inventaire.
      */
     @ColumnInfo(name = "num_document")
-    val numDocument: String? = null
+    val numDocument: String? = null,
+
+    // ---- Catalogue Odoo (ajouté en version 5, TASK-32) ----
+
+    /**
+     * Le catalogue dont viennent les lignes ([Catalogue]), pris du serveur réglé à la création et
+     * figé ensuite, comme `lieu` : une session Odoo ne s'envoie qu'à odoo-api, une session
+     * Nirgescom qu'à nirgescom-api. Les sessions d'avant la version 5 sont Nirgescom.
+     */
+    @ColumnInfo(name = "catalogue", defaultValue = "'NIRGESCOM'")
+    val catalogue: String = Catalogue.NIRGESCOM
 )
+
+/**
+ * Le système dont une session tient son catalogue, et auquel elle s'envoie. Constantes chaîne,
+ * comme les autres valeurs persistées.
+ */
+object Catalogue {
+    const val NIRGESCOM = "NIRGESCOM"
+    const val ODOO = "ODOO"
+
+    fun label(catalogue: String): String = when (catalogue) {
+        ODOO -> "Odoo"
+        else -> "Nirgescom"
+    }
+}
 
 /**
  * Cycle de vie d'une session, à sens unique : `BROUILLON → CLOTUREE → EXPORTEE`, ou
@@ -132,9 +156,9 @@ object StatutSync {
      * Le vocabulaire est celui de l'envoi, comme les boutons : « synchroniser » suggérerait un
      * accord dans les deux sens, alors que rien ne redescend de Nirgescom vers la tablette.
      */
-    fun label(statut: String): String = when (statut) {
+    fun label(statut: String, catalogue: String = Catalogue.NIRGESCOM): String = when (statut) {
         NON_SYNCHRONISEE -> "Pas encore envoyée"
-        SYNCHRONISEE -> "Envoyée à Nirgescom"
+        SYNCHRONISEE -> "Envoyée à ${Catalogue.label(catalogue)}"
         ECHEC_SYNC -> "Envoi échoué"
         else -> statut
     }

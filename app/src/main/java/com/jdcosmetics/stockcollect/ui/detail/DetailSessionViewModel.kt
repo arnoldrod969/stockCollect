@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.detail
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -90,7 +91,9 @@ class DetailSessionViewModel @Inject constructor(
         viewModelScope.launch {
             val resultat = syncService.synchroniser(idSession)
             _syncState.value = when (resultat) {
-                is ResultatSync.Ok -> SyncUiState.Succes(messageSucces(resultat))
+                is ResultatSync.Ok -> SyncUiState.Succes(
+                    messageSucces(resultat, Catalogue.label(_session.value?.catalogue ?: Catalogue.NIRGESCOM))
+                )
                 is ResultatSync.Refuse -> SyncUiState.Echec(resultat.message)
                 is ResultatSync.Reessayable -> SyncUiState.Echec(resultat.message)
                 is ResultatSync.Impossible -> SyncUiState.Echec(resultat.message)
@@ -103,15 +106,15 @@ class DetailSessionViewModel @Inject constructor(
      * Un renvoi après coupure réseau n'insère rien de neuf et c'est **normal** (contrat §4.2) :
      * le dire évite qu'un « 0 ligne insérée » ne passe pour un échec.
      */
-    private fun messageSucces(resultat: ResultatSync.Ok): String = when {
-        resultat.inserees < 0 -> "Session envoyée à Nirgescom."
+    private fun messageSucces(resultat: ResultatSync.Ok, systeme: String): String = when {
+        resultat.inserees < 0 -> "Session envoyée à $systeme."
         resultat.ignorees > 0 && resultat.inserees == 0 ->
-            "Nirgescom avait déjà reçu cette session : ${lignes(resultat.ignorees)} y " +
+            "$systeme avait déjà reçu cette session : ${lignes(resultat.ignorees)} y " +
                 "${if (resultat.ignorees > 1) "sont" else "est"} déjà. Rien à refaire."
         resultat.ignorees > 0 ->
-            "Session envoyée à Nirgescom : ${lignes(resultat.inserees)} de plus, " +
+            "Session envoyée à $systeme : ${lignes(resultat.inserees)} de plus, " +
                 "${resultat.ignorees} y étaient déjà."
-        else -> "Session envoyée à Nirgescom : ${lignes(resultat.inserees)} en tout."
+        else -> "Session envoyée à $systeme : ${lignes(resultat.inserees)} en tout."
     }
 
     /** L'accord au singulier compte : une session d'une seule ligne n'est pas un cas rare ici. */

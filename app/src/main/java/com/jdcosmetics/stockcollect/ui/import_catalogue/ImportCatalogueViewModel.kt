@@ -7,13 +7,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.dao.ArtCodebarreDao
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
+import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.domain.service.AnalyseCatalogue
 import com.jdcosmetics.stockcollect.domain.service.AnalyseNirgescom
 import com.jdcosmetics.stockcollect.domain.service.AnalyseResult
 import com.jdcosmetics.stockcollect.domain.service.CsvImportService
+import com.jdcosmetics.stockcollect.domain.service.ImportCatalogueOdoo
 import com.jdcosmetics.stockcollect.domain.service.ImportCodesBarresNirgescom
 import com.jdcosmetics.stockcollect.domain.service.ImportNirgescom
 import com.jdcosmetics.stockcollect.domain.service.ImportNirgescomService
+import com.jdcosmetics.stockcollect.domain.service.ImportOdooService
 import com.jdcosmetics.stockcollect.domain.service.ImportResult
 import com.jdcosmetics.stockcollect.domain.service.ResolutionConflit
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -62,6 +66,8 @@ sealed class ImportUiState {
 class ImportCatalogueViewModel @Inject constructor(
     private val importService: CsvImportService,
     private val importNirgescom: ImportNirgescomService,
+    private val importOdoo: ImportOdooService,
+    private val parametres: ParametresSync,
     private val articleDao: ArticleDao,
     private val artCodebarreDao: ArtCodebarreDao
 ) : ViewModel() {
@@ -85,12 +91,23 @@ class ImportCatalogueViewModel @Inject constructor(
     private val _nirgescomConfigure = MutableLiveData<Boolean>(importNirgescom.estConfigure)
     val nirgescomConfigure: LiveData<Boolean> = _nirgescomConfigure
 
+    /**
+     * Le serveur réglé est odoo-api (TASK-32) : l'écran propose le catalogue Odoo, rangé à part, et
+     * plus les mises à jour Nirgescom par l'API (les fichiers CSV Nirgescom restent possibles).
+     */
+    private val _serveurOdoo = MutableLiveData<Boolean>(parametres.systemeServeur == Catalogue.ODOO)
+    val serveurOdoo: LiveData<Boolean> = _serveurOdoo
+
+    private val _nbArticlesOdoo = MutableLiveData<Int>(0)
+    val nbArticlesOdoo: LiveData<Int> = _nbArticlesOdoo
+
     init {
         chargerStatsCatalogue()
     }
 
     fun chargerStatsCatalogue() {
         viewModelScope.launch {
+            _nbArticlesOdoo.value = importOdoo.nombreArticles()
             _nbArticles.value = articleDao.count()
             _nbCorrespondances.value = artCodebarreDao.count()
             _dernierImport.value = articleDao.getLastImportDate()
@@ -100,6 +117,31 @@ class ImportCatalogueViewModel @Inject constructor(
     /** Relu au retour sur l'écran : les Paramètres ont pu être réglés entre-temps. */
     fun rafraichirConfiguration() {
         _nirgescomConfigure.value = importNirgescom.estConfigure
+        _serveurOdoo.value = parametres.systemeServeur == Catalogue.ODOO
+    }
+
+    /**
+     * Catalogue Odoo depuis odoo-api : remplace `articles_odoo` en bloc, sans arbitrage (l'id Odoo
+     * est unique). Le compte rendu passe par l'état du catalogue, comme celui de Nirgescom.
+     */
+    fun importerCatalogueOdoo() {
+        if (importEnCours) return
+        _catalogueState.value = ImportUiState.Loading
+        viewModelScope.launch {
+            _catalogueState.value = when (val r = importOdoo.importerCatalogue()) {
+                is ImportCatalogueOdoo.Importe -> ImportUiState.Message(
+                    "Catalogue Odoo mis à jour",
+                    "${r.articles} articles et ${r.lots} lots en stock reçus d'Odoo." +
+                        if (r.ecartes > 0) " ${r.ecartes} article(s) sans identifiant ou sans nom écartés." else ""
+                )
+                ImportCatalogueOdoo.DejaAJour -> ImportUiState.Message(
+                    "Catalogue Odoo à jour", "La tablette a déjà la dernière version du catalogue Odoo."
+                )
+                is ImportCatalogueOdoo.Echec ->
+                    ImportUiState.Message("Catalogue Odoo non mis à jour", r.message, refus = true)
+            }
+            chargerStatsCatalogue()
+        }
     }
 
     /** Dépôt dont le catalogue va être demandé, pour la confirmation. */

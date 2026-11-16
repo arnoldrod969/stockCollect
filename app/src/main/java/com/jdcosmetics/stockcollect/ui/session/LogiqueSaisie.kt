@@ -18,7 +18,8 @@ import java.math.BigDecimal
  */
 data class AnnulationAjout(
     val idLigne: Long,
-    val codeProduit: String,
+    /** [LigneCollecteEntity.cle] de la ligne touchée : le code, ou `odoo:<id>|<lot>`. */
+    val cle: String,
     val quantiteAjoutee: Double,
     val ligneCreee: Boolean,
 )
@@ -56,9 +57,9 @@ fun decisionAnnulation(quantiteCourante: Double?, annulation: AnnulationAjout): 
  * fuir sous le doigt.
  */
 fun ordonnerLignes(lignes: List<LigneCollecteEntity>, recents: List<String>): List<LigneCollecteEntity> {
-    val rang = recents.withIndex().associate { (i, code) -> code to i }
+    val rang = recents.withIndex().associate { (i, cle) -> cle to i }
     return lignes.sortedWith(
-        compareBy<LigneCollecteEntity> { rang[it.codeProduit] ?: Int.MAX_VALUE }
+        compareBy<LigneCollecteEntity> { rang[it.cle] ?: Int.MAX_VALUE }
             .thenByDescending { it.dateSaisie }
             .thenByDescending { it.idLigne }
     )
@@ -110,15 +111,15 @@ fun libelleUnites(quantite: Double): String = if (quantite >= 2.0) "unités" els
  * Le message d'un envoi réussi. Un renvoi après coupure n'insère rien de neuf et c'est
  * **normal** (contrat §4.2) : le dire évite qu'un « 0 ligne insérée » passe pour un échec.
  */
-fun messageEnvoiReussi(resultat: ResultatSync.Ok): String = when {
-    resultat.inserees < 0 -> "Session envoyée à Nirgescom."
+fun messageEnvoiReussi(resultat: ResultatSync.Ok, systeme: String = "Nirgescom"): String = when {
+    resultat.inserees < 0 -> "Session envoyée à $systeme."
     resultat.ignorees > 0 && resultat.inserees == 0 ->
-        "Nirgescom avait déjà reçu cette session : ${pluriel(resultat.ignorees, "ligne")} y " +
+        "$systeme avait déjà reçu cette session : ${pluriel(resultat.ignorees, "ligne")} y " +
             "${if (resultat.ignorees > 1) "sont" else "est"} déjà. Rien à refaire."
     resultat.ignorees > 0 ->
-        "Session envoyée à Nirgescom : ${pluriel(resultat.inserees, "ligne")} de plus, " +
+        "Session envoyée à $systeme : ${pluriel(resultat.inserees, "ligne")} de plus, " +
             "${resultat.ignorees} y étai${if (resultat.ignorees > 1) "en" else ""}t déjà."
-    else -> "Session envoyée à Nirgescom : ${pluriel(resultat.inserees, "ligne")} en tout."
+    else -> "Session envoyée à $systeme : ${pluriel(resultat.inserees, "ligne")} en tout."
 }
 
 /** Titre du dialogue d'abandon d'un brouillon (TASK-31). */

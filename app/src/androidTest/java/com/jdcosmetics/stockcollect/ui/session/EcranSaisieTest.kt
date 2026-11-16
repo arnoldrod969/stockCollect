@@ -62,7 +62,7 @@ class EcranSaisieTest {
     fun preparer() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         db = Room.inMemoryDatabaseBuilder(context, StockCollectDatabase::class.java).build()
-        val repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao())
+        val repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao(), db.articleOdooDao())
         val parametres = ParametresSync(context)
         val stockService = StockNirgescomService(NirgescomClient(parametres), parametres, db.stockDao())
         store = ViewModelStore()

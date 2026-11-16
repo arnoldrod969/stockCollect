@@ -12,6 +12,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.*
  * Version 2 : colonnes de synchronisation WiFi sur `sessions` (cf. [MIGRATION_1_2]).
  * Version 3 : table `magasins`, cache local de `GET /magasins` (cf. [MIGRATION_2_3]).
  * Version 4 : pré-commande (client, numéro, prix figé) et table `stock` (cf. [MIGRATION_3_4]).
+ * Version 5 : catalogue Odoo séparé, catalogue de session, id Odoo et lot des lignes (cf. [MIGRATION_4_5]).
  *
  * Incrémenter la version + ajouter une migration dans Migrations.kt à chaque changement de
  * schéma, et committer le JSON généré dans app/schemas/.
@@ -24,9 +25,11 @@ import com.jdcosmetics.stockcollect.data.db.entity.*
         LigneCollecteEntity::class,
         ExportEntity::class,
         MagasinEntity::class,
-        StockEntity::class
+        StockEntity::class,
+        ArticleOdooEntity::class,
+        LotOdooEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true   // Exporte le schéma JSON pour audit (dans app/schemas/)
 )
 abstract class StockCollectDatabase : RoomDatabase() {
@@ -38,4 +41,5 @@ abstract class StockCollectDatabase : RoomDatabase() {
     abstract fun exportDao(): ExportDao
     abstract fun magasinDao(): MagasinDao
     abstract fun stockDao(): StockDao
+    abstract fun articleOdooDao(): ArticleOdooDao
 }

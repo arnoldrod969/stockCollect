@@ -2,6 +2,7 @@ package com.jdcosmetics.stockcollect.domain.service
 
 import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
@@ -9,6 +10,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.remote.ResultatEnvoi
+import com.jdcosmetics.stockcollect.data.remote.ResultatSante
 import com.jdcosmetics.stockcollect.util.DateUtils
 import java.math.BigDecimal
 import java.util.UUID
@@ -97,6 +99,23 @@ class SyncService @Inject constructor(
                 "Cette session compte ${lignes.size} articles, et Nirgescom en accepte " +
                     "${ValidationEnvoi.LIGNES_MAX} au plus par envoi. Exportez-la en CSV."
             )
+        }
+
+        // Une session ne part qu'au système de son catalogue (TASK-32) : odoo-api lirait les codes
+        // d'une session Nirgescom dans Odoo, et inversement. Le serveur est demandé au moment de
+        // l'envoi, pas pris du dernier test : l'URL a pu changer depuis. S'il ne répond pas,
+        // l'envoi qui suit le dira avec ses propres messages.
+        val sante = client.tester(parametres.urlApi)
+        if (sante is ResultatSante.Ok) {
+            parametres.memoriserSysteme(parametres.urlApi, sante.systeme)
+            if (sante.systeme != session.catalogue) {
+                return ResultatSync.Impossible(
+                    "Cette session a été comptée sur le catalogue ${Catalogue.label(session.catalogue)}, " +
+                        "mais le serveur réglé est ${Catalogue.label(sante.systeme)}. Réglez la " +
+                        "connexion ${Catalogue.label(session.catalogue)} dans Paramètres pour " +
+                        "l'envoyer ; l'export CSV reste possible."
+                )
+            }
         }
 
         // Mieux vaut refuser ici, en nommant l'article, qu'envoyer pour recevoir un 422 formulé
@@ -244,6 +263,9 @@ object ValidationEnvoi {
 
     // Longueurs maximales de validation/document.py.
     const val LONGUEUR_CODE = 50
+
+    /** Lot d'un article Odoo (TASK-32), la limite d'odoo-api. */
+    const val LONGUEUR_LOT = 64
     const val LONGUEUR_NOM_PRODUIT = 255
     const val LONGUEUR_MAGASIN = 100
     const val LONGUEUR_UTILISATEUR = 100
@@ -291,7 +313,10 @@ object ValidationEnvoi {
         lignes.forEach { ligne ->
             val article = "Article « ${ligne.codeProduit} » (${ligne.nomProduitSnap})"
             if (ligne.codeProduit.isBlank()) {
-                problemes += "Un article sans code produit (${ligne.nomProduitSnap})."
+                // Un article Odoo peut n'avoir aucun code : son id l'identifie (TASK-32).
+                if (ligne.idProduitOdoo == null) {
+                    problemes += "Un article sans code produit (${ligne.nomProduitSnap})."
+                }
             } else {
                 problemeTexte(ligne.codeProduit, LONGUEUR_CODE, code = true)?.let {
                     problemes += "$article : le code produit $it."
@@ -307,6 +332,11 @@ object ValidationEnvoi {
             }
             problemeQuantite(ligne.quantite)?.let {
                 problemes += "$article : la quantité $it."
+            }
+            ligne.lot?.let { lot ->
+                problemeTexte(lot, LONGUEUR_LOT, code = true)?.let {
+                    problemes += "$article : le lot « $lot » $it."
+                }
             }
             if (commande) {
                 problemePrix(ligne.prixVenteSnap)?.let {

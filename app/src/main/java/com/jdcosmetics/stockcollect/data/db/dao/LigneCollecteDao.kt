@@ -16,6 +16,16 @@ interface LigneCollecteDao {
     @Query("SELECT * FROM lignes_collecte WHERE id_session = :idSession AND code_produit = :codeProduit LIMIT 1")
     suspend fun getLigneBySessionAndProduit(idSession: Long, codeProduit: String): LigneCollecteEntity?
 
+    /**
+     * La ligne d'un article Odoo dans la session, pour ce lot : une ligne par (article, lot).
+     * `IS` et non `=` : il compare aussi deux lots null (article sans suivi).
+     */
+    @Query(
+        "SELECT * FROM lignes_collecte WHERE id_session = :idSession " +
+            "AND id_produit_odoo = :idProduitOdoo AND lot IS :lot LIMIT 1"
+    )
+    suspend fun getLigneOdoo(idSession: Long, idProduitOdoo: Long, lot: String?): LigneCollecteEntity?
+
     @Query("SELECT COUNT(*) FROM lignes_collecte WHERE id_session = :idSession")
     suspend fun countBySession(idSession: Long): Int
 

@@ -1,6 +1,9 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,11 +19,13 @@ import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -90,7 +95,7 @@ internal fun FeuilleQuantiteCommande(
             CibleFocusFeuille()
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    enAttente.article.nomProduit,
+                    enAttente.article.libelle,
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.semantics { heading() },
                 )
@@ -152,6 +157,119 @@ internal fun FeuilleQuantiteCommande(
 }
 
 /**
+ * Article Odoo suivi par lot (TASK-32) : le lot, puis la quantité. Les lots en stock au dernier
+ * import sont proposés en puces, le dernier compté présélectionné ; un lot absent de la liste se
+ * tape (odoo-api le refusera s'il n'existe pas dans Odoo). Une ligne par lot.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun FeuilleLot(
+    enAttente: ArticleALot,
+    onAjouter: (lot: String, quantite: Double) -> Unit,
+    onFermer: () -> Unit,
+) {
+    val etatFeuille = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    var lot by remember(enAttente) {
+        mutableStateOf(enAttente.lotPropose ?: enAttente.lots.singleOrNull().orEmpty())
+    }
+    var quantite by remember(enAttente) { mutableDoubleStateOf(1.0) }
+    var confirmee by remember(enAttente) { mutableStateOf(false) }
+    val probleme = when {
+        lot.isBlank() -> "Choisissez ou tapez le lot."
+        lot.trim().length > LONGUEUR_LOT_MAX -> "Le lot dépasse $LONGUEUR_LOT_MAX caractères."
+        quantite <= 0.0 -> "Indiquez au moins une unité."
+        else -> ValidationEnvoi.problemeQuantite(quantite)?.let { "La quantité $it." }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onFermer,
+        sheetState = etatFeuille,
+        modifier = Modifier.testTag(TagsSaisie.FEUILLE_LOT),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            CibleFocusFeuille()
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    enAttente.article.libelle,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    "Article suivi par lot : indiquez le lot compté.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (enAttente.lots.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    enAttente.lots.forEach { nom ->
+                        FilterChip(
+                            selected = lot.trim() == nom,
+                            onClick = { lot = nom },
+                            label = { Text(nom) },
+                            modifier = Modifier.testTag(TagsSaisie.lot(nom)),
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    "Aucun lot en stock connu pour cet article : tapez-le.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedTextField(
+                value = lot,
+                onValueChange = { lot = it },
+                label = { Text("Lot") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(TagsSaisie.CHAMP_LOT),
+            )
+            StepperQuantite(
+                quantite = quantite,
+                onChange = { quantite = it },
+                taille = TailleStepper.Grande,
+                libelle = "Quantité de ${enAttente.article.nomProduit}",
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            if (probleme != null) {
+                Text(probleme, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            Button(
+                onClick = {
+                    focus.clearFocus()
+                    val choisie = quantite
+                    val nom = lot.trim()
+                    if (confirmee || nom.isEmpty() || choisie <= 0.0 || ValidationEnvoi.problemeQuantite(choisie) != null) {
+                        return@Button
+                    }
+                    confirmee = true
+                    scope.launch { etatFeuille.hide() }.invokeOnCompletion { onAjouter(nom, choisie) }
+                },
+                enabled = probleme == null && !confirmee,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .testTag(TagsSaisie.AJOUTER_LOT),
+            ) { Text("Compter dans ce lot") }
+        }
+    }
+}
+
+/** Longueur maximale d'un nom de lot, celle qu'odoo-api accepte. */
+internal const val LONGUEUR_LOT_MAX = 64
+
+/**
  * Récapitulatif avant la clôture : **toutes** les lignes, les totaux, et ce qui ne pourra plus
  * être fait. La clôture est irréversible (principe 4) ; elle se voit avant d'être faite.
  */
@@ -207,7 +325,7 @@ internal fun FeuilleCloture(
                     Icon(Icons.Filled.Lock, contentDescription = null)
                     Text(
                         "Une fois clôturée, la session ne se modifie plus : plus d'ajout ni de " +
-                            "correction. Vous pourrez ensuite l'envoyer à Nirgescom ou l'exporter en CSV.",
+                            "correction. Vous pourrez ensuite l'envoyer à ${Catalogue.label(session?.catalogue ?: Catalogue.NIRGESCOM)} ou l'exporter en CSV.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -230,7 +348,7 @@ internal fun FeuilleCloture(
                     Column(Modifier.weight(1f)) {
                         Text(ligne.nomProduitSnap, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
-                            ligne.codeProduit + (ligne.prixVenteSnap?.let { " · ${FormatUtils.formatPrix(it)} l'unité" } ?: ""),
+                            ligne.codeProduit + (ligne.lot?.let { " · lot $it" } ?: "") + (ligne.prixVenteSnap?.let { " · ${FormatUtils.formatPrix(it)} l'unité" } ?: ""),
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

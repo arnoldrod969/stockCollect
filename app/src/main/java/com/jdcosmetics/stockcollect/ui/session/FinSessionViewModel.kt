@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -76,7 +77,9 @@ class FinSessionViewModel @Inject constructor(
         _envoi.value = EnvoiUiState.Loading
         viewModelScope.launch {
             _envoi.value = when (val resultat = syncService.synchroniser(idSession)) {
-                is ResultatSync.Ok -> EnvoiUiState.Succes(messageEnvoiReussi(resultat))
+                is ResultatSync.Ok -> EnvoiUiState.Succes(
+                    messageEnvoiReussi(resultat, Catalogue.label(_session.value?.catalogue ?: Catalogue.NIRGESCOM))
+                )
                 is ResultatSync.Reessayable -> EnvoiUiState.Echec(resultat.message, reessayable = true)
                 is ResultatSync.Refuse -> EnvoiUiState.Echec(resultat.message, reessayable = false)
                 is ResultatSync.Impossible -> EnvoiUiState.Echec(resultat.message, reessayable = false)

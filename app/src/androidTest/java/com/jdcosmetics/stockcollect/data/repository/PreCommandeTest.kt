@@ -42,7 +42,7 @@ class PreCommandeTest {
     fun preparer() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         db = Room.inMemoryDatabaseBuilder(context, StockCollectDatabase::class.java).build()
-        repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao())
+        repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao(), db.articleOdooDao())
         db.articleDao().insertOrReplace(listOf(article))
     }
 

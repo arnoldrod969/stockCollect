@@ -83,8 +83,12 @@ class CsvExportService @Inject constructor(
                     writer.write("${Constants.EXPORT_COL_CODE_BARRE},${Constants.EXPORT_COL_CODE_PRODUIT},${Constants.EXPORT_COL_NOM_PRODUIT},${Constants.EXPORT_COL_QUANTITE}\r\n")
 
                     lignes.forEach { ligne ->
+                        // Une ligne Odoo prend le code-barres de son article Odoo, jamais celui
+                        // d'un article Nirgescom de même code (TASK-32).
                         val codeBarre = ligne.codeBarreScanne
-                            ?: articleDao.findByCodeProduit(ligne.codeProduit)?.codeBarrePrincipal
+                            ?: ligne.idProduitOdoo?.let { sessionRepository.codeBarreOdoo(it) }
+                            ?: articleDao.findByCodeProduit(ligne.codeProduit)
+                                ?.takeIf { ligne.idProduitOdoo == null }?.codeBarrePrincipal
                             ?: ""
 
                         writer.write(ligneCsvExport(codeBarre, ligne.codeProduit, ligne.nomProduitSnap, ligne.quantite))

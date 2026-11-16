@@ -65,7 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
+import com.jdcosmetics.stockcollect.domain.ArticleSaisie
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.ui.composants.ApercuCamera
 import com.jdcosmetics.stockcollect.ui.composants.IndicateurScanner
@@ -84,6 +84,10 @@ object TagsSaisie {
     const val FEUILLE_COMMANDE = "saisie_feuille_commande"
     const val FEUILLE_CLOTURE = "saisie_feuille_cloture"
     const val AJOUTER_COMMANDE = "saisie_ajouter_commande"
+    const val FEUILLE_LOT = "saisie_feuille_lot"
+    const val CHAMP_LOT = "saisie_champ_lot"
+    const val AJOUTER_LOT = "saisie_ajouter_lot"
+    fun lot(nom: String) = "saisie_lot_$nom"
     const val CONFIRMER_CLOTURE = "saisie_confirmer_cloture"
     const val CLOTURER = "saisie_cloturer"
     const val MENU = "saisie_menu"
@@ -226,7 +230,7 @@ internal fun LigneSaisie(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    listOfNotNull(ligne.codeProduit, libelleStock).joinToString(" · "),
+                    listOfNotNull(ligne.codeProduit, ligne.lot?.let { "lot $it" }, libelleStock).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = secondaire,
                     maxLines = 1,
@@ -327,7 +331,7 @@ internal fun LigneSaisieBalayable(
             }
         },
         modifier = modifier
-            .testTag(TagsSaisie.ligne(ligne.codeProduit))
+            .testTag(TagsSaisie.ligne(ligne.cle))
             .semantics {
                 customActions = listOf(
                     CustomAccessibilityAction(LIBELLE_RETIRER_DE_LA_SESSION) { onSupprimerCourant(); true },
@@ -344,8 +348,8 @@ internal fun LigneSaisieBalayable(
  */
 @Composable
 internal fun ResultatRecherche(
-    article: ArticleEntity,
-    libelleStock: String,
+    article: ArticleSaisie,
+    libelleStock: String?,
     commande: Boolean,
     onChoisir: () -> Unit,
     modifier: Modifier = Modifier,
@@ -358,12 +362,17 @@ internal fun ResultatRecherche(
             .clickable(onClickLabel = if (commande) "Choisir la quantité" else "Compter 1") { onChoisir() }
             .heightIn(min = 72.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag(TagsSaisie.resultat(article.codeProduit)),
+            .testTag(TagsSaisie.resultat(article.cle)),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(article.nomProduit, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(article.libelle, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                "${article.codeProduit} · $libelleStock",
+                listOfNotNull(
+                    article.codeProduit.takeIf { it.isNotEmpty() },
+                    article.codeBarre.takeIf { article.idProduitOdoo != null },
+                    "suivi par lot".takeIf { article.suiviLot },
+                    libelleStock,
+                ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

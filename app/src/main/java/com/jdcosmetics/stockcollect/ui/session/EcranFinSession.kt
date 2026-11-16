@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -229,8 +230,8 @@ private fun CarteNirgescom(
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { TitreCarte("Nirgescom") }
-                PastilleEnvoi(session.statutSync)
+                Box(Modifier.weight(1f)) { TitreCarte(Catalogue.label(session.catalogue)) }
+                PastilleEnvoi(session.statutSync, catalogue = session.catalogue)
             }
             when {
                 !apiConfiguree -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -283,7 +284,7 @@ private fun CarteNirgescom(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
-                        Text("Envoyer à Nirgescom")
+                        Text("Envoyer à ${Catalogue.label(session?.catalogue ?: Catalogue.NIRGESCOM)}")
                     }
                 }
             }

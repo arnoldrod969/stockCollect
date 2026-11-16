@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.data.remote
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.time.LocalDate
@@ -32,6 +33,14 @@ data class RecapEnvoi(val recues: Int, val inserees: Int, val ignorees: Int)
 object ReponsesNirgescom {
 
     private const val HTTP_UNPROCESSABLE = 422
+
+    /**
+     * Le système du serveur d'après les clés de sa réponse `GET /health` (TASK-32) : odoo-api y
+     * met `odoo` (l'état de sa connexion à Odoo), nirgescom-api jamais. Tout le reste est
+     * Nirgescom, le système d'origine.
+     */
+    fun systemeDepuisSante(cles: Set<String>): String =
+        if ("odoo" in cles) Catalogue.ODOO else Catalogue.NIRGESCOM
 
     /**
      * URL d'une route. Aucun paramètre de requête, sauf pour `GET /stock` : `magasin`

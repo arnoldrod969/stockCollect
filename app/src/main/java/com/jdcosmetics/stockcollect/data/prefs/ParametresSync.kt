@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.data.prefs
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.content.Context
 import android.content.SharedPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -126,6 +127,36 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         set(valeur) = prefs.edit().putString(CLE_TABLETTE, valeur.trim()).apply()
 
     /**
+     * Le système du serveur ([Catalogue.NIRGESCOM] ou [Catalogue.ODOO], TASK-32), reconnu à sa
+     * réponse `GET /health` lors du test de connexion. Il est mémorisé **avec l'adresse testée** :
+     * il ne vaut que tant que cette adresse est celle réglée, sinon le serveur est réputé
+     * Nirgescom (le système d'origine). Une nouvelle session prend son catalogue d'ici ; l'envoi,
+     * lui, revérifie le serveur en direct.
+     */
+    val systemeServeur: String
+        get() {
+            val url = prefs.getString(CLE_SYSTEME_URL, null)
+            val systeme = prefs.getString(CLE_SYSTEME, null)
+            return if (url != null && url == urlApi && systeme == Catalogue.ODOO) {
+                Catalogue.ODOO
+            } else {
+                Catalogue.NIRGESCOM
+            }
+        }
+
+    fun memoriserSysteme(url: String, systeme: String) {
+        prefs.edit()
+            .putString(CLE_SYSTEME_URL, url.trim().trimEnd('/'))
+            .putString(CLE_SYSTEME, systeme)
+            .apply()
+    }
+
+    /** ETag du dernier catalogue Odoo écrit dans `articles_odoo` (séparé de celui de Nirgescom). */
+    var etagCatalogueOdoo: String?
+        get() = prefs.getString(CLE_ETAG_CATALOGUE_ODOO, null)
+        set(valeur) = prefs.edit().putString(CLE_ETAG_CATALOGUE_ODOO, valeur).apply()
+
+    /**
      * Sans ces trois-là, aucun envoi n'est possible. L'identifiant tablette reste optionnel pour un
      * inventaire ; la création d'une pré-commande l'exige (`NumeroDocument.problemeReglages`).
      */
@@ -146,5 +177,8 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         const val CLE_STOCK_ARRETE_LE = "stock_arrete_le"
         const val CLE_STOCK_VERIFIE_LE = "stock_verifie_le"
         const val CLE_STOCK_MAGASIN = "stock_magasin_code"
+        const val CLE_SYSTEME = "systeme_serveur"
+        const val CLE_SYSTEME_URL = "systeme_serveur_url"
+        const val CLE_ETAG_CATALOGUE_ODOO = "etag_catalogue_odoo"
     }
 }

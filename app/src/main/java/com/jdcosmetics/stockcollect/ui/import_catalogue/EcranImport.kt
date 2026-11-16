@@ -75,6 +75,7 @@ import kotlinx.coroutines.launch
 object TagsImport {
     const val LISTE = "import_liste"
     const val TITRE_ECARTES = "import_titre_ecartes"
+    const val CARTE_ODOO = "import_carte_odoo"
 }
 
 /**
@@ -102,6 +103,8 @@ fun EcranImport(
     val nbCodesBarres by vm.nbCorrespondances.observeAsState(0)
     val dernierImport by vm.dernierImport.observeAsState()
     val configure by vm.nirgescomConfigure.observeAsState(false)
+    val serveurOdoo by vm.serveurOdoo.observeAsState(false)
+    val nbArticlesOdoo by vm.nbArticlesOdoo.observeAsState(0)
     val catalogue by vm.catalogueState.observeAsState(ImportUiState.Idle)
     val codesBarres by vm.correspondanceState.observeAsState(ImportUiState.Idle)
 
@@ -190,6 +193,9 @@ fun EcranImport(
         onFermerRapport = { etape ->
             if (etape == EtapeImport.CATALOGUE) vm.resetCatalogueState() else vm.resetCorrespondanceState()
         },
+        serveurOdoo = serveurOdoo,
+        nbArticlesOdoo = nbArticlesOdoo,
+        onCatalogueOdoo = vm::importerCatalogueOdoo,
     )
 }
 
@@ -210,6 +216,9 @@ fun ContenuImport(
     onCodesBarresFichier: () -> Unit,
     onCodesBarresNirgescom: () -> Unit,
     onFermerRapport: (EtapeImport) -> Unit,
+    serveurOdoo: Boolean = false,
+    nbArticlesOdoo: Int = 0,
+    onCatalogueOdoo: () -> Unit = {},
 ) {
     // Un seul import à la fois, quel qu'il soit : même règle que ImportCatalogueViewModel.importEnCours,
     // relue ici depuis les états observés pour que les boutons suivent.
@@ -222,11 +231,12 @@ fun ContenuImport(
 
     // Un rapport qui arrive est amené à l'écran : sur téléphone, il naît sous les deux étapes.
     val liste = rememberLazyListState()
+    val nbEtapes = if (serveurOdoo) NB_ETAPES + 1 else NB_ETAPES
     LaunchedEffect(rapportCatalogue) {
-        if (rapportCatalogue != null) liste.animateScrollToItem(NB_ETAPES)
+        if (rapportCatalogue != null) liste.animateScrollToItem(nbEtapes)
     }
     LaunchedEffect(rapportCodesBarres) {
-        if (rapportCodesBarres != null) liste.animateScrollToItem(NB_ETAPES + elementsCatalogue.size)
+        if (rapportCodesBarres != null) liste.animateScrollToItem(nbEtapes + elementsCatalogue.size)
     }
 
     Scaffold(
@@ -235,7 +245,10 @@ fun ContenuImport(
                 titre = "Import du catalogue",
                 sousTitre = "Réglages",
                 onRetour = onRetour,
-                chiffreCle = { ChiffreCle("$nbArticles", if (nbArticles > 1) "articles" else "article") },
+                chiffreCle = {
+                    val nb = if (serveurOdoo) nbArticlesOdoo else nbArticles
+                    ChiffreCle("$nb", if (nb > 1) "articles" else "article")
+                },
             )
         },
         snackbarHost = { SnackbarHost(hote) },
@@ -255,6 +268,16 @@ fun ContenuImport(
                     .fillMaxSize()
                     .testTag(TagsImport.LISTE),
             ) {
+                if (serveurOdoo) {
+                    item(key = "etape_odoo") {
+                        CarteCatalogueOdoo(
+                            nbArticlesOdoo = nbArticlesOdoo,
+                            enCours = catalogue is ImportUiState.Loading,
+                            actif = !enCours,
+                            onOdoo = onCatalogueOdoo,
+                        )
+                    }
+                }
                 item(key = "etape_catalogue") {
                     CarteEtape(
                         titre = "Étape 1 · Catalogue",
@@ -268,6 +291,7 @@ fun ContenuImport(
                         libelleEnCours = "Lecture et vérification du catalogue…",
                         actif = !enCours,
                         nirgescomConfigure = nirgescomConfigure,
+                        serveurOdoo = serveurOdoo,
                         onFichier = onCatalogueFichier,
                         onNirgescom = onCatalogueNirgescom,
                         onConnexion = onConnexion,
@@ -286,6 +310,7 @@ fun ContenuImport(
                         libelleEnCours = "Import des codes-barres…",
                         actif = !enCours && nbArticles > 0,
                         nirgescomConfigure = nirgescomConfigure,
+                        serveurOdoo = serveurOdoo,
                         onFichier = onCodesBarresFichier,
                         onNirgescom = onCodesBarresNirgescom,
                         onConnexion = onConnexion,
@@ -294,6 +319,47 @@ fun ContenuImport(
                 elementsRapport(elementsCatalogue, onFermerRapport)
                 elementsRapport(elementsCodesBarres, onFermerRapport)
             }
+        }
+    }
+}
+
+/**
+ * Le catalogue Odoo (TASK-32), gardé à part du catalogue Nirgescom : ni fichier ni arbitrage, l'id
+ * Odoo étant unique ; la mise à jour remplace tout.
+ */
+@Composable
+private fun CarteCatalogueOdoo(nbArticlesOdoo: Int, enCours: Boolean, actif: Boolean, onOdoo: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth().testTag(TagsImport.CARTE_ODOO)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(16.dp)) {
+            Text("Catalogue Odoo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(
+                if (nbArticlesOdoo == 0) "Aucun article Odoo sur la tablette" else "$nbArticlesOdoo articles Odoo",
+                style = MaterialTheme.typography.bodyLarge.merge(TextStyle(fontFeatureSettings = "tnum")),
+            )
+            Text(
+                "Les sessions créées avec ce serveur se comptent sur le catalogue Odoo, distinct de celui de " +
+                    "Nirgescom. La mise à jour le remplace entièrement, lots en stock compris ; les sessions " +
+                    "déjà collectées ne changent pas.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (enCours) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text("Téléchargement du catalogue Odoo…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Button(
+                onClick = onOdoo,
+                enabled = actif,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .padding(top = 4.dp),
+            ) { Text("Mettre à jour depuis Odoo") }
         }
     }
 }
@@ -310,6 +376,7 @@ private fun CarteEtape(
     libelleEnCours: String,
     actif: Boolean,
     nirgescomConfigure: Boolean,
+    serveurOdoo: Boolean,
     onFichier: () -> Unit,
     onNirgescom: () -> Unit,
     onConnexion: () -> Unit,
@@ -339,7 +406,14 @@ private fun CarteEtape(
                     .heightIn(min = 48.dp)
                     .padding(top = 4.dp),
             ) { Text("Choisir un fichier CSV") }
-            if (nirgescomConfigure) {
+            if (serveurOdoo) {
+                // odoo-api ne sert pas le catalogue Nirgescom : seul le fichier reste possible ici.
+                Text(
+                    "Mise à jour depuis Nirgescom indisponible : le serveur réglé est Odoo.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (nirgescomConfigure) {
                 FilledTonalButton(
                     onClick = onNirgescom,
                     enabled = actif,

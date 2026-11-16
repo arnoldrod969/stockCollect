@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.data.remote
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.util.JsonReader
 import android.util.JsonToken
 import android.util.MalformedJsonException
@@ -25,7 +26,11 @@ import javax.inject.Singleton
  * n'est pas du ressort du magasinier et doit remonter à l'IT.
  */
 sealed class ResultatSante {
-    data class Ok(val version: String) : ResultatSante()
+    /**
+     * [systeme] : [Catalogue.ODOO] si le serveur est odoo-api (sa réponse porte la clé `odoo`),
+     * [Catalogue.NIRGESCOM] sinon (TASK-32).
+     */
+    data class Ok(val version: String, val systeme: String = Catalogue.NIRGESCOM) : ResultatSante()
 
     /** L'API répond mais sa base est injoignable — `503`, `"db": "unreachable"` (SPEC §4.1). */
     data class ApiSansBase(val detail: String) : ResultatSante()
@@ -131,6 +136,23 @@ data class ArticleDistant(
     val codeProduit: String?,
     val codeBarre: String?,
     val nomProduit: String?,
+    val prixDetail: Double?
+)
+
+/**
+ * Un article du catalogue Odoo, tel que `GET /catalog` d'odoo-api le sert (TASK-32). En plus des
+ * champs Nirgescom : l'id du produit dans Odoo (seul identifiant unique), l'unité, le suivi par
+ * lot et les lots en stock dans l'emplacement du magasin de la clé. Nullable comme
+ * [ArticleDistant] : les contrôles se font à l'import, pas au décodage.
+ */
+data class ArticleOdooDistant(
+    val idProduitOdoo: Long?,
+    val codeProduit: String?,
+    val codeBarre: String?,
+    val nomProduit: String?,
+    val unite: String?,
+    val suiviLot: Boolean,
+    val lots: List<String>,
     val prixDetail: Double?
 )
 
@@ -244,9 +266,14 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
 
             when (code) {
                 HttpURLConnection.HTTP_OK -> {
-                    val version = runCatching { JSONObject(corps).optString("version", "?") }
-                        .getOrDefault("?")
-                    ResultatSante.Ok(version)
+                    val json = runCatching { JSONObject(corps) }.getOrNull()
+                    val cles = json?.keys()?.asSequence()?.toSet().orEmpty()
+                    val systeme = ReponsesNirgescom.systemeDepuisSante(cles)
+                    val version = json?.let {
+                        if (systeme == Catalogue.ODOO) it.optString("version_odoo", "?")
+                        else it.optString("version", "?")
+                    } ?: "?"
+                    ResultatSante.Ok(version, systeme)
                 }
                 HttpURLConnection.HTTP_UNAVAILABLE -> {
                     val db = runCatching { JSONObject(corps).optString("db", "?") }.getOrDefault("?")
@@ -338,6 +365,15 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
     suspend fun recupererCatalogue(etag: String): ResultatReferentiel<List<ArticleDistant>> =
         recupererReferentiel(CHEMIN_CATALOGUE, etag) { lecteur ->
             lireTableau(lecteur, "articles") { lireArticle(it) }
+        }
+
+    /**
+     * `GET /catalog` d'**odoo-api** (TASK-32) : même route, mêmes codes HTTP et même ETag que
+     * [recupererCatalogue], articles décodés avec leurs champs Odoo.
+     */
+    suspend fun recupererCatalogueOdoo(etag: String): ResultatReferentiel<List<ArticleOdooDistant>> =
+        recupererReferentiel(CHEMIN_CATALOGUE, etag) { lecteur ->
+            lireTableau(lecteur, "articles") { lireArticleOdoo(it) }
         }
 
     /** `GET /codes-barres` — la correspondance code-barres secondaire → code produit (SPEC §8). */
@@ -511,6 +547,50 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         }
         lecteur.endObject()
         return ArticleDistant(codeProduit, codeBarre, nomProduit, prixDetail)
+    }
+
+    private fun lireArticleOdoo(lecteur: JsonReader): ArticleOdooDistant {
+        var id: Long? = null
+        var codeProduit: String? = null
+        var codeBarre: String? = null
+        var nomProduit: String? = null
+        var unite: String? = null
+        var suiviLot = false
+        var lots: List<String> = emptyList()
+        var prixDetail: Double? = null
+        lecteur.beginObject()
+        while (lecteur.hasNext()) {
+            when (lecteur.nextName()) {
+                "id_produit_odoo" -> id = lireNombre(lecteur)?.toLong()
+                "code_produit" -> codeProduit = lireTexte(lecteur)
+                "code_barre" -> codeBarre = lireTexte(lecteur)
+                "nom_produit" -> nomProduit = lireTexte(lecteur)
+                "unite" -> unite = lireTexte(lecteur)
+                "suivi_lot" -> suiviLot = if (lecteur.peek() == JsonToken.BOOLEAN) {
+                    lecteur.nextBoolean()
+                } else {
+                    lecteur.skipValue(); false
+                }
+                "lots" -> lots = lireListeTextes(lecteur)
+                "prix_detail" -> prixDetail = lireNombre(lecteur)
+                else -> lecteur.skipValue()
+            }
+        }
+        lecteur.endObject()
+        return ArticleOdooDistant(id, codeProduit, codeBarre, nomProduit, unite, suiviLot, lots, prixDetail)
+    }
+
+    /** Un tableau de textes ; `null` ou autre chose qu'un tableau donne une liste vide. */
+    private fun lireListeTextes(lecteur: JsonReader): List<String> {
+        if (lecteur.peek() != JsonToken.BEGIN_ARRAY) {
+            lecteur.skipValue()
+            return emptyList()
+        }
+        val textes = ArrayList<String>()
+        lecteur.beginArray()
+        while (lecteur.hasNext()) lireTexte(lecteur)?.let { textes.add(it) }
+        lecteur.endArray()
+        return textes
     }
 
     private fun lireCodeBarre(lecteur: JsonReader): CodeBarreDistant {

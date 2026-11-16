@@ -35,7 +35,7 @@ class AbandonBrouillonTest {
     fun preparer() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         db = Room.inMemoryDatabaseBuilder(context, StockCollectDatabase::class.java).build()
-        repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao())
+        repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao(), db.articleOdooDao())
         // Les lignes référencent le catalogue (clé étrangère).
         runBlocking {
             db.articleDao().insertOrReplace(

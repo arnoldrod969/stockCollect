@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.detail
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -459,7 +460,7 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                "Nirgescom",
+                Catalogue.label(session.catalogue),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(LARGEUR_LIBELLE),
@@ -468,7 +469,7 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
             if (!PresentationDetail.estAbandonnee(session) &&
                 PresentationDetail.actionEnvoi(session).let { it == ActionEnvoi.Envoyer || it == ActionEnvoi.Renvoyer }
             ) {
-                PastilleEnvoi(session.statutSync)
+                PastilleEnvoi(session.statutSync, catalogue = session.catalogue)
             } else {
                 Text("Ne s'envoie pas", style = MaterialTheme.typography.bodyLarge)
             }
@@ -623,7 +624,8 @@ private fun ZoneActions(
 
             when (action) {
                 ActionEnvoi.Envoyer, ActionEnvoi.Renvoyer -> {
-                    val libelle = if (action == ActionEnvoi.Renvoyer) "Renvoyer à Nirgescom" else "Envoyer à Nirgescom"
+                    val systeme = Catalogue.label(session.catalogue)
+                    val libelle = if (action == ActionEnvoi.Renvoyer) "Renvoyer à $systeme" else "Envoyer à $systeme"
                     val contenu: @Composable () -> Unit = {
                         Icon(
                             if (action == ActionEnvoi.Renvoyer) Icons.Filled.Refresh else Icons.AutoMirrored.Filled.Send,

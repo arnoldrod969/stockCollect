@@ -189,4 +189,127 @@ class MigrationTest {
             assertNull(curseur.getString(2))
         }
     }
+
+    /**
+     * 4 → 5 (TASK-32) : la table des lignes est reconstruite. Des sessions **non envoyées** —
+     * un inventaire clôturé et une pré-commande en brouillon — doivent garder chaque ligne à
+     * l'identique (id, code, code-barres, nom, quantité, prix figé), et rester Nirgescom.
+     */
+    @Test
+    fun migration4vers5_lignesNonEnvoyeesIntactes_sessionsNirgescom_tablesOdooVides() {
+        helper.createDatabase(nomBase, 4).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO articles (code_produit, code_barre_principal, nom_produit,
+                                      quantite_ref, prix, date_import)
+                VALUES ('P01', 'CB01', 'ARTICLE UN', 0.0, 1500.0, '2026-11-10T09:00:00'),
+                       ('P02', NULL, 'ARTICLE DEUX', 0.0, 250.5, '2026-11-10T09:00:00')
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, date_heure_cloture, statut,
+                     lieu, nb_lignes, uuid_session, statut_sync, nb_tentatives, nom_client,
+                     num_document)
+                VALUES (1, 'INVENTAIRE', '2026-11-10T09:00:00', '2026-11-10T10:00:00',
+                        'CLOTUREE', 'DEPOT A', 2, '0fa48e44-b49f-42dc-bd1b-133a72e1f3a4',
+                        'ECHEC_SYNC', 1, NULL, NULL),
+                       (2, 'COMMANDE', '2026-11-10T11:00:00', NULL, 'BROUILLON', 'DEPOT A', 1,
+                        '1fa48e44-b49f-42dc-bd1b-133a72e1f3a4', 'NON_SYNCHRONISEE', 0,
+                        'BAKANG', 'CMD-WH-T1-20261110-0001')
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO lignes_collecte (id_ligne, id_session, code_produit, code_barre_scanne,
+                                             nom_produit_snap, quantite, date_saisie,
+                                             prix_vente_snap)
+                VALUES (7, 1, 'P01', 'CB01', 'ARTICLE UN', 4.25, '2026-11-10T09:10:00', NULL),
+                       (8, 1, 'P02', NULL, 'ARTICLE DEUX', 0.0, '2026-11-10T09:11:00', NULL),
+                       (12, 2, 'P01', 'CB01', 'ARTICLE UN', 3.0, '2026-11-10T11:05:00', 1500.0)
+                """.trimIndent()
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(nomBase, 5, true, MIGRATION_4_5)
+
+        db.query(
+            "SELECT id_ligne, id_session, code_produit, code_barre_scanne, nom_produit_snap, " +
+                "quantite, date_saisie, prix_vente_snap, id_produit_odoo, lot " +
+                "FROM lignes_collecte ORDER BY id_ligne"
+        ).use { c ->
+            val lignes = mutableListOf<String>()
+            while (c.moveToNext()) {
+                lignes += listOf(
+                    c.getLong(0), c.getLong(1), c.getString(2),
+                    if (c.isNull(3)) null else c.getString(3), c.getString(4), c.getDouble(5),
+                    c.getString(6), if (c.isNull(7)) null else c.getDouble(7),
+                    if (c.isNull(8)) null else c.getLong(8), if (c.isNull(9)) null else c.getString(9)
+                ).joinToString("|")
+            }
+            assertEquals(
+                listOf(
+                    "7|1|P01|CB01|ARTICLE UN|4.25|2026-11-10T09:10:00|null|null|null",
+                    "8|1|P02|null|ARTICLE DEUX|0.0|2026-11-10T09:11:00|null|null|null",
+                    "12|2|P01|CB01|ARTICLE UN|3.0|2026-11-10T11:05:00|1500.0|null|null"
+                ),
+                lignes
+            )
+        }
+        db.query("SELECT id_session, catalogue, statut, statut_sync, num_document FROM sessions ORDER BY id_session")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("NIRGESCOM", c.getString(1))
+                assertEquals("ECHEC_SYNC", c.getString(3))
+                assertTrue(c.moveToNext())
+                assertEquals("NIRGESCOM", c.getString(1))
+                assertEquals("BROUILLON", c.getString(2))
+                assertEquals("CMD-WH-T1-20261110-0001", c.getString(4))
+            }
+        // L'autoincrement repart après le plus grand id recopié : pas de collision d'id_ligne.
+        db.execSQL(
+            "INSERT INTO lignes_collecte (id_session, code_produit, nom_produit_snap, quantite, " +
+                "date_saisie) VALUES (2, 'P02', 'ARTICLE DEUX', 1.0, '2026-11-16T08:00:00')"
+        )
+        db.query("SELECT MAX(id_ligne) FROM lignes_collecte").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(13L, c.getLong(0))
+        }
+        // La cascade de suppression des sessions vers leurs lignes est conservée.
+        db.execSQL("PRAGMA foreign_keys = ON")
+        db.execSQL("DELETE FROM sessions WHERE id_session = 1")
+        db.query("SELECT COUNT(*) FROM lignes_collecte WHERE id_session = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.query("SELECT (SELECT COUNT(*) FROM articles_odoo) + (SELECT COUNT(*) FROM lots_odoo)")
+            .use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(0, c.getInt(0))
+            }
+        // Le catalogue Nirgescom n'est pas touché.
+        db.query("SELECT COUNT(*) FROM articles").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(2, c.getInt(0))
+        }
+    }
+
+    @Test
+    fun migration1vers5_enchainee() {
+        helper.createDatabase(nomBase, 1).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, statut, lieu, nb_lignes)
+                VALUES (1, 'INVENTAIRE', '2026-01-10T09:00:00', 'CLOTUREE', 'DEPOT A', 0)
+                """.trimIndent()
+            )
+        }
+        val db = helper.runMigrationsAndValidate(nomBase, 5, true, *MIGRATIONS)
+        db.query("SELECT catalogue FROM sessions WHERE id_session = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("NIRGESCOM", c.getString(0))
+        }
+    }
 }
