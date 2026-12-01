@@ -7,7 +7,7 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-01 06:18'
-updated_date: '2026-12-01 06:32'
+updated_date: '2026-12-01 06:33'
 labels:
   - odoo
   - ui
@@ -52,4 +52,6 @@ Recette 01/12 sur l'emulateur MEmu (le telephone etait utilise par l'utilisateur
 - hors ligne (adb reverse retire, app relancee) : frappe 1120 -> 'En stock 1123 · Ecart -3'.
 - premiere tentative : l'ecart ne suivait pas la frappe (StepperQuantite n'ecrit qu'a la validation, voulu contre les rafales de douchette) -> ajout de onSaisie, valeur affichee transmise sans ecriture.
 Tests : JVM tous verts (6 nouveaux dans LignesOdooTest) ; instrumentes 193/193 sur MEmu.
+
+Code commite (a6d2bc2). AC #5 laisse ouvert : JVM fait, mais la recette a ete faite sur l'emulateur, pas sur le telephone (occupe par l'utilisateur). Tache gardee In Progress en attendant la recette telephone.
 <!-- SECTION:NOTES:END -->
