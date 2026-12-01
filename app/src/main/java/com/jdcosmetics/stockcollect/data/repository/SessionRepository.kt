@@ -305,6 +305,10 @@ class SessionRepository @Inject constructor(
     /** Le catalogue Odoo de la tablette connaît le stock de l'emplacement. */
     suspend fun stockOdooConnu(): Boolean = articleOdooDao.stockConnu()
 
+    /** Le stock du catalogue Odoo de ces articles (null inconnu), par id (TASK-34.6). */
+    suspend fun stocksOdoo(ids: Collection<Long>): Map<Long, Double?> =
+        ids.distinct().chunked(500).flatMap { articleOdooDao.parIds(it) }.associate { it.idProduitOdoo to it.stock }
+
     /** Les articles du catalogue Odoo en stock dans son emplacement (reste à compter, TASK-34.5). */
     suspend fun articlesOdooEnStock(): List<ArticleOdooEntity> = articleOdooDao.enStock()
 

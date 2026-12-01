@@ -54,6 +54,8 @@ fun ValeursOdooLigne(
     odoo: LigneOdooEntity?,
     onChoisir: ((LigneOdooEntity) -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Le texte de la ligne de valeurs ; par défaut, les valeurs lues dans le document. */
+    texte: String = LignesOdoo.valeurs(ligne, odoo),
 ) {
     Column(
         modifier
@@ -62,7 +64,7 @@ fun ValeursOdooLigne(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            LignesOdoo.valeurs(ligne, odoo),
+            texte,
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,

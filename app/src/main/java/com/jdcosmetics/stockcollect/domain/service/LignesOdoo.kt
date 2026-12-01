@@ -103,6 +103,63 @@ object LignesOdoo {
     fun libelleEcrire(odoo: LigneOdooEntity): String =
         "Écrire le comptage des tablettes : ${odoo.conflitValeurTablettes?.let { q(it) } ?: "—"}"
 
+    /**
+     * Ce qu'une ligne d'inventaire complet montre pendant la saisie (TASK-34.6), recalculé à chaque
+     * quantité : On Hand, total compté (autres tablettes déjà lues + quantité saisie ici) et écart.
+     */
+    data class ValeursEnDirect(
+        /** null : stock inconnu, jamais inventé. */
+        val onHand: Double?,
+        val total: Double,
+        val vous: Double,
+        /** Les parts des autres tablettes, telles que lues la dernière fois. */
+        val autres: Double,
+    ) {
+        val ecart: Double? get() = onHand?.let { FormatUtils.normaliserQuantite(total - it) }
+    }
+
+    /**
+     * @param documentLu le document de l'inventaire complet a été lu : il porte une ligne pré-remplie
+     *   pour tout article (et lot) en stock dans l'emplacement, donc une ligne absente vaut 0.
+     * @param stockCatalogue le stock du catalogue téléchargé pour cet emplacement ; il est par
+     *   produit, donc ignoré pour une ligne avec lot.
+     */
+    fun enDirect(
+        ligne: LigneCollecteEntity,
+        odoo: LigneOdooEntity?,
+        documentLu: Boolean,
+        stockCatalogue: Double?,
+    ): ValeursEnDirect {
+        val onHand = when {
+            odoo?.theorique != null -> odoo.theorique
+            documentLu -> 0.0
+            ligne.lot == null -> stockCatalogue
+            else -> null
+        }
+        val autres = FormatUtils.normaliserQuantite(((odoo?.compteTablettes ?: 0.0) - (odoo?.part ?: 0.0)).coerceAtLeast(0.0))
+        return ValeursEnDirect(onHand, FormatUtils.normaliserQuantite(autres + ligne.quantite), ligne.quantite, autres)
+    }
+
+    /** « En stock 45 · Écart −5 », ou « En stock 45 · Compté 42 (vous 40) · Écart −3 ». */
+    fun texteEnDirect(v: ValeursEnDirect, avecLot: Boolean = false): String = listOfNotNull(
+        v.onHand?.let { "En stock ${q(it)}" } ?: if (avecLot) "Stock du lot inconnu" else "Stock inconnu",
+        if (v.autres > 0.0) "Compté ${q(v.total)} (vous ${q(v.vous)})" else null,
+        v.ecart?.let { "Écart ${ecart(it)}" },
+    ).joinToString(" · ")
+
+    /** Au-dessus des lignes d'un inventaire complet : d'où vient le stock affiché, et de quand. */
+    fun provenanceStock(
+        documentLu: Boolean,
+        documentLuLe: String?,
+        catalogueDeLEmplacement: Boolean,
+        catalogueLuLe: String?,
+    ): String = when {
+        documentLu -> documentLuLe?.let { "Stock Odoo lu le ${DateUtils.toDisplay(it)}" } ?: "Stock Odoo du document"
+        catalogueDeLEmplacement -> catalogueLuLe?.let { "Stock du catalogue Odoo lu le ${DateUtils.toDisplay(it)}" }
+            ?: "Stock du catalogue Odoo"
+        else -> "Stock Odoo inconnu : rafraîchissez l'état Odoo avec le réseau."
+    }
+
     /** Les lignes en conflit parmi celles que la tablette a comptées. */
     fun nombreConflits(lignes: List<LigneCollecteEntity>, parCle: Map<String, LigneOdooEntity>): Int =
         lignes.count { parCle[it.cle]?.enConflit == true }

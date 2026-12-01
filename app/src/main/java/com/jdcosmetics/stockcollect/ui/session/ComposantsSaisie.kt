@@ -193,6 +193,7 @@ internal fun LigneSaisie(
     modifier: Modifier = Modifier,
     onRetirer: (() -> Unit)? = null,
     mentionEnvoi: String? = null,
+    onSaisie: ((Double) -> Unit)? = null,
 ) {
     val couleurs = MaterialTheme.colorScheme
     var menuOuvert by remember { mutableStateOf(false) }
@@ -275,6 +276,7 @@ internal fun LigneSaisie(
                 couleurBoutons = if (evidence) couleurs.surface else Color.Unspecified,
                 onRetirer = onRetirer,
                 libelleRetrait = libelleRetrait(ligne.nomProduitSnap),
+                onSaisie = onSaisie,
             )
         }
         DropdownMenu(expanded = menuOuvert, onDismissRequest = { menuOuvert = false }) {
@@ -314,6 +316,7 @@ internal fun LigneSaisieBalayable(
     onSupprimer: () -> Unit,
     modifier: Modifier = Modifier,
     mentionEnvoi: String? = null,
+    onSaisie: ((Double) -> Unit)? = null,
 ) {
     val onSupprimerCourant by rememberUpdatedState(onSupprimer)
     val etat = rememberSwipeToDismissBoxState()
@@ -348,7 +351,10 @@ internal fun LigneSaisieBalayable(
                 )
             },
     ) {
-        LigneSaisie(ligne, libelleStock, ajoutAffiche, onQuantite, onRetirer = { onSupprimerCourant() }, mentionEnvoi = mentionEnvoi)
+        LigneSaisie(
+            ligne, libelleStock, ajoutAffiche, onQuantite,
+            onRetirer = { onSupprimerCourant() }, mentionEnvoi = mentionEnvoi, onSaisie = onSaisie,
+        )
     }
 }
 
@@ -364,12 +370,14 @@ internal fun LigneSaisieEnvoyee(
     onQuantite: (Double) -> Unit,
     mentionEnvoi: String?,
     modifier: Modifier = Modifier,
+    onSaisie: ((Double) -> Unit)? = null,
 ) {
     LigneSaisie(
         ligne, libelleStock, ajoutAffiche, onQuantite,
         modifier = modifier.testTag(TagsSaisie.ligne(ligne.cle)),
         onRetirer = null,
         mentionEnvoi = mentionEnvoi,
+        onSaisie = onSaisie,
     )
 }
 

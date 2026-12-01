@@ -132,6 +132,14 @@ data class ArticleAQuantifier(
  * [lots] : les lots en stock au dernier import, proposés ; un autre reste saisissable.
  * [lotPropose] : le dernier lot compté pour cet article dans la session, présélectionné.
  */
+/** Le stock du catalogue Odoo des articles de la session (TASK-34.6). */
+data class StockCatalogueOdoo(
+    val parId: Map<Long, Double> = emptyMap(),
+    /** Le catalogue a été lu pour l'emplacement de la session. */
+    val deLEmplacement: Boolean = false,
+    val luLe: String? = null,
+)
+
 data class ArticleALot(
     val article: ArticleSaisie,
     val codeBarre: String?,
@@ -270,6 +278,49 @@ class SaisieViewModel @Inject constructor(
      */
     private val _resteACompter = MutableLiveData<ResteACompter.Etat?>(null)
     val resteACompter: LiveData<ResteACompter.Etat?> = _resteACompter
+
+    /**
+     * Le stock du catalogue Odoo téléchargé pour les articles de la session (TASK-34.6), quand ce
+     * catalogue est celui de l'emplacement de la session ; sinon vide. Avec la date de lecture.
+     */
+    private val _stockCatalogueOdoo = MutableLiveData(StockCatalogueOdoo())
+    val stockCatalogueOdoo: LiveData<StockCatalogueOdoo> = _stockCatalogueOdoo
+    private var idsStockCatalogue: Set<Long> = emptySet()
+
+    /** Sessions dont le document Odoo a déjà été lu en silence à l'ouverture (une fois chacune). */
+    private val documentsLusEnSilence = mutableSetOf<Long>()
+
+    private suspend fun rafraichirStockCatalogue(force: Boolean = false) {
+        val session = _sessionCourante.value?.takeIf { it.idSession == _idSessionCourante }
+        if (session == null || !ResteACompter.concerne(session)) {
+            idsStockCatalogue = emptySet()
+            _stockCatalogueOdoo.value = StockCatalogueOdoo()
+            return
+        }
+        val ids = _lignes.value.orEmpty().mapNotNull { it.idProduitOdoo }.toSet()
+        if (!force && ids == idsStockCatalogue) return
+        idsStockCatalogue = ids
+        val deLEmplacement = parametres.catalogueOdooEmplacement?.takeIf { it.isNotBlank() } == session.lieu
+        val stocks = if (deLEmplacement) repository.stocksOdoo(ids).mapNotNull { (id, s) -> s?.let { id to it } }.toMap() else emptyMap()
+        if (ids != idsStockCatalogue) return
+        _stockCatalogueOdoo.value = StockCatalogueOdoo(stocks, deLEmplacement, parametres.catalogueOdooLuLe)
+    }
+
+    /**
+     * Un inventaire complet ouvert sur la tablette : son document Odoo est lu une fois, sans
+     * message, pour connaître tout de suite l'On Hand de chaque article et lot (TASK-34.6). Sans
+     * réseau, rien ne se passe ; un document fermé entre-temps le dit comme « Rafraîchir ».
+     */
+    private fun lireDocumentEnSilence(session: SessionEntity) {
+        if (!ResteACompter.concerne(session) || !documentsLusEnSilence.add(session.idSession)) return
+        viewModelScope.launch {
+            val r = syncService.rafraichirEtatOdoo(session.idSession)
+            if (r is ResultatEtatOdoo.Lu && r.clos && _envoiPartage.value == null) {
+                _envoiPartage.value = EnvoiPartage.Clos(r.message)
+            }
+            chargerSession(session.idSession)
+        }
+    }
 
     /** Le catalogue en stock, lu une fois par session (et à chaque retour sur l'écran). */
     private var catalogueEnStock: List<ArticleOdooEntity>? = null
@@ -534,6 +585,8 @@ class SaisieViewModel @Inject constructor(
         if (id == _idSessionCourante) {
             _sessionCourante.value = session
             recalculerReste()
+            rafraichirStockCatalogue()
+            if (session != null && session.statut == StatutSession.BROUILLON) lireDocumentEnSilence(session)
         }
     }
 
@@ -557,6 +610,7 @@ class SaisieViewModel @Inject constructor(
             repository.getLignes(idSession).collect { liste ->
                 _lignes.value = liste
                 recalculerReste()
+                rafraichirStockCatalogue()
                 rafraichirStockLignes(liste)
             }
         }
@@ -588,6 +642,7 @@ class SaisieViewModel @Inject constructor(
         viewModelScope.launch {
             rafraichirStockLignes(_lignes.value.orEmpty())
             recalculerReste()
+            rafraichirStockCatalogue(force = true)
         }
     }
 
@@ -1074,6 +1129,8 @@ class SaisieViewModel @Inject constructor(
         _sessionCourante.value = null
         _resteACompter.value = null
         catalogueEnStock = null
+        idsStockCatalogue = emptySet()
+        _stockCatalogueOdoo.value = StockCatalogueOdoo()
         _lignes.value = emptyList()
         _lignesOdoo.value = emptyList()
         _stockLignes.value = emptyMap()

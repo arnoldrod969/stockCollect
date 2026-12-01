@@ -88,6 +88,9 @@ enum class TailleStepper(internal val bouton: Dp, internal val champMin: Dp, int
  *   [minimum] ([moinsRetireLaLigne], sur la valeur affichée, tapée comprise) : il appelle
  *   [onRetirer] au lieu d'écrire 0. Une frappe en cours est abandonnée, pas écrite sur la ligne
  *   retirée. Taper 0 au clavier reste une quantité, jamais un retrait.
+ * @param onSaisie la quantité affichée, frappe en cours comprise, à chaque changement — pour
+ *   montrer ce qu'elle donnera (écart d'inventaire, TASK-34.6) **sans l'écrire** : seule
+ *   [onChange] écrit, aux moments décrits plus haut.
  */
 @Composable
 fun StepperQuantite(
@@ -102,8 +105,10 @@ fun StepperQuantite(
     couleurBoutons: Color = Color.Unspecified,
     onRetirer: (() -> Unit)? = null,
     libelleRetrait: String = "Retirer la ligne",
+    onSaisie: ((Double) -> Unit)? = null,
 ) {
     val onChangeCourant by rememberUpdatedState(onChange)
+    val onSaisieCourant by rememberUpdatedState(onSaisie)
     val quantiteCourante by rememberUpdatedState(quantite)
     val focus = LocalFocusManager.current
 
@@ -145,6 +150,11 @@ fun StepperQuantite(
     // Quantité changée ailleurs (scan, autre écran) : affichée, sauf pendant une frappe.
     LaunchedEffect(quantite) {
         if (!modifiee) afficher(quantite)
+    }
+
+    // Ce que la frappe donnerait, sans l'écrire (une rafale rejetée ramène la quantité en base).
+    LaunchedEffect(texte.text, modifiee, quantite) {
+        onSaisieCourant?.invoke(quantiteAffichee(normaliserSaisieDecimale(texte.text), quantite, modifiee))
     }
 
     // Composant retiré (ligne sortie de l'écran, navigation) : la frappe en cours est écrite.

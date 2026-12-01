@@ -186,6 +186,61 @@ class LignesOdooTest {
         assertTrue(LignesOdoo.avisConflits(2)!!.startsWith("2 lignes en conflit"))
     }
 
+    private fun saisie(quantite: Double, lot: String? = null) = ligne(lot = lot).copy(quantite = quantite)
+
+    @Test
+    fun enDirect_onHandDuDocument_ecartDeLaQuantiteSaisie() {
+        val v = LignesOdoo.enDirect(saisie(40.0), odoo(theorique = 45.0, tablettes = null, part = null), documentLu = true, stockCatalogue = 99.0)
+        assertEquals(45.0, v.onHand!!, 0.0)
+        assertEquals(-5.0, v.ecart!!, 0.0)
+        assertEquals("En stock 45 · Écart −5", LignesOdoo.texteEnDirect(v))
+        // La quantité change : l'écart suit, sans envoi.
+        assertEquals("En stock 45 · Écart +2", LignesOdoo.texteEnDirect(LignesOdoo.enDirect(saisie(47.0), odoo(theorique = 45.0, tablettes = null, part = null), true, null)))
+    }
+
+    @Test
+    fun enDirect_autresTablettes_totalEtVous() {
+        // Lu : total des tablettes 14 dont ma part 3 ; je corrige ma part à 5.
+        val v = LignesOdoo.enDirect(saisie(5.0), odoo(theorique = 12.0, tablettes = 14.0, part = 3.0), true, null)
+        assertEquals(11.0, v.autres, 0.0)
+        assertEquals(16.0, v.total, 0.0)
+        assertEquals("En stock 12 · Compté 16 (vous 5) · Écart +4", LignesOdoo.texteEnDirect(v))
+    }
+
+    @Test
+    fun enDirect_sansLigneDansLeDocumentLu_valeZero() {
+        val v = LignesOdoo.enDirect(saisie(2.0, lot = "L9"), null, documentLu = true, stockCatalogue = null)
+        assertEquals("En stock 0 · Écart +2", LignesOdoo.texteEnDirect(v, avecLot = true))
+    }
+
+    @Test
+    fun enDirect_avantLecture_catalogueSansLotSeulement() {
+        assertEquals(
+            "En stock 7 · Écart −6,5",
+            LignesOdoo.texteEnDirect(LignesOdoo.enDirect(saisie(0.5), null, documentLu = false, stockCatalogue = 7.0)),
+        )
+        // Le stock du catalogue est par produit : rien n'est dit pour un lot.
+        assertEquals(
+            "Stock du lot inconnu",
+            LignesOdoo.texteEnDirect(LignesOdoo.enDirect(saisie(1.0, lot = "L1"), null, false, 7.0), avecLot = true),
+        )
+        assertEquals("Stock inconnu", LignesOdoo.texteEnDirect(LignesOdoo.enDirect(saisie(1.0), null, false, null)))
+    }
+
+    @Test
+    fun enDirect_sansDerive() {
+        val v = LignesOdoo.enDirect(saisie(2.2), odoo(theorique = 0.1, tablettes = 1.1 + 2.2, part = 2.2), true, null)
+        assertEquals(3.3, v.total, 0.0)
+        assertEquals(3.2, v.ecart!!, 0.0)
+    }
+
+    @Test
+    fun provenanceStock_documentCatalogueOuInconnu() {
+        assertEquals("Stock Odoo lu le 01/12/2026 10:05", LignesOdoo.provenanceStock(true, "2026-12-01T10:05:00", true, "2026-11-30T12:50:00"))
+        assertEquals("Stock du catalogue Odoo lu le 30/11/2026 12:50", LignesOdoo.provenanceStock(false, null, true, "2026-11-30T12:50:00"))
+        assertTrue(LignesOdoo.provenanceStock(false, null, false, null).startsWith("Stock Odoo inconnu"))
+    }
+
     @Test
     fun provenance_dateDeLecture() {
         assertNull(LignesOdoo.provenance(session()))

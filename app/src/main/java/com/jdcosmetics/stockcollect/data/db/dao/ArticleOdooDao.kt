@@ -75,6 +75,9 @@ interface ArticleOdooDao {
      * Les articles en stock dans l'emplacement du catalogue (`stock > 0`) : ce qu'un inventaire
      * complet attend, tant que le document Odoo n'a pas été lu (TASK-34.5).
      */
+    @Query("SELECT * FROM articles_odoo WHERE id_produit_odoo IN (:ids)")
+    suspend fun parIds(ids: List<Long>): List<ArticleOdooEntity>
+
     @Query("SELECT * FROM articles_odoo WHERE stock > 0 ORDER BY code_produit, nom_produit, id_produit_odoo")
     suspend fun enStock(): List<ArticleOdooEntity>
 

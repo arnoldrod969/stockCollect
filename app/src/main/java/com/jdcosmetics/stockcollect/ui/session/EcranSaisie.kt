@@ -138,6 +138,7 @@ fun EcranSaisie(
     val refusLigne by vm.refusLigne.observeAsState()
     val lignesOdoo by vm.lignesOdoo.observeAsState(emptyList())
     val resteACompter by vm.resteACompter.observeAsState()
+    val stockCatalogueOdoo by vm.stockCatalogueOdoo.observeAsState(StockCatalogueOdoo())
     var resteOuvert by rememberSaveable { mutableStateOf(false) }
     /** Ligne en conflit dont l'utilisateur ouvre le choix : nom de l'article et ligne Odoo. */
     var conflitOuvert by remember { mutableStateOf<Pair<String, LigneOdooEntity>?>(null) }
@@ -191,8 +192,23 @@ fun EcranSaisie(
     val odooParCle = remember(sessionCourante, lignesOdoo) {
         sessionCourante?.takeIf { partage }?.let { LignesOdoo.parCle(it, lignesOdoo) } ?: emptyMap()
     }
+    // Inventaire complet (TASK-34.6) : On Hand et écart en direct, recalculés à chaque quantité.
+    val complet = sessionCourante?.let(ResteACompter::concerne) == true
+    val documentLu = odooParCle.isNotEmpty()
+    val valeursEnDirect: ((LigneCollecteEntity, LigneOdooEntity?) -> String)? = if (complet) {
+        { ligne, o ->
+            LignesOdoo.texteEnDirect(
+                LignesOdoo.enDirect(ligne, o, documentLu, ligne.idProduitOdoo?.let { stockCatalogueOdoo.parId[it] }),
+                avecLot = ligne.lot != null,
+            )
+        }
+    } else {
+        null
+    }
     val enteteOdoo = if (!partage || sessionCourante == null) {
         null
+    } else if (complet) {
+        LignesOdoo.provenanceStock(documentLu, sessionCourante.etatOdooLuLe, stockCatalogueOdoo.deLEmplacement, stockCatalogueOdoo.luLe)
     } else if (lignesOdoo.isEmpty()) {
         "Stock et écarts Odoo connus après le premier envoi"
     } else {
@@ -480,6 +496,7 @@ fun EcranSaisie(
                     odoo = odooParCle,
                     enteteOdoo = enteteOdoo,
                     avisConflits = avisConflits,
+                    valeursEnDirect = valeursEnDirect,
                     onConflit = if (choixConflitPossible) {
                         { ligne, o -> conflitOuvert = ligne.nomProduitSnap to o }
                     } else {
@@ -727,6 +744,7 @@ private fun ListeLignes(
     odoo: Map<String, LigneOdooEntity>,
     enteteOdoo: String?,
     avisConflits: String?,
+    valeursEnDirect: ((LigneCollecteEntity, LigneOdooEntity?) -> String)?,
     onConflit: ((LigneCollecteEntity, LigneOdooEntity) -> Unit)?,
     listState: LazyListState,
     onQuantite: (LigneCollecteEntity, Double) -> Unit,
@@ -777,7 +795,7 @@ private fun ListeLignes(
         }
         avisConflits?.let { AvisConflitsOdoo(it) }
         LignesAnimees(
-            lignes, stock, evidence, reduites, partage, odoo, onConflit, listState, onQuantite, onSupprimer,
+            lignes, stock, evidence, reduites, partage, odoo, valeursEnDirect, onConflit, listState, onQuantite, onSupprimer,
             Modifier.weight(1f),
         )
     }
@@ -791,6 +809,7 @@ private fun LignesAnimees(
     reduites: Boolean,
     partage: Boolean,
     odoo: Map<String, LigneOdooEntity>,
+    valeursEnDirect: ((LigneCollecteEntity, LigneOdooEntity?) -> String)?,
     onConflit: ((LigneCollecteEntity, LigneOdooEntity) -> Unit)?,
     listState: LazyListState,
     onQuantite: (LigneCollecteEntity, Double) -> Unit,
@@ -818,8 +837,12 @@ private fun LignesAnimees(
                 val libelleStock = if (ligne.idProduitOdoo == null) stock[ligne.codeProduit] else null
                 val ajoutAffiche = evidence?.takeIf { misEnEvidence }?.second
                 val mention = mentionEnvoi(ligne, partage)
+                // Inventaire complet (TASK-34.6) : la quantité en cours de frappe, pour l'écart en
+                // direct ; elle n'est écrite qu'à la validation, comme toujours.
+                var enCours by remember(ligne.idLigne) { mutableStateOf<Double?>(null) }
+                val onSaisie: ((Double) -> Unit)? = if (valeursEnDirect != null) { q -> enCours = q } else null
                 if (partage && !InventairePartage.retirable(ligne)) {
-                    LigneSaisieEnvoyee(ligne, libelleStock, ajoutAffiche, { q -> onQuantite(ligne, q) }, mention)
+                    LigneSaisieEnvoyee(ligne, libelleStock, ajoutAffiche, { q -> onQuantite(ligne, q) }, mention, onSaisie = onSaisie)
                 } else {
                     LigneSaisieBalayable(
                         ligne = ligne,
@@ -828,14 +851,19 @@ private fun LignesAnimees(
                         onQuantite = { q -> onQuantite(ligne, q) },
                         onSupprimer = { onSupprimer(ligne) },
                         mentionEnvoi = mention,
+                        onSaisie = onSaisie,
                     )
                 }
                 if (partage) {
                     val o = odoo[ligne.cle]
                     // Une ligne jamais envoyée et que le document ne porte pas : rien à dire de
                     // plus que l'en-tête, tant qu'aucune valeur n'a été lue.
-                    if (o != null || ligne.quantiteEnvoyee != null || odoo.isNotEmpty()) {
-                        ValeursOdooLigne(ligne, o, onConflit?.let { f -> { x: LigneOdooEntity -> f(ligne, x) } })
+                    val choisir = onConflit?.let { f -> { x: LigneOdooEntity -> f(ligne, x) } }
+                    if (valeursEnDirect != null && o?.enConflit != true) {
+                        // Inventaire complet : On Hand et écart de la quantité en cours de saisie.
+                        ValeursOdooLigne(ligne, o, choisir, texte = valeursEnDirect(ligne.copy(quantite = enCours ?: ligne.quantite), o))
+                    } else if (o != null || ligne.quantiteEnvoyee != null || odoo.isNotEmpty()) {
+                        ValeursOdooLigne(ligne, o, choisir)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
