@@ -1,6 +1,9 @@
 package com.jdcosmetics.stockcollect.data.remote
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.time.LocalDate
 
 /** Une erreur de validation telle que l'API la détaille en `422` : `{"champ", "message"}`. */
 data class ErreurChamp(val champ: String, val message: String)
@@ -32,10 +35,67 @@ object ReponsesNirgescom {
     private const val HTTP_UNPROCESSABLE = 422
 
     /**
-     * URL d'une route, sans aucun paramètre de requête : l'API répond `422` à tout paramètre
-     * qu'elle ne connaît pas (SPEC §4.6), et aucune route utilisée par l'app n'en attend.
+     * Le système du serveur d'après les clés de sa réponse `GET /health` (TASK-32) : odoo-api y
+     * met `odoo` (l'état de sa connexion à Odoo), nirgescom-api jamais. Tout le reste est
+     * Nirgescom, le système d'origine.
+     */
+    fun systemeDepuisSante(cles: Set<String>): String =
+        if ("odoo" in cles) Catalogue.ODOO else Catalogue.NIRGESCOM
+
+    /**
+     * URL d'une route. Aucun paramètre de requête, sauf pour `GET /stock` : `magasin`
+     * ([cheminStock]) **ou** `code_produit` ([cheminStockArticle]), jamais les deux, jamais aucun ;
+     * et pour `GET /recettes` : `du`, `au`, `caisse` facultatif ([cheminRecettes]).
+     * L'API répond `422` à tout paramètre qu'elle ne connaît pas (SPEC §4.6).
      */
     fun url(racine: String, chemin: String): String = "${racine.trim().trimEnd('/')}$chemin"
+
+    /** Chemin de `GET /stock` (SPEC §9). */
+    const val CHEMIN_STOCK = "/api/stock"
+
+    /**
+     * Chemin de `GET /stock` pour un dépôt : `magasin` est alors le **seul** paramètre, l'API
+     * répondant `422` à tout paramètre inconnu (SPEC §4.6). Sert à la copie hors ligne du dépôt
+     * réglé (TASK-20) comme à la consultation en ligne de n'importe quel dépôt (TASK-23). Le code
+     * est encodé (`application/x-www-form-urlencoded`, UTF-8) : l'app le traite comme un texte
+     * opaque et ne suppose pas qu'il reste alphanumérique. Se concatène à la racine par [url],
+     * comme les autres chemins.
+     */
+    fun cheminStock(magasinCode: String): String =
+        "$CHEMIN_STOCK?magasin=${encoder(magasinCode)}"
+
+    /**
+     * Chemin de `GET /stock` pour un article dans **tous** les dépôts (consultation en ligne,
+     * TASK-23) : `code_produit` est alors le seul paramètre, encodé comme [cheminStock]. La
+     * route n'est jamais appelée sans l'un des deux filtres : sans filtre, elle renverrait tout
+     * le stock de tous les dépôts (~42 000 lignes).
+     */
+    fun cheminStockArticle(codeProduit: String): String =
+        "$CHEMIN_STOCK?code_produit=${encoder(codeProduit)}"
+
+    /** Chemin de `GET /recettes` (SPEC §4.7). */
+    const val CHEMIN_RECETTES = "/api/recettes"
+
+    /**
+     * Chemin de `GET /recettes` (SPEC §4.7, TASK-26) : `du` et `au` (bornes incluses, `AAAA-MM-JJ`)
+     * toujours, `caisse` seulement s'il est renseigné — et aucun autre paramètre, l'API répondant
+     * `422` à tout paramètre inconnu (SPEC §4.6). Jamais d'appel sans période : sans filtre, la
+     * route renverrait toutes les recettes depuis 2023 (~1 740 lignes, 3 s).
+     *
+     * Les dates sont des [LocalDate] pour qu'une date impossible (le 31 février) ne puisse même
+     * pas être écrite ; `toString()` donne l'ISO `AAAA-MM-JJ` attendu. Le code caisse est un
+     * texte opaque, encodé comme les autres.
+     */
+    fun cheminRecettes(du: LocalDate, au: LocalDate, caisse: String? = null): String {
+        val parametres = buildList {
+            add("du=${encoder(du.toString())}")
+            add("au=${encoder(au.toString())}")
+            caisse?.takeIf { it.isNotBlank() }?.let { add("caisse=${encoder(it)}") }
+        }
+        return "$CHEMIN_RECETTES?" + parametres.joinToString("&")
+    }
+
+    private fun encoder(valeur: String): String = URLEncoder.encode(valeur, "UTF-8")
 
     /**
      * Le `detail` mis en texte. En `422`, une ligne par champ : sans cela l'écran dirait
@@ -50,13 +110,24 @@ object ReponsesNirgescom {
     }
 
     /**
-     * Le `403` de `POST /documents` a trois causes (SPEC §4.2) ; seule celle du `session_id` déjà
-     * rangé sous un autre magasin appelle un geste différent. Le texte de l'API est le seul moyen
-     * de la reconnaître : `session_id '<uuid>' appartient a un autre magasin`.
+     * Le `403` de `POST /documents` a trois causes (SPEC §4.2) : magasin, `num_document`
+     * ([estNumDocumentRefuse]) et `session_id` déjà rangé sous un autre magasin, qui appelle un
+     * geste différent. Le texte de l'API est le seul moyen de la reconnaître :
+     * `session_id '<uuid>' appartient a un autre magasin`.
      */
     fun estSessionAutreMagasin(detail: DetailApi?): Boolean {
         val texte = message(detail)?.lowercase() ?: return false
         return "session_id" in texte && "autre magasin" in texte
+    }
+
+    /**
+     * Le `403` d'une pré-commande dont le numéro n'est pas celui de la clé :
+     * `num_document '<numéro>' ne correspond pas a cette cle (prefixe attendu : CMD-...-)`.
+     * Comme pour [estSessionAutreMagasin], le texte est le seul moyen de le reconnaître.
+     */
+    fun estNumDocumentRefuse(detail: DetailApi?): Boolean {
+        val texte = message(detail)?.lowercase() ?: return false
+        return "num_document" in texte && "ne correspond pas" in texte
     }
 
     /**
@@ -79,6 +150,10 @@ object ReponsesNirgescom {
                 if (estSessionAutreMagasin(detail)) {
                     ResultatEnvoi.SessionAutreMagasin(
                         texte ?: "Session déjà reçue sous un autre magasin."
+                    )
+                } else if (estNumDocumentRefuse(detail)) {
+                    ResultatEnvoi.NumDocumentRefuse(
+                        texte ?: "Numéro de pré-commande non autorisé pour cette clé."
                     )
                 } else {
                     ResultatEnvoi.MagasinRefuse(texte ?: "Magasin non autorisé pour cette clé.")
@@ -120,7 +195,7 @@ object ReponsesNirgescom {
     }
 
     /**
-     * `GET /catalog` et `GET /codes-barres`. [donnees] est `null` quand un `200` n'a pas pu être
+     * `GET /catalog`, `GET /codes-barres` et `GET /stock`. [donnees] est `null` quand un `200` n'a pas pu être
      * lu — surtout pas une liste vide, qui passerait pour un référentiel vide.
      *
      * Une liste **réellement** vide reste un `Ok` : décider qu'elle ne remplace rien appartient à

@@ -4,6 +4,7 @@ import android.content.Context
 import com.jdcosmetics.stockcollect.data.db.StockCollectDatabase
 import com.jdcosmetics.stockcollect.data.db.dao.ArtCodebarreDao
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
+import com.jdcosmetics.stockcollect.data.db.dao.ArticleOdooDao
 import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.dao.ExportDao
@@ -43,8 +44,9 @@ object ServiceModule {
     fun provideSessionRepository(
         sessionDao: SessionDao,
         ligneCollecteDao: LigneCollecteDao,
-        articleDao: ArticleDao
-    ): SessionRepository = SessionRepository(sessionDao, ligneCollecteDao, articleDao)
+        articleDao: ArticleDao,
+        articleOdooDao: ArticleOdooDao
+    ): SessionRepository = SessionRepository(sessionDao, ligneCollecteDao, articleDao, articleOdooDao)
 
     @Provides
     @Singleton

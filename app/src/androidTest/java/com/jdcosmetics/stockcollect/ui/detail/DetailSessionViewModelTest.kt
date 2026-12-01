@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.detail
 
+import com.jdcosmetics.stockcollect.data.remote.InventairesOdooClient
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
@@ -35,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * TASK-13, sur une base Room en mémoire et les vrais dispatchers.
  *
- * Le fragment rappelle `charger` à chaque recréation de sa vue, alors que le ViewModel survit.
+ * L'écran peut rappeler `charger` (recomposition, retour), alors que le ViewModel survit.
  * Le DAO des lignes est enveloppé pour compter les collecteurs vivants et noter lequel publie :
  * c'est la preuve directe, là où compter les valeurs de la LiveData dépendrait du rythme de Room.
  */
@@ -69,7 +70,7 @@ class DetailSessionViewModelTest {
         }
         val parametres = ParametresSync(context)
         val client = NirgescomClient(parametres)   // jamais appelé ici : aucun réseau
-        val sync = SyncService(db.sessionDao(), compteur, client, parametres)
+        val sync = SyncService(db.sessionDao(), compteur, client, parametres, InventairesOdooClient(parametres), db.ligneOdooDao())
         store = ViewModelStore()
         vm = surThreadPrincipal {
             ViewModelProvider(

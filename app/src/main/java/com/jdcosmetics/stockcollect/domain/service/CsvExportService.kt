@@ -26,10 +26,20 @@ sealed class ExportResult {
 /**
  * Une session s'exporte une fois clôturée, et **reste** exportable une fois exportée : le fichier
  * a pu être perdu (clé USB, dossier effacé) alors que la collecte n'existe plus que sur la
- * tablette. Un brouillon, dont le contenu bouge encore, ne l'est jamais — ni un statut inconnu.
+ * tablette. Un brouillon, dont le contenu bouge encore, ne l'est jamais — ni un brouillon
+ * abandonné (`ABANDONNEE`), ni un statut inconnu.
  */
 fun estExportable(statut: String): Boolean =
     statut == StatutSession.CLOTUREE || statut == StatutSession.EXPORTEE
+
+/**
+ * Une ligne du CSV d'export, CRLF compris : virgules du nom remplacées par des espaces, quantité
+ * par [FormatUtils.formatQuantite] (« 12.0 », « 1.25 ») — **jamais** le format d'affichage de
+ * l'écran (« 12 », « 1,25 ») : le consommateur tiers lit ce format octet pour octet
+ * (`CsvExportLigneTest`).
+ */
+internal fun ligneCsvExport(codeBarre: String, codeProduit: String, nomProduit: String, quantite: Double): String =
+    "$codeBarre,$codeProduit,${nomProduit.replace(",", " ")},${FormatUtils.formatQuantite(quantite)}\r\n"
 
 @Singleton
 class CsvExportService @Inject constructor(
@@ -73,16 +83,15 @@ class CsvExportService @Inject constructor(
                     writer.write("${Constants.EXPORT_COL_CODE_BARRE},${Constants.EXPORT_COL_CODE_PRODUIT},${Constants.EXPORT_COL_NOM_PRODUIT},${Constants.EXPORT_COL_QUANTITE}\r\n")
 
                     lignes.forEach { ligne ->
+                        // Une ligne Odoo prend le code-barres de son article Odoo, jamais celui
+                        // d'un article Nirgescom de même code (TASK-32).
                         val codeBarre = ligne.codeBarreScanne
-                            ?: articleDao.findByCodeProduit(ligne.codeProduit)?.codeBarrePrincipal
+                            ?: ligne.idProduitOdoo?.let { sessionRepository.codeBarreOdoo(it) }
+                            ?: articleDao.findByCodeProduit(ligne.codeProduit)
+                                ?.takeIf { ligne.idProduitOdoo == null }?.codeBarrePrincipal
                             ?: ""
 
-                        val nomProduit = ligne.nomProduitSnap
-                            .replace(",", " ")
-
-                        val quantite = FormatUtils.formatQuantite(ligne.quantite)
-
-                        writer.write("$codeBarre,${ligne.codeProduit},$nomProduit,$quantite\r\n")
+                        writer.write(ligneCsvExport(codeBarre, ligne.codeProduit, ligne.nomProduitSnap, ligne.quantite))
                     }
                 }
 

@@ -262,6 +262,13 @@ class ImportNirgescomServiceTest {
         assertEquals(9, resultat.nbImportes)
         assertEquals(30, resultat.nbIgnores)
         assertEquals(0, resultat.nbErreurs)
+        // Chaque écarté est nommé, à part des erreurs (TASK-21), dans l'ordre de la réponse.
+        assertEquals(
+            (1..30).map { i -> "AILLEURS$i → article AUTRE-DEPOT-$i" },
+            resultat.ecartes
+        )
+        assertTrue(resultat.erreurs.isEmpty())
+        assertTrue(resultat.toResume(), ImportResult.CONSEIL_ECARTES in resultat.toResume())
         assertEquals(9, db.artCodebarreDao().count())
     }
 
@@ -271,6 +278,12 @@ class ImportNirgescomServiceTest {
         val r = service.importerReponse(ResultatReferentiel.Ok(couples, "\"cb-5\""))
 
         assertTrue(r is ImportCodesBarresNirgescom.Echec)
+        // L'import échoue, mais l'utilisateur voit quand même lesquels ont été écartés.
+        assertEquals(
+            (1..5).map { i -> "AILLEURS$i → article AUTRE-DEPOT-$i" },
+            (r as ImportCodesBarresNirgescom.Echec).ecartes
+        )
+        assertTrue(r.erreurs.isEmpty())
         assertEquals(2, db.artCodebarreDao().count())
         assertEquals("\"cb-ancien\"", parametres.etagCodesBarres)
     }

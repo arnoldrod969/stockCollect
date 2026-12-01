@@ -57,12 +57,33 @@ class ReponsesNirgescomTest {
     }
 
     @Test
-    fun `envoi 403 num_document reste un refus lie a la cle, pas a la session`() {
+    fun `envoi 403 num_document est distingue du 403 magasin et du 403 session`() {
+        // Texte exact de routes/documents.py (TASK-19) : l'identifiant de tablette réglé à la
+        // création n'est pas celui de la clé, le message doit le dire.
         val d = texte(
-            "num_document 'CMD-X-T2-20260908-0007' ne correspond pas a cette cle " +
+            "num_document 'CMD-22020104-T3-20260908-0007' ne correspond pas a cette cle " +
                 "(prefixe attendu : CMD-22020104-T2-)"
         )
-        assertTrue(ReponsesNirgescom.envoi(403, d, null) is ResultatEnvoi.MagasinRefuse)
+        val r = ReponsesNirgescom.envoi(403, d, null)
+        assertTrue(r is ResultatEnvoi.NumDocumentRefuse)
+        assertEquals(d.texte, (r as ResultatEnvoi.NumDocumentRefuse).detail)
+        assertTrue(ReponsesNirgescom.estNumDocumentRefuse(d))
+        assertFalse(ReponsesNirgescom.estSessionAutreMagasin(d))
+    }
+
+    @Test
+    fun `envoi 403 magasin ou session n'est pas un refus de num_document`() {
+        assertFalse(
+            ReponsesNirgescom.estNumDocumentRefuse(
+                texte("Magasin 'DEPOT SUPER MARCHE PREVA' non autorise pour cette cle")
+            )
+        )
+        assertFalse(
+            ReponsesNirgescom.estNumDocumentRefuse(
+                texte("session_id '8f3c2a1e-4b7d-4f6a-9c2e-1d5b7a9e3f01' appartient a un autre magasin")
+            )
+        )
+        assertFalse(ReponsesNirgescom.estNumDocumentRefuse(null))
     }
 
     @Test
@@ -307,9 +328,96 @@ class ReponsesNirgescomTest {
         assertFalse(u.contains('?'))
     }
 
+    // --- GET /stock (TASK-20) -----------------------------------------------------------------
+
+    @Test
+    fun `stock, magasin est le seul parametre et le code est encode`() {
+        assertEquals("/api/stock?magasin=22020104", ReponsesNirgescom.cheminStock("22020104"))
+        assertEquals("/api/stock?magasin=220301A1", ReponsesNirgescom.cheminStock("220301A1"))
+        // Texte opaque : rien ne garantit qu'il reste alphanumérique.
+        assertEquals("/api/stock?magasin=A+B%26C%3D1", ReponsesNirgescom.cheminStock("A B&C=1"))
+        assertEquals(
+            "http://192.168.1.10:8000/api/stock?magasin=22020104",
+            ReponsesNirgescom.url("http://192.168.1.10:8000/", ReponsesNirgescom.cheminStock("22020104"))
+        )
+    }
+
+    @Test
+    fun `stock d'un article, code_produit est le seul parametre et le code est encode`() {
+        assertEquals("/api/stock?code_produit=1001010033", ReponsesNirgescom.cheminStockArticle("1001010033"))
+        assertEquals("/api/stock?code_produit=A+B%26magasin%3D1", ReponsesNirgescom.cheminStockArticle("A B&magasin=1"))
+        assertEquals("/api/stock?code_produit=%C3%89T%C3%89", ReponsesNirgescom.cheminStockArticle("ÉTÉ"))
+        val u = ReponsesNirgescom.url("http://192.168.1.10:8000/", ReponsesNirgescom.cheminStockArticle("1001"))
+        assertEquals("http://192.168.1.10:8000/api/stock?code_produit=1001", u)
+        assertFalse(u.contains("magasin="))
+    }
+
+    @Test
+    fun `stock 200 porte ses lignes, arrete_le et son ETag`() {
+        val stock = StockDistant(listOf(LigneStockDistante("1001010033", -2.0)), "2026-09-09T14:20:00")
+        assertEquals(
+            ResultatReferentiel.Ok(stock, "\"st\""),
+            ReponsesNirgescom.referentiel(200, null, stock, "\"st\"")
+        )
+    }
+
+    @Test
+    fun `stock, codes HTTP classes comme les autres routes`() {
+        fun r(code: Int, detail: DetailApi? = null) =
+            ReponsesNirgescom.referentiel<StockDistant>(code, detail, null, null)
+
+        assertEquals(ResultatReferentiel.Inchange, r(304))
+        assertEquals(ResultatReferentiel.CleRefusee("Cle d'API absente ou inconnue"), r(401, texte("Cle d'API absente ou inconnue")))
+        assertTrue(r(403) is ResultatReferentiel.NonAutorise)
+        assertEquals(
+            ResultatReferentiel.ParametreRefuse("parametre inconnu (acceptes : magasin, code_produit)"),
+            r(422, texte("parametre inconnu (acceptes : magasin, code_produit)"))
+        )
+        assertTrue(r(500) is ResultatReferentiel.ConfigurationServeur)
+        assertTrue(r(503) is ResultatReferentiel.Indisponible)
+        // Un 200 illisible n'est pas un stock vide.
+        assertTrue(r(200) is ResultatReferentiel.ReponseInattendue)
+    }
+
     @Test
     fun `message d'un detail absent ou blanc est null`() {
         assertNull(ReponsesNirgescom.message(null))
         assertNull(ReponsesNirgescom.message(texte("  ")))
+    }
+
+    // --- GET /recettes (TASK-26, SPEC §4.7) -----------------------------------------------------
+
+    @Test
+    fun `chemin des recettes toujours borne par du et au`() {
+        val du = java.time.LocalDate.of(2026, 10, 15)
+        val au = java.time.LocalDate.of(2026, 10, 21)
+        assertEquals("/api/recettes?du=2026-10-15&au=2026-10-21", ReponsesNirgescom.cheminRecettes(du, au))
+        assertEquals("/api/recettes?du=2026-10-15&au=2026-10-21", ReponsesNirgescom.cheminRecettes(du, au, "  "))
+        assertEquals(
+            "http://192.168.1.10:8000/api/recettes?du=2026-10-15&au=2026-10-21&caisse=220201C1",
+            ReponsesNirgescom.url("http://192.168.1.10:8000/", ReponsesNirgescom.cheminRecettes(du, au, "220201C1")),
+        )
+    }
+
+    @Test
+    fun `code caisse encode, aucun autre parametre`() {
+        val jour = java.time.LocalDate.of(2025, 1, 2)
+        val chemin = ReponsesNirgescom.cheminRecettes(jour, jour, "A B&par=caisse")
+        assertEquals("/api/recettes?du=2025-01-02&au=2025-01-02&caisse=A+B%26par%3Dcaisse", chemin)
+        val noms = chemin.substringAfter('?').split('&').map { it.substringBefore('=') }
+        assertEquals(listOf("du", "au", "caisse"), noms)
+    }
+
+    @Test
+    fun `recettes 422 explique le champ refuse`() {
+        val d = DetailApi.Champs(listOf(ErreurChamp("au", "doit etre posterieur ou egal a du")))
+        val r = ReponsesNirgescom.referentiel<Any>(422, d, null, null)
+        assertEquals(ResultatReferentiel.ParametreRefuse("au : doit etre posterieur ou egal a du"), r)
+    }
+
+    @Test
+    fun `recettes 500 et 503 distingues`() {
+        assertTrue(ReponsesNirgescom.referentiel<Any>(500, null, null, null) is ResultatReferentiel.ConfigurationServeur)
+        assertTrue(ReponsesNirgescom.referentiel<Any>(503, null, null, null) is ResultatReferentiel.Indisponible)
     }
 }

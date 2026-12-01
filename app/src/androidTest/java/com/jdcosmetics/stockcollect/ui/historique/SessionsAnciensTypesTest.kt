@@ -15,6 +15,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
+import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
 import com.jdcosmetics.stockcollect.domain.service.CsvExportService
 import com.jdcosmetics.stockcollect.domain.service.ExportResult
@@ -80,18 +81,23 @@ class SessionsAnciensTypesTest {
     @Test
     fun puces_retrouventLesSessionsEntreeEtSortie() {
         val vm = surThreadPrincipal {
-            ViewModelProvider(store, viewModelFactory { initializer { HistoriqueViewModel(db.sessionDao()) } })[HistoriqueViewModel::class.java]
+            ViewModelProvider(store, viewModelFactory { initializer { HistoriqueViewModel(db.sessionDao(), ParametresSync(InstrumentationRegistry.getInstrumentation().targetContext), db.ligneCollecteDao()) } })[HistoriqueViewModel::class.java]
         }
 
         // « Tous » : les quatre, les plus récentes d'abord.
         val toutes = vm.sessions.attendre { it.size == 4 }
         assertEquals(listOf(sortieCloturee, entreeBrouillon, entreeExportee, inventaire), toutes.map { it.idSession })
+        // Des ENTREE et SORTIE restent : leurs puces sont proposées par l'écran Sessions.
+        assertEquals(
+            listOf(TypeOperation.INVENTAIRE, TypeOperation.COMMANDE, TypeOperation.ENTREE, TypeOperation.SORTIE),
+            vm.etat.attendre { it.nbTotal == 4 }.typesFiltrables
+        )
 
-        // Mêmes constantes que celles passées par HistoriqueFragment aux puces.
+        // Mêmes constantes que celles passées par les puces de l'écran Sessions.
         surThreadPrincipal { vm.filtrer(TypeOperation.ENTREE) }
         val entrees = vm.sessions.attendre { liste -> liste.all { it.typeOperation == TypeOperation.ENTREE } }
         assertEquals(setOf(entreeExportee, entreeBrouillon), entrees.map { it.idSession }.toSet())
-        // Le libellé affiché par HistoriqueAdapter.bind pour ces sessions.
+        // Le libellé affiché par l'écran Sessions pour ces sessions.
         assertTrue(entrees.all { TypeOperation.label(it.typeOperation) == "Entrée de stock" })
 
         surThreadPrincipal { vm.filtrer(TypeOperation.SORTIE) }
@@ -115,7 +121,7 @@ class SessionsAnciensTypesTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = CsvExportService(
             context,
-            SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao()),
+            SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao(), db.articleOdooDao()),
             db.articleDao(),
             db.sessionDao(),
             db.exportDao()

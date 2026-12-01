@@ -111,7 +111,38 @@ object ImportNirgescom {
      * agir : l'opérateur (clé, WiFi), ou l'informatique (serveur). L'import CSV est rappelé comme
      * repli dès que le réseau ou le serveur est en cause.
      */
-    fun messageEchec(resultat: ResultatReferentiel<*>): String = when (resultat) {
+    fun messageEchec(resultat: ResultatReferentiel<*>, odoo: Boolean = false): String =
+        if (odoo) messageEchecOdoo(resultat) else messageEchecNirgescom(resultat)
+
+    /**
+     * Le même classement pour odoo-api (TASK-33.3) : connexion par compte, pas de clé d'API, pas
+     * d'import par fichier à proposer.
+     */
+    private fun messageEchecOdoo(resultat: ResultatReferentiel<*>): String = when (resultat) {
+        is ResultatReferentiel.CleRefusee ->
+            "Votre connexion Odoo a expiré. Reconnectez-vous avec votre compte Odoo, puis " +
+                "réessayez." + detail(resultat.detail)
+        is ResultatReferentiel.NonAutorise ->
+            "Odoo refuse cette demande pour votre compte : l'entrepôt n'est peut-être plus " +
+                "autorisé. Appelez le service informatique." + detail(resultat.detail)
+        is ResultatReferentiel.ParametreRefuse ->
+            "Le serveur Odoo ne reconnaît pas la demande de la tablette : l'application et le " +
+                "serveur ne sont plus à la même version. Prévenez le service informatique." +
+                detail(resultat.detail)
+        is ResultatReferentiel.ConfigurationServeur ->
+            "Le serveur Odoo est mal configuré. Ni le WiFi ni la tablette ne sont en cause, et " +
+                "réessayer ne servira à rien tant que le serveur n'est pas corrigé : prévenez le " +
+                "service informatique." + detail(resultat.detail)
+        is ResultatReferentiel.Indisponible ->
+            "Odoo ne répond pas pour le moment. Réessayez dans quelques minutes." +
+                detail(resultat.detail)
+        is ResultatReferentiel.Injoignable ->
+            "Serveur injoignable. Vérifiez que la tablette est sur le WiFi de l'entrepôt, puis " +
+                "réessayez." + detail(resultat.detail)
+        else -> messageEchecNirgescom(resultat)
+    }
+
+    private fun messageEchecNirgescom(resultat: ResultatReferentiel<*>): String = when (resultat) {
         is ResultatReferentiel.CleRefusee ->
             "Clé d'API refusée par Nirgescom. Vérifiez la clé dans Paramètres ; si elle est " +
                 "correcte, appelez le service informatique." + detail(resultat.detail)

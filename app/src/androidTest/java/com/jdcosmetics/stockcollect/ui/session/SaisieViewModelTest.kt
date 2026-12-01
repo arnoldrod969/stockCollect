@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.domain.service.SyncService
+import com.jdcosmetics.stockcollect.data.remote.InventairesOdooClient
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
@@ -15,8 +17,13 @@ import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
+import com.jdcosmetics.stockcollect.data.db.entity.StockEntity
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
+import com.jdcosmetics.stockcollect.data.prefs.PreferencesSaisie
+import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
+import com.jdcosmetics.stockcollect.domain.service.BarcodeScanService
+import com.jdcosmetics.stockcollect.domain.service.StockNirgescomService
 import com.jdcosmetics.stockcollect.surThreadPrincipal
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -40,18 +47,35 @@ class SaisieViewModelTest {
     private lateinit var db: StockCollectDatabase
     private lateinit var store: ViewModelStore
     private lateinit var vm: SaisieViewModel
+    private lateinit var parametres: ParametresSync
+    private lateinit var reglagesAvant: List<String>
 
     @Before
     fun preparer() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         db = Room.inMemoryDatabaseBuilder(context, StockCollectDatabase::class.java).build()
-        val repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao())
-        val parametres = ParametresSync(context)
+        val repository = SessionRepository(db.sessionDao(), db.ligneCollecteDao(), db.articleDao(), db.articleOdooDao())
+        parametres = ParametresSync(context)
+        reglagesAvant = listOf(parametres.magasinCode, parametres.stockMagasinCode, parametres.stockArreteLe)
+        // Jamais appelé en réseau ici : la saisie ne lit que la copie locale du stock.
+        val stockService = StockNirgescomService(NirgescomClient(parametres), parametres, db.stockDao())
         store = ViewModelStore()
         vm = surThreadPrincipal {
             ViewModelProvider(
                 store,
-                viewModelFactory { initializer { SaisieViewModel(repository, parametres) } }
+                viewModelFactory {
+                    initializer {
+                        SaisieViewModel(
+                            repository, parametres, stockService,
+                            BarcodeScanService(db.articleDao(), db.artCodebarreDao()),
+                            PreferencesSaisie(context),
+                            SyncService(
+                                db.sessionDao(), db.ligneCollecteDao(), NirgescomClient(parametres), parametres,
+                                InventairesOdooClient(parametres), db.ligneOdooDao(),
+                            ),
+                        )
+                    }
+                }
             )[SaisieViewModel::class.java]
         }
         runBlocking {
@@ -62,6 +86,10 @@ class SaisieViewModelTest {
     @After
     fun nettoyer() {
         surThreadPrincipal { store.clear() }   // annule viewModelScope, donc les collecteurs
+        // Préférences réelles de l'appareil : remises comme on les a trouvées.
+        parametres.magasinCode = reglagesAvant[0]
+        parametres.stockMagasinCode = reglagesAvant[1]
+        parametres.stockArreteLe = reglagesAvant[2]
         db.close()
     }
 
@@ -113,6 +141,92 @@ class SaisieViewModelTest {
         assertEquals(b, vm.getIdSessionCourante())
         assertEquals(b, surThreadPrincipal { vm.sessionCourante.value }?.idSession)
         assertTrue(surThreadPrincipal { vm.lignes.value }!!.all { it.idSession == b })
+    }
+
+    // ---- TASK-20 : stock à côté de chaque ligne ----
+
+    @Test
+    fun stockDesLignes_luDansLaCopieLocale_inconnuSansLigneDeStock() {
+        parametres.magasinCode = "22020104"
+        parametres.stockMagasinCode = "22020104"
+        parametres.stockArreteLe = "2026-09-25T14:20:00"
+        runBlocking { db.stockDao().remplacerTout(listOf(StockEntity("P1", 12.0))) }
+        val a = session(TypeOperation.INVENTAIRE, "2026-09-10T08:00:00")
+        ligne(a, "P1", 1.0)
+        ligne(a, "P2", 3.0)
+
+        surThreadPrincipal { vm.chargerSessionExistante(a) }
+        val stock = vm.stockLignes.attendre { it.size == 2 }
+
+        // Libellé court sur la ligne ; la date de la copie n'est affichée qu'une fois, au-dessus.
+        assertEquals("Stock 12", stock.getValue("P1"))
+        assertTrue(vm.dateStockLignes.value.orEmpty(), vm.dateStockLignes.value.orEmpty().startsWith("Stock Nirgescom au 25/09"))
+        // Pas de ligne de stock : inconnu, jamais 0.
+        assertEquals("Stock inconnu", stock.getValue("P2"))
+    }
+
+    @Test
+    fun stockDesLignes_copieDUnAutreDepot_inconnu() {
+        parametres.magasinCode = "22020104"
+        parametres.stockMagasinCode = "22020101"
+        parametres.stockArreteLe = "2026-09-25T14:20:00"
+        runBlocking { db.stockDao().remplacerTout(listOf(StockEntity("P1", 12.0))) }
+        val a = session(TypeOperation.INVENTAIRE, "2026-09-10T08:00:00")
+        ligne(a, "P1", 1.0)
+
+        surThreadPrincipal { vm.chargerSessionExistante(a) }
+        val stock = vm.stockLignes.attendre { it.isNotEmpty() }
+
+        assertEquals("Stock inconnu", stock.getValue("P1"))
+    }
+
+    // ---- Revue TASK-19 : un prix non envoyable n'entre pas, une commande non envoyable ne se clôture pas ----
+
+    private fun commande(): Long = runBlocking {
+        db.sessionDao().insert(
+            SessionEntity(
+                typeOperation = TypeOperation.COMMANDE, dateHeureDebut = "2026-09-25T09:00:00",
+                lieu = "DEPOT SUPER MARCHE PREVA", nomClient = "Mme Ngo",
+                numDocument = "CMD-22020104-T2-20260925-0001"
+            )
+        )
+    }
+
+    @Test
+    fun preCommande_prixAQuatreDecimales_ajoutRefuse() {
+        val prixInvalide = article("P9").copy(prix = 1666.6667)
+        runBlocking { db.articleDao().insertOrReplace(listOf(prixInvalide)) }
+        val c = commande()
+        surThreadPrincipal { vm.chargerSessionExistante(c) }
+        vm.sessionCourante.attendre { it?.idSession == c }
+
+        surThreadPrincipal { vm.ajouterLigne(prixInvalide, null, 1.0) }
+
+        val message = vm.ajoutRefuse.attendre { it != null }
+        assertTrue(message, message!!.contains("P9"))
+        Thread.sleep(300)
+        assertTrue(runBlocking { db.ligneCollecteDao().getLignesBySessionSync(c) }.isEmpty())
+    }
+
+    @Test
+    fun preCommande_prixFigeNonEnvoyable_clotureRefusee_resteBrouillon() {
+        val c = commande()
+        runBlocking {
+            db.ligneCollecteDao().insert(
+                LigneCollecteEntity(
+                    idSession = c, codeProduit = "P1", nomProduitSnap = "Article P1",
+                    quantite = 1.0, dateSaisie = "2026-09-25T09:10:00", prixVenteSnap = 1.2345
+                )
+            )
+        }
+        surThreadPrincipal { vm.chargerSessionExistante(c) }
+        vm.sessionCourante.attendre { it?.idSession == c }
+
+        surThreadPrincipal { vm.cloturer() }
+
+        val etat = vm.uiState.attendre { it.estFinal() }
+        assertTrue(etat.toString(), etat is SaisieUiState.Erreur)
+        assertEquals(StatutSession.BROUILLON, runBlocking { db.sessionDao().getById(c) }!!.statut)
     }
 
     // ---- #2 : creerSession et le type du brouillon ----
@@ -184,6 +298,88 @@ class SaisieViewModelTest {
             vm.sessionCourante.attendre { it != null }!!.typeOperation
         )
         assertEquals(1, runBlocking { db.sessionDao().count() })
+    }
+
+    // ---- TASK-19 : une pré-commande en cours ne se reprend pas en silence ----
+
+    @Test
+    fun preCommandeEnCours_nEstPasRepriseEnSilence() {
+        val enCours = runBlocking {
+            db.sessionDao().insert(
+                SessionEntity(
+                    typeOperation = TypeOperation.COMMANDE,
+                    dateHeureDebut = "2026-09-10T08:00:00",
+                    nomClient = "Mme Ngo Bakang",
+                    numDocument = "CMD-22020104-T2-20260910-0001"
+                )
+            )
+        }
+
+        // Un autre client : reprendre la commande de Mme Ngo Bakang mêlerait les deux.
+        surThreadPrincipal { vm.creerSession(TypeOperation.COMMANDE, null, "M. Atangana") }
+        val etat = vm.uiState.attendre { it.estFinal() }
+
+        assertEquals(
+            SaisieUiState.BrouillonCommandeEnCours(
+                idSession = enCours,
+                nomClient = "Mme Ngo Bakang",
+                numDocument = "CMD-22020104-T2-20260910-0001"
+            ),
+            etat
+        )
+        assertEquals(1, runBlocking { db.sessionDao().count() })
+        assertEquals(-1L, vm.getIdSessionCourante())
+    }
+
+    @Test
+    fun preCommandeSansClient_estRefusee() {
+        surThreadPrincipal { vm.creerSession(TypeOperation.COMMANDE, null, "   ") }
+        val etat = vm.uiState.attendre { it.estFinal() }
+
+        assertTrue("État inattendu : $etat", etat is SaisieUiState.Erreur)
+        assertTrue((etat as SaisieUiState.Erreur).message, etat.message.contains("client"))
+        assertEquals(0, runBlocking { db.sessionDao().count() })
+    }
+
+    // ---- TASK-31 : abandon d'un brouillon ----
+
+    @Test
+    fun abandonner_marqueAbandonnee_gardeLesLignes_etNEstPlusRepris() {
+        val id = session(TypeOperation.INVENTAIRE, "2026-09-10T08:00:00")
+        ligne(id, "P1", 3.0)
+        surThreadPrincipal { vm.chargerSessionExistante(id) }
+        vm.sessionCourante.attendre { it?.idSession == id }
+
+        surThreadPrincipal { vm.abandonner() }
+        assertEquals(SaisieUiState.SessionAbandonnee, vm.uiState.attendre { it.estFinal() })
+
+        val abandonnee = runBlocking { db.sessionDao().getById(id) }!!
+        assertEquals(StatutSession.ABANDONNEE, abandonnee.statut)
+        assertNotNull("Date de l'abandon", abandonnee.dateHeureCloture)
+        assertEquals("Les lignes restent comme trace", 1, runBlocking { db.ligneCollecteDao().countBySession(id) })
+        // Le ViewModel l'a oubliée.
+        assertEquals(-1L, vm.getIdSessionCourante())
+        assertNull(surThreadPrincipal { vm.sessionCourante.value })
+
+        // Une nouvelle session du même type ne la reprend pas : elle en crée une autre.
+        surThreadPrincipal { vm.resetState() }
+        surThreadPrincipal { vm.creerSession(TypeOperation.INVENTAIRE, null) }
+        val etat = vm.uiState.attendre { it.estFinal() }
+        assertTrue("État inattendu : $etat", etat is SaisieUiState.SessionCreee)
+        assertTrue(id != (etat as SaisieUiState.SessionCreee).idSession)
+        assertEquals(2, runBlocking { db.sessionDao().count() })
+    }
+
+    @Test
+    fun abandonner_uneSessionCloturee_estRefuse_etNeChangeRien() {
+        val id = session(TypeOperation.INVENTAIRE, "2026-09-10T08:00:00", StatutSession.CLOTUREE)
+        surThreadPrincipal { vm.chargerSessionExistante(id) }
+        vm.sessionCourante.attendre { it?.idSession == id }
+
+        surThreadPrincipal { vm.abandonner() }
+        val etat = vm.uiState.attendre { it.estFinal() }
+        assertTrue("État inattendu : $etat", etat is SaisieUiState.AbandonImpossible)
+        assertEquals(StatutSession.CLOTUREE, runBlocking { db.sessionDao().getById(id) }!!.statut)
     }
 
     // ---- Outils ----

@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.di
 
+import com.jdcosmetics.stockcollect.data.db.dao.LigneOdooDao
 import android.content.Context
 import androidx.room.Room
 import com.jdcosmetics.stockcollect.data.db.MIGRATIONS
@@ -48,4 +49,13 @@ object DatabaseModule {
 
     @Provides
     fun provideMagasinDao(db: StockCollectDatabase): MagasinDao = db.magasinDao()
+
+    @Provides
+    fun provideStockDao(db: StockCollectDatabase): StockDao = db.stockDao()
+
+    @Provides
+    fun provideArticleOdooDao(db: StockCollectDatabase): ArticleOdooDao = db.articleOdooDao()
+
+    @Provides
+    fun provideLigneOdooDao(db: StockCollectDatabase): LigneOdooDao = db.ligneOdooDao()
 }

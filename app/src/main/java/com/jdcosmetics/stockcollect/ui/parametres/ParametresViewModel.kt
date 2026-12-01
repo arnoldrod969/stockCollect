@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.parametres
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -136,8 +137,15 @@ class ParametresViewModel @Inject constructor(
         _testState.value = TestUiState.Loading
         viewModelScope.launch {
             _testState.value = when (val resultat = client.tester(urlSaisie)) {
-                is ResultatSante.Ok ->
-                    TestUiState.Succes("Connexion établie. Nirgescom version ${resultat.version}.")
+                is ResultatSante.Ok -> {
+                    // Mémorisé pour l'adresse testée : il ne servira que si c'est elle qui est
+                    // enregistrée (ParametresSync.systemeServeur).
+                    parametres.memoriserSysteme(urlSaisie, resultat.systeme)
+                    TestUiState.Succes(
+                        "Connexion établie. ${Catalogue.label(resultat.systeme)} version " +
+                            "${resultat.version}."
+                    )
+                }
                 is ResultatSante.ApiSansBase ->
                     TestUiState.Echec(
                         "Le serveur répond mais n'accède pas à ses données. Prévenez le service " +

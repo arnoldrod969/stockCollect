@@ -1,0 +1,343 @@
+<title>Maquettes StockCollect V3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@500&family=Figtree:wght@400;600;700&display=swap">
+<style>
+:root{
+  --page:#f3f4f6; --ink:#16181d; --muted:#5b616e; --rule:#d9dce2; --card:#ffffff;
+  --accent:#185FA5;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--page:#121418;--ink:#eceef2;--muted:#a3a9b5;--rule:#2c3038;--card:#1b1e24;color-scheme:dark}
+}
+:root[data-theme="dark"]{--page:#121418;--ink:#eceef2;--muted:#a3a9b5;--rule:#2c3038;--card:#1b1e24;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--ink);font:15px/1.5 Figtree,system-ui,sans-serif;padding-inline:16px;padding-block:28px 64px}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1{font-size:28px;line-height:1.15;margin:0;text-wrap:balance}
+.lead{color:var(--muted);max-width:70ch;margin:6px 0 0}
+.controls{display:flex;flex-wrap:wrap;gap:20px;align-items:center;background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+.controls .grp{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.controls .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink);font:600 13px Figtree,sans-serif;padding:8px 12px;min-height:36px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--page)}
+.sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--card);outline:1px solid var(--rule);cursor:pointer;padding:0}
+.sw[aria-pressed="true"]{outline:3px solid var(--ink)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.colhead{display:grid;grid-template-columns:180px 1fr 1fr;gap:24px;align-items:end}
+.colhead h2{margin:0;font-size:18px}
+.colhead p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.row{display:grid;grid-template-columns:180px 1fr 1fr;gap:24px;align-items:start;border-top:1px solid var(--rule);padding-top:20px}
+.row h3{margin:0;font-size:16px}
+.row .note{color:var(--muted);font-size:13px;margin:6px 0 0}
+.cell{display:flex;justify-content:center}
+@media (max-width:900px){
+  .colhead{grid-template-columns:1fr 1fr}.colhead>div:first-child{display:none}
+  .row{grid-template-columns:1fr 1fr}.row>div:first-child{grid-column:1/-1}
+}
+@media (max-width:620px){.colhead{display:none}.row{grid-template-columns:1fr}.cell{flex-direction:column;align-items:center;gap:6px}.cell::before{content:attr(data-dir);font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}}
+.fict{font-size:12px;color:var(--muted)}
+
+/* ============ PHONE ============ */
+.phone{
+  --b:var(--brand,#185FA5);
+  width:300px;max-width:100%;aspect-ratio:9/19.5;border-radius:34px;padding:9px;background:#0d0f12;
+  box-shadow:0 1px 0 #2a2d33 inset,0 18px 40px -18px rgba(0,0,0,.45);flex:none
+}
+.scr{position:relative;width:100%;height:100%;border-radius:26px;overflow:hidden;display:flex;flex-direction:column;
+  background:var(--s-bg);color:var(--s-on);font-family:Roboto,system-ui,sans-serif;font-size:12px;line-height:1.35}
+.status{height:22px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 14px;font:500 10px Roboto,sans-serif}
+/* tokens per mode, derived from brand */
+.phone{--s-bg:#fff;--s-on:#16181d;--s-mut:#5f6570;--s-line:#e3e5ea;--s-surf:#f4f5f7;
+  --s-cont:color-mix(in oklab,var(--b) 14%,#fff);--s-oncont:color-mix(in oklab,var(--b) 70%,#000);
+  --s-ok:#1d7a46;--s-okbg:#e2f3e8;--s-warn:#8a5a00;--s-warnbg:#fdf0d2;--s-err:#b3261e;--s-errbg:#fbe4e2;
+  --s-onb:#fff}
+.phone.dark{--s-bg:#111317;--s-on:#e7e9ee;--s-mut:#a2a8b3;--s-line:#2a2e36;--s-surf:#1b1e24;
+  --s-cont:color-mix(in oklab,var(--b) 32%,#111317);--s-oncont:color-mix(in oklab,var(--b) 30%,#fff);
+  --s-ok:#7fd3a0;--s-okbg:#163524;--s-warn:#f2c46b;--s-warnbg:#3a2c0d;--s-err:#ffb4ab;--s-errbg:#3d1714}
+.phone.dark.m3{--b2:color-mix(in oklab,var(--b) 45%,#fff)}
+.body{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:10px 12px;position:relative}
+.ic{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic.s{width:14px;height:14px}
+.num{font-variant-numeric:tabular-nums}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border-radius:20px;font-weight:500;font-size:12.5px;border:0;padding:0 14px}
+.btn.fill{background:var(--b);color:var(--s-onb)}
+.dark .btn.fill{background:var(--pbtn,var(--b))}
+.btn.tonal{background:var(--s-cont);color:var(--s-oncont)}
+.btn.out{background:transparent;border:1px solid var(--s-line);color:var(--s-on)}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--s-line);border-radius:8px;padding:3px 8px;font-size:11px;font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--s-ok)}
+.search{display:flex;align-items:center;gap:8px;background:var(--s-surf);border-radius:22px;padding:9px 12px;color:var(--s-mut)}
+.list{display:flex;flex-direction:column}
+.li{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--s-line)}
+.li .t{flex:1;min-width:0}
+.li .n{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .sub{color:var(--s-mut);font-size:10.5px}
+.neg{color:var(--s-err)}
+.step{display:flex;align-items:center;gap:2px}
+.step b{display:grid;place-items:center;width:26px;height:26px;border-radius:13px;background:var(--s-surf);font-weight:500}
+.step .q{min-width:26px;text-align:center;font-weight:700;font-size:14px}
+.hl{background:var(--s-cont);border-radius:10px;padding-inline:8px;border-bottom-color:transparent}
+.plus{font-size:10px;font-weight:700;color:var(--s-oncont);background:color-mix(in oklab,var(--b) 25%,transparent);border-radius:6px;padding:1px 5px}
+.snack{position:absolute;left:10px;right:10px;bottom:10px;background:#2f3136;color:#f1f1f1;border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;gap:8px;font-size:11.5px;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.dark .snack{background:#e4e6ea;color:#1a1b1f}
+.snack em{font-style:normal;font-weight:700;color:color-mix(in oklab,var(--b) 55%,#fff)}
+.dark .snack em{color:var(--b)}
+.cam{height:74px;border-radius:12px;background:
+  repeating-linear-gradient(90deg,#222 0 2px,transparent 2px 5px,#222 5px 6px,transparent 6px 9px) 50% 50%/110px 34px no-repeat,
+  linear-gradient(#3a3d43,#2a2c31);position:relative;flex:none}
+.cam::after{content:"";position:absolute;left:18%;right:18%;top:50%;height:2px;background:#ff5a4e;box-shadow:0 0 6px #ff5a4e}
+.cam span{position:absolute;left:8px;bottom:6px;color:#fff;font-size:10px;opacity:.85}
+.nav{flex:none;display:flex;justify-content:space-around;padding:6px 4px 10px;border-top:1px solid var(--s-line);background:var(--s-bg)}
+.nav div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;color:var(--s-mut)}
+.nav div i{display:grid;place-items:center;width:44px;height:24px;border-radius:12px}
+.nav div.on{color:var(--s-on);font-weight:700}
+.nav div.on i{background:var(--s-cont);color:var(--s-oncont)}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.38)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--s-bg);border-radius:20px 20px 0 0;padding:8px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.sheet .grab{width:32px;height:4px;border-radius:2px;background:var(--s-line);margin:0 auto 4px}
+.bigq{display:flex;align-items:center;justify-content:center;gap:18px}
+.bigq b{display:grid;place-items:center;width:44px;height:44px;border-radius:22px;background:var(--s-surf);font-size:20px;font-weight:500}
+.bigq .q{font-size:40px;font-weight:700;min-width:60px;text-align:center}
+.kv{display:flex;justify-content:space-between;color:var(--s-mut)}
+.kv b{color:var(--s-on)}
+.tabs{display:flex;border-bottom:1px solid var(--s-line)}
+.tabs div{flex:1;text-align:center;padding:8px 2px;font-weight:500;color:var(--s-mut);font-size:11px;border-bottom:2px solid transparent}
+.tabs div.on{color:var(--s-on);border-color:var(--b)}
+.dark .tabs div.on{border-color:color-mix(in oklab,var(--b) 50%,#fff)}
+.pill{font-size:10px;font-weight:700;border-radius:6px;padding:2px 6px}
+.p-warn{background:var(--s-warnbg);color:var(--s-warn)}
+.p-ok{background:var(--s-okbg);color:var(--s-ok)}
+.logo{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;font:800 11px Archivo,sans-serif;letter-spacing:.02em;flex:none}
+
+/* ---------- Direction A : Étiquette cosmétique ---------- */
+.et{font-family:Archivo,Roboto,sans-serif;font-stretch:100%}
+.et .band{background:var(--b);color:#fff;padding:6px 14px 14px;display:flex;flex-direction:column;gap:8px;flex:none}
+.et .status{background:var(--b);color:#fff}
+.et .bar{display:flex;align-items:center;gap:10px;min-height:36px}
+.et .bar .title{flex:1;min-width:0}
+.et .bar .title b{display:block;font-size:16px;font-weight:800;font-stretch:112%;letter-spacing:.01em}
+.et .bar .title span{font-size:10.5px;opacity:.85;letter-spacing:.06em;text-transform:uppercase;font-stretch:88%}
+.et .sc{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;font-stretch:85%}
+.et .mut-sc{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;font-stretch:85%;color:var(--s-mut)}
+.et .figure{display:flex;align-items:baseline;gap:10px}
+.et .figure .big{font-size:38px;line-height:1;font-weight:800;font-stretch:75%;font-variant-numeric:tabular-nums}
+.et .rule{height:0;border-top:1.5px solid currentColor;opacity:.35}
+.et .li .n{font-weight:700;font-stretch:92%;letter-spacing:.01em}
+.et .li .sub{font-family:"Roboto Mono",monospace;font-size:9.5px}
+.et .step .q{font-size:18px;font-weight:800;font-stretch:75%}
+.et .step b{border-radius:6px;background:transparent;border:1.5px solid var(--s-line)}
+.et .hl{border-radius:0;background:var(--s-cont);box-shadow:inset 3px 0 0 var(--b)}
+.dark.et .hl{box-shadow:inset 3px 0 0 color-mix(in oklab,var(--b) 50%,#fff)}
+.et .btn{border-radius:6px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:11px;font-stretch:92%}
+.et .search{border-radius:6px;background:transparent;border:1.5px solid var(--s-line)}
+.et .chip{border-radius:4px;font-weight:700;font-stretch:90%}
+.et .tabs div{text-transform:uppercase;letter-spacing:.08em;font-size:10px;font-weight:700;font-stretch:88%}
+.et .tabs div.on{border-bottom-width:3px}
+.et .sheet{border-radius:0;border-top:6px solid var(--b)}
+.et .bigq .q{font-size:52px;font-weight:800;font-stretch:72%}
+.et .bigq b{border-radius:8px;background:transparent;border:1.5px solid var(--s-line)}
+.et .logo{background:#fff;color:var(--b)}
+.et .label{border:1.5px solid var(--s-line);padding:10px 12px;display:flex;flex-direction:column;gap:6px;position:relative}
+.et .label.strong{border-color:var(--b);border-left-width:6px}
+.dark.et .label.strong{border-color:color-mix(in oklab,var(--b) 55%,#fff)}
+.et .nav div i{border-radius:4px}
+.et .pill{border-radius:3px;letter-spacing:.06em;text-transform:uppercase;font-stretch:88%}
+.et .stamp{display:inline-flex;align-self:flex-start;border:2px solid var(--s-ok);color:var(--s-ok);padding:3px 8px;font-weight:800;letter-spacing:.14em;font-size:11px;text-transform:uppercase;transform:rotate(-3deg);font-stretch:90%}
+.dark.et .band,.dark.et .status{background:color-mix(in oklab,var(--b) 70%,#0b0c0f)}
+
+/* ---------- Direction B : Material 3 standard ---------- */
+.m3 .status{background:var(--s-bg)}
+.m3 .appbar{padding:4px 12px 8px;display:flex;flex-direction:column;gap:6px;flex:none;background:var(--s-bg)}
+.m3 .bar{display:flex;align-items:center;gap:10px;min-height:40px}
+.m3 .bar .title{flex:1;min-width:0}
+.m3 .bar .title b{display:block;font-size:17px;font-weight:400}
+.m3 .bar .title span{font-size:11px;color:var(--s-mut)}
+.m3 .sc,.m3 .mut-sc{font-size:11px;color:var(--s-mut);font-weight:500}
+.m3 .card{background:var(--s-surf);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.m3 .card.prim{background:var(--s-cont);color:var(--s-oncont)}
+.m3 .logo{background:var(--b);color:#fff;border-radius:50%}
+.m3 .figure .big{font-size:24px;font-weight:400}
+.m3 .label{background:var(--s-surf);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.m3 .label.strong{background:var(--s-cont)}
+.m3 .stamp{display:inline-flex;align-self:flex-start;gap:4px;align-items:center;background:var(--s-okbg);color:var(--s-ok);border-radius:8px;padding:4px 10px;font-weight:500;font-size:11px}
+.dark.m3 .btn.fill{background:var(--b2);color:#0d1b2a}
+.dark.m3 .hl{background:var(--s-cont)}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>StockCollect V3 — deux directions côte à côte</h1>
+    <p class="lead">Même structure Android (Material 3) et mêmes parcours, deux habillages. Changez le thème des téléphones et la couleur de marque pour voir la personnalisation en action. <span class="fict">Toutes les données sont fictives.</span></p>
+  </header>
+
+  <div class="controls" role="group" aria-label="Réglages des maquettes">
+    <div class="grp"><span class="lbl">Thème des téléphones</span>
+      <div class="seg" id="seg-mode">
+        <button type="button" id="m-clair" aria-pressed="true" data-mode="clair">Clair</button>
+        <button type="button" id="m-sombre" aria-pressed="false" data-mode="sombre">Sombre</button>
+      </div>
+    </div>
+    <div class="grp"><span class="lbl">Couleur de marque</span>
+      <div class="grp" id="swatches"></div>
+    </div>
+  </div>
+
+  <div class="colhead">
+    <div></div>
+    <div><h2>Étiquette cosmétique</h2><p>Bandeau de couleur franc, chiffres condensés, petites capitales, cartes « étiquette » à filet.</p></div>
+    <div><h2>Material 3 standard</h2><p>Surfaces tonales, Roboto, composants Android tels quels.</p></div>
+  </div>
+
+  <div id="rows"></div>
+</div>
+
+<script>
+const ICONS={
+ back:'<path d="M15 18l-6-6 6-6"/>',
+ check:'<path d="M5 12l5 5 9-10"/>',
+ scan:'<path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/>',
+ search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>',
+ home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+ list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+ box:'<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6A7 7 0 0 0 19 12z"/>',
+ send:'<path d="M4 12l16-8-6 16-3-7z"/>',
+ file:'<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+ cart:'<path d="M3 4h2l2 12h11l2-8H6"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>',
+ cloud:'<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>'
+};
+const ic=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const status=`<div class="status"><span class="num">9:41</span><span>WiFi · 82 %</span></div>`;
+
+/* header : bandeau (étiquette) ou top app bar (m3) — même contenu */
+function head(d,{back=false,title,sub,action='',extra=''}){
+  const bar=`<div class="bar">${back?ic('back'):`<div class="logo">JD</div>`}<div class="title"><b>${title}</b><span>${sub}</span></div>${action}</div>`;
+  return d==='et'?`<div class="band">${bar}${extra}</div>`:`<div class="appbar">${bar}${extra}</div>`;
+}
+const nav=(on)=>`<div class="nav">${[['home','Accueil'],['list','Sessions'],['box','Stock'],['gear','Réglages']].map(([i,l])=>`<div class="${l===on?'on':''}"><i>${ic(i,'ic s')}</i>${l}</div>`).join('')}</div>`;
+
+const ecrans=[
+{ id:'accueil', titre:'Accueil', note:'Ce qui attend une action d’abord : la session en cours et les sessions clôturées pas encore envoyées, avec « Tout envoyer ». « Consulter un article » ouvre une fiche (stock tous dépôts) et n’ajoute jamais rien à une session.',
+  html:d=>`${status}${head(d,{title:'StockCollect',sub:'Dépôt Central Démo',
+    extra:d==='et'?`<div class="rule"></div><div class="figure"><span class="big num">2</span><span class="sc">sessions à envoyer</span></div>`:''})}
+  <div class="body">
+    <div class="label strong">
+      <span class="mut-sc">Session en cours · Inventaire</span>
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:14px">47 articles · <span class="num">312</span> unités</b><span class="pill p-warn">Brouillon</span></div>
+      <div class="btn fill">${ic('scan','ic s')}Reprendre le comptage</div>
+    </div>
+    <div class="label">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span class="mut-sc">À envoyer à Nirgescom</span>${d==='m3'?'<span class="pill p-warn">2</span>':''}</div>
+      <div class="li" style="border:0;padding:2px 0"><div class="t"><div class="n">Inventaire · 18/10</div><div class="sub">Clôturée · 128 lignes</div></div></div>
+      <div class="li" style="border:0;padding:2px 0"><div class="t"><div class="n">Pré-commande · Mme A. Diallo</div><div class="sub">CMD-DEMO01-T1-20261020-0003</div></div></div>
+      <div class="btn tonal">${ic('send','ic s')}Tout envoyer</div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="btn out">${ic('plus','ic s')}Nouvelle session</div>
+      <div class="btn out">${ic('search','ic s')}Consulter un article</div>
+    </div>
+  </div>${nav('Accueil')}`},
+{ id:'saisie', titre:'Saisie — inventaire', note:'Un scan (caméra ou douchette) = +1, sans changer d’écran : la ligne remonte en tête, s’éclaire, vibre ; « Annuler » défait le dernier scan. La quantité se corrige sur la ligne ; le stock Nirgescom est à côté.',
+  html:d=>`${status}${head(d,{back:true,title:'Inventaire',sub:'Dépôt Central Démo · Brouillon',action:`<span class="chip" style="${d==='et'?'border-color:rgba(255,255,255,.6);color:#fff':''}">${ic('lock','ic s')}Clôturer</span>`,
+    extra:d==='et'?`<div class="rule"></div><div class="figure"><span class="big num">47</span><span class="sc">articles</span><span class="sc" style="opacity:.8;margin-left:auto"><span class="num">312</span> unités</span></div>`:`<div class="sc">47 articles · <span class="num">312</span> unités</div>`})}
+  <div class="body">
+    <div class="cam"><span>Visez le code-barres</span></div>
+    <div style="display:flex;gap:6px;align-items:center"><span class="chip"><span class="dot"></span>Scanner prêt</span><span class="chip">${ic('scan','ic s')}Caméra</span></div>
+    <div class="search">${ic('search','ic s')}Rechercher par nom ou code</div>
+    <div class="list">
+      <div class="li hl"><div class="t"><div class="n">SÉRUM ÉCLAT VIT. C 30ML <span class="plus">+1</span></div><div class="sub num">1001010033 · stock 14</div></div><div class="step"><b>−</b><span class="q num">6</span><b>+</b></div></div>
+      <div class="li"><div class="t"><div class="n">LAIT CORPOREL KARITÉ 400ML</div><div class="sub num">1001050003 · stock 30</div></div><div class="step"><b>−</b><span class="q num">12</span><b>+</b></div></div>
+      <div class="li"><div class="t"><div class="n">SAVON NOIR EXFOLIANT 200G</div><div class="sub">1002000118 · stock inconnu</div></div><div class="step"><b>−</b><span class="q num">3</span><b>+</b></div></div>
+      <div class="li"><div class="t"><div class="n">HUILE SÈCHE ARGAN 100ML</div><div class="sub num">1003004410 · stock <span class="neg">−2</span></div></div><div class="step"><b>−</b><span class="q num">1</span><b>+</b></div></div>
+    </div>
+    <div class="snack"><span>SÉRUM ÉCLAT VIT. C : +1</span><em>ANNULER</em></div>
+  </div>`},
+{ id:'commande', titre:'Pré-commande — quantité', note:'En pré-commande, le scan ouvre une feuille : quantité au gros chiffre, prix rayon figé, total indicatif. Un prix que Nirgescom refuserait bloque ici, pas après la clôture.',
+  html:d=>`${status}${head(d,{back:true,title:'Pré-commande',sub:'Mme A. Diallo · CMD-…-0004'})}
+  <div class="body">
+    <div class="list">
+      <div class="li"><div class="t"><div class="n">CRÈME MAINS AMANDE 75ML</div><div class="sub num">2 × 2 500 FCFA</div></div><b class="num">5 000</b></div>
+      <div class="li"><div class="t"><div class="n">GEL DOUCHE COCO 500ML</div><div class="sub num">1 × 3 200 FCFA</div></div><b class="num">3 200</b></div>
+    </div>
+    <div class="scrim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <span class="mut-sc">Ajouter à la commande</span>
+      <b style="font-size:15px">SÉRUM ÉCLAT VITAMINE C 30ML</b>
+      <div class="kv"><span>Prix rayon (figé)</span><b class="num">4 500 FCFA</b></div>
+      <div class="kv"><span>Stock du dépôt</span><b class="num">14</b></div>
+      <div class="bigq"><b>−</b><span class="q num">2</span><b>+</b></div>
+      <div class="kv" style="font-size:13px"><span>Total indicatif</span><b class="num">9 000 FCFA</b></div>
+      <div class="btn fill">${ic('cart','ic s')}Ajouter à la commande</div>
+    </div>
+  </div>`},
+{ id:'fin', titre:'Fin de clôture', note:'Après « Clôturer », l’envoi est proposé sur place, en un geste, avec le résultat affiché ici. L’export CSV reste à côté comme repli hors réseau.',
+  html:d=>`${status}${head(d,{back:true,title:'Session clôturée',sub:'Inventaire · Dépôt Central Démo'})}
+  <div class="body" style="gap:12px">
+    <span class="stamp">${d==='m3'?ic('check','ic s'):''}Clôturée</span>
+    <div class="label">
+      <span class="mut-sc">Récapitulatif</span>
+      <div class="figure"><span class="big num" style="${d==='et'?'':'font-size:24px'}">47</span><span class="sc">articles</span><span class="big num" style="margin-left:14px;${d==='et'?'':'font-size:24px'}">312</span><span class="sc">unités</span></div>
+      <div class="sub" style="color:var(--s-mut)">Clôturée le 20/10 à 14:32 · irréversible</div>
+    </div>
+    <div class="label strong">
+      <span class="mut-sc">Nirgescom</span>
+      <div style="display:flex;align-items:center;gap:8px">${ic('cloud')}<b>Pas encore envoyée</b></div>
+      <div class="btn fill">${ic('send','ic s')}Envoyer à Nirgescom</div>
+    </div>
+    <div class="btn out">${ic('file','ic s')}Exporter en CSV</div>
+    <div class="btn out" style="border:0">Retour à l’accueil</div>
+  </div>`},
+{ id:'stock', titre:'Stock — un article partout', note:'Trois onglets : la copie hors ligne de mon dépôt, un autre dépôt (en ligne), un article dans tous les dépôts (en ligne). Mon dépôt est mis en évidence ; les zéros sont masqués mais comptés.',
+  html:d=>`${status}${head(d,{title:'Stock',sub:'En ligne · arrêté le 20/10 14:20'})}
+  <div class="tabs"><div>Mon dépôt</div><div>Autre dépôt</div><div class="on">Un article</div></div>
+  <div class="body">
+    <div class="search" style="color:var(--s-on)">${ic('search','ic s')}SÉRUM ÉCLAT VITAMINE C 30ML</div>
+    <div class="list">
+      <div class="li"><div class="t"><div class="n">Dépôt Marché Nord</div><div class="sub num">DEMO04</div></div><b class="num" style="font-size:15px">41</b></div>
+      <div class="li hl"><div class="t"><div class="n">Dépôt Central Démo</div><div class="sub">Mon dépôt</div></div><b class="num" style="font-size:15px">14</b></div>
+      <div class="li"><div class="t"><div class="n">Boutique Plateau</div><div class="sub num">DEMO07</div></div><b class="num" style="font-size:15px">6</b></div>
+      <div class="li"><div class="t"><div class="n">Dépôt Gare</div><div class="sub num">DEMO02</div></div><b class="num neg" style="font-size:15px">−1</b></div>
+    </div>
+    <div class="sub" style="color:var(--s-mut)">7 dépôts à zéro masqués · <b style="color:var(--s-on)">Afficher</b></div>
+  </div>${nav('Stock')}`},
+{ id:'apparence', titre:'Réglages — apparence', note:'Tout est personnalisable : thème, couleur (préréglages ou code hexadécimal) et logo, avec un aperçu immédiat. Le reste des réglages (connexion, dépôt, tablette, import) vit dans le même onglet.',
+  html:d=>`${status}${head(d,{title:'Apparence',sub:'Réglages'})}
+  <div class="body" style="gap:12px">
+    <span class="mut-sc">Thème</span>
+    <div class="tabs" style="border:1px solid var(--s-line);border-radius:${d==='et'?'4px':'20px'};overflow:hidden"><div>Système</div><div class="on" style="background:var(--s-cont);color:var(--s-oncont)">Clair</div><div>Sombre</div></div>
+    <span class="mut-sc">Couleur</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${['#185FA5','#0F7B6C','#8E3B8F','#B5532A','#3F4C9A','#5B6B2E'].map((c,i)=>`<span style="width:28px;height:28px;border-radius:${d==='et'?'4px':'50%'};background:${c};${i===0?'outline:2px solid var(--s-on);outline-offset:2px':''}"></span>`).join('')}</div>
+    <div class="search" style="color:var(--s-on)">#<span class="num">185FA5</span></div>
+    <span class="mut-sc">Logo</span>
+    <div style="display:flex;align-items:center;gap:10px"><div class="logo" style="width:40px;height:40px;font-size:15px;${d==='et'?'background:var(--b);color:#fff':''}">JD</div><div class="btn out" style="flex:1">Choisir une image</div></div>
+    <div class="btn out" style="border:0">Revenir au logo par défaut</div>
+  </div>${nav('Réglages')}`}
+];
+
+const rows=document.getElementById('rows');
+rows.innerHTML=ecrans.map(e=>`<section class="row" id="${e.id}">
+  <div><h3>${e.titre}</h3><p class="note">${e.note}</p></div>
+  <div class="cell" data-dir="Étiquette cosmétique"><div class="phone et"><div class="scr">${e.html('et')}</div></div></div>
+  <div class="cell" data-dir="Material 3 standard"><div class="phone m3"><div class="scr">${e.html('m3')}</div></div></div>
+</section>`).join('');
+
+const couleurs=[['#185FA5','Bleu JD'],['#0F7B6C','Vert pin'],['#8E3B8F','Prune'],['#B5532A','Terre cuite'],['#3F4C9A','Indigo']];
+const sw=document.getElementById('swatches');
+sw.innerHTML=couleurs.map(([c,n],i)=>`<button type="button" class="sw" id="sw-${i}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${i===0}" data-c="${c}"></button>`).join('');
+function setBrand(c){document.querySelectorAll('.phone').forEach(p=>p.style.setProperty('--brand',c));
+  sw.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));
+  try{localStorage.setItem('sc-brand',c)}catch(e){}}
+function setMode(m){document.querySelectorAll('.phone').forEach(p=>p.classList.toggle('dark',m==='sombre'));
+  document.querySelectorAll('#seg-mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));
+  try{localStorage.setItem('sc-mode',m)}catch(e){}}
+sw.addEventListener('click',e=>{const b=e.target.closest('button');if(b)setBrand(b.dataset.c)});
+document.getElementById('seg-mode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.mode)});
+let m='clair',c='#185FA5';try{m=localStorage.getItem('sc-mode')||m;c=localStorage.getItem('sc-brand')||c}catch(e){}
+setMode(m);setBrand(c);
+</script>

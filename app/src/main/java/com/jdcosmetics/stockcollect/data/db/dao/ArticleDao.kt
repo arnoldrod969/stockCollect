@@ -23,6 +23,13 @@ interface ArticleDao {
     @Query("SELECT * FROM articles WHERE code_produit = :codeProduit LIMIT 1")
     suspend fun findByCodeProduit(codeProduit: String): ArticleEntity?
 
+    /**
+     * Plusieurs articles d'un coup (nom de repli de la consultation du stock en ligne). À appeler
+     * par lots : SQLite limite le nombre de paramètres d'une requête.
+     */
+    @Query("SELECT * FROM articles WHERE code_produit IN (:codesProduit)")
+    suspend fun findByCodesProduit(codesProduit: List<String>): List<ArticleEntity>
+
     /** Recherche unifiée : nom, code_produit ou code_barre_principal */
     @Query("""
         SELECT * FROM articles

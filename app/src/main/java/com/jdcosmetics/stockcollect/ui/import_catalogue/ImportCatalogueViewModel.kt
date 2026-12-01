@@ -7,13 +7,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.dao.ArtCodebarreDao
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
+import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.domain.service.AnalyseCatalogue
 import com.jdcosmetics.stockcollect.domain.service.AnalyseNirgescom
 import com.jdcosmetics.stockcollect.domain.service.AnalyseResult
 import com.jdcosmetics.stockcollect.domain.service.CsvImportService
+import com.jdcosmetics.stockcollect.domain.service.ImportCatalogueOdoo
 import com.jdcosmetics.stockcollect.domain.service.ImportCodesBarresNirgescom
 import com.jdcosmetics.stockcollect.domain.service.ImportNirgescom
 import com.jdcosmetics.stockcollect.domain.service.ImportNirgescomService
+import com.jdcosmetics.stockcollect.domain.service.ImportOdooService
 import com.jdcosmetics.stockcollect.domain.service.ImportResult
 import com.jdcosmetics.stockcollect.domain.service.ResolutionConflit
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -34,17 +38,27 @@ sealed class ImportUiState {
      * a besoin du détail — il doit corriger le fichier source — alors qu'il n'avait jusqu'ici
      * qu'un message fugace sans aucune indication de ligne.
      */
-    data class Error(val message: String, val erreurs: List<String> = emptyList()) : ImportUiState()
+    data class Error(
+        val message: String,
+        val erreurs: List<String> = emptyList(),
+        /** Codes-barres écartés d'un import refusé : listés en entier eux aussi (TASK-21). */
+        val ecartes: List<String> = emptyList()
+    ) : ImportUiState()
 
     /**
      * Compte rendu d'une mise à jour depuis Nirgescom qui n'a rien écrit : déjà à jour, liste vide
      * conservée, ou refus du serveur. Toujours en dialogue : ces messages disent qui doit agir
-     * (WiFi, clé, informatique) et ne tiennent pas dans une Snackbar.
+     * (WiFi, clé, informatique) et ne tiennent pas dans une Snackbar. [ecartes] : codes-barres
+     * dont l'article n'est pas au catalogue, listés en entier même quand rien n'a été écrit.
+     * [refus] : le serveur ou les données ont empêché la mise à jour (affiché comme une erreur),
+     * par opposition à « déjà à jour » ou « liste vide conservée », qui sont normaux.
      */
     data class Message(
         val titre: String,
         val message: String,
-        val erreurs: List<String> = emptyList()
+        val erreurs: List<String> = emptyList(),
+        val ecartes: List<String> = emptyList(),
+        val refus: Boolean = false
     ) : ImportUiState()
 }
 
@@ -52,6 +66,8 @@ sealed class ImportUiState {
 class ImportCatalogueViewModel @Inject constructor(
     private val importService: CsvImportService,
     private val importNirgescom: ImportNirgescomService,
+    private val importOdoo: ImportOdooService,
+    private val parametres: ParametresSync,
     private val articleDao: ArticleDao,
     private val artCodebarreDao: ArtCodebarreDao
 ) : ViewModel() {
@@ -75,12 +91,30 @@ class ImportCatalogueViewModel @Inject constructor(
     private val _nirgescomConfigure = MutableLiveData<Boolean>(importNirgescom.estConfigure)
     val nirgescomConfigure: LiveData<Boolean> = _nirgescomConfigure
 
+    /**
+     * Le serveur réglé est odoo-api (TASK-32) : l'écran propose le catalogue Odoo, rangé à part, et
+     * plus les mises à jour Nirgescom par l'API (les fichiers CSV Nirgescom restent possibles).
+     */
+    private val _serveurOdoo = MutableLiveData<Boolean>(parametres.systemeServeur == Catalogue.ODOO)
+    val serveurOdoo: LiveData<Boolean> = _serveurOdoo
+
+    private val _nbArticlesOdoo = MutableLiveData<Int>(0)
+    val nbArticlesOdoo: LiveData<Int> = _nbArticlesOdoo
+
+    /** « Lu dans Odoo le 30/11 12:20 · WH/MAGASIN CENTRAL PF » (TASK-33.4), `null` si inconnu. */
+    private val _provenanceOdoo = MutableLiveData<String?>(null)
+    val provenanceOdoo: LiveData<String?> = _provenanceOdoo
+
     init {
         chargerStatsCatalogue()
     }
 
     fun chargerStatsCatalogue() {
         viewModelScope.launch {
+            _nbArticlesOdoo.value = importOdoo.nombreArticles()
+            _provenanceOdoo.value = RapportImport.provenanceCatalogueOdoo(
+                parametres.catalogueOdooLuLe, parametres.catalogueOdooEmplacement
+            )
             _nbArticles.value = articleDao.count()
             _nbCorrespondances.value = artCodebarreDao.count()
             _dernierImport.value = articleDao.getLastImportDate()
@@ -90,6 +124,31 @@ class ImportCatalogueViewModel @Inject constructor(
     /** Relu au retour sur l'écran : les Paramètres ont pu être réglés entre-temps. */
     fun rafraichirConfiguration() {
         _nirgescomConfigure.value = importNirgescom.estConfigure
+        _serveurOdoo.value = parametres.systemeServeur == Catalogue.ODOO
+    }
+
+    /**
+     * Catalogue Odoo depuis odoo-api : remplace `articles_odoo` en bloc, sans arbitrage (l'id Odoo
+     * est unique). Le compte rendu passe par l'état du catalogue, comme celui de Nirgescom.
+     */
+    fun importerCatalogueOdoo() {
+        if (importEnCours) return
+        _catalogueState.value = ImportUiState.Loading
+        viewModelScope.launch {
+            _catalogueState.value = when (val r = importOdoo.importerCatalogue()) {
+                is ImportCatalogueOdoo.Importe -> ImportUiState.Message(
+                    "Catalogue Odoo mis à jour",
+                    "${r.articles} articles et ${r.lots} lots en stock reçus d'Odoo." +
+                        if (r.ecartes > 0) " ${r.ecartes} article(s) sans identifiant ou sans nom écartés." else ""
+                )
+                ImportCatalogueOdoo.DejaAJour -> ImportUiState.Message(
+                    "Catalogue Odoo à jour", "La tablette a déjà la dernière version du catalogue Odoo."
+                )
+                is ImportCatalogueOdoo.Echec ->
+                    ImportUiState.Message("Catalogue Odoo non mis à jour", r.message, refus = true)
+            }
+            chargerStatsCatalogue()
+        }
     }
 
     /** Dépôt dont le catalogue va être demandé, pour la confirmation. */
@@ -155,7 +214,7 @@ class ImportCatalogueViewModel @Inject constructor(
                 is AnalyseNirgescom.Echec -> {
                     oublierAnalyse()
                     _catalogueState.value = ImportUiState.Message(
-                        "Catalogue non mis à jour", analyse.message, analyse.erreurs
+                        "Catalogue non mis à jour", analyse.message, analyse.erreurs, refus = true
                     )
                 }
             }
@@ -212,7 +271,9 @@ class ImportCatalogueViewModel @Inject constructor(
             ImportUiState.Error(
                 result.messageErreur
                     ?: "L'import a échoué sans raison identifiable. Réessayez ; si cela se " +
-                    "reproduit, appelez le service informatique."
+                    "reproduit, appelez le service informatique.",
+                result.erreurs,
+                result.ecartes
             )
         }
     }
@@ -230,7 +291,9 @@ class ImportCatalogueViewModel @Inject constructor(
                 ImportUiState.Error(
                     result.messageErreur
                         ?: "L'import a échoué sans raison identifiable. Réessayez ; si cela se " +
-                        "reproduit, appelez le service informatique."
+                        "reproduit, appelez le service informatique.",
+                    result.erreurs,
+                    result.ecartes
                 )
             }
         }
@@ -256,7 +319,7 @@ class ImportCatalogueViewModel @Inject constructor(
                     "Codes-barres conservés", ImportNirgescom.MESSAGE_CODES_BARRES_VIDE
                 )
                 is ImportCodesBarresNirgescom.Echec -> ImportUiState.Message(
-                    "Codes-barres non mis à jour", r.message, r.erreurs
+                    "Codes-barres non mis à jour", r.message, r.erreurs, r.ecartes, refus = true
                 )
             }
         }

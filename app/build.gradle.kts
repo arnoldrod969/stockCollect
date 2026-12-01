@@ -3,7 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.kapt)
     alias(libs.plugins.hilt)
-    alias(libs.plugins.navigation.safe.args)
 }
 
 android {
@@ -44,8 +43,14 @@ android {
     }
 
     buildFeatures {
-        viewBinding = true
         buildConfig = true
+        // Toute l'interface est en Compose (TASK-25) : plus de ViewBinding ni de layouts XML.
+        compose = true
+    }
+
+    composeOptions {
+        // Lié à la version de Kotlin (1.9.23 → 1.5.11) : voir gradle/libs.versions.toml.
+        kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get()
     }
 
     // MigrationTestHelper lit les schémas exportés depuis les assets du test instrumenté.
@@ -59,10 +64,10 @@ android {
 dependencies {
     // Core Android
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.ktx)
-    implementation(libs.androidx.fragment.ktx)
-    implementation(libs.androidx.constraintlayout)
+    // Material Components (vues) : seulement pour le thème de fenêtre du manifeste
+    // (Theme.Material3.DayNight.NoActionBar) et les utilitaires de couleur de
+    // ui/theme/SchemaCouleurs.kt. Aucun widget XML n'est plus utilisé.
     implementation(libs.material)
 
     // Lifecycle + ViewModel
@@ -70,9 +75,24 @@ dependencies {
     implementation(libs.androidx.lifecycle.livedata.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
 
-    // Navigation
-    implementation(libs.androidx.navigation.fragment.ktx)
-    implementation(libs.androidx.navigation.ui.ktx)
+    // Jetpack Compose (TASK-24) — toutes les versions androidx.compose viennent du BOM.
+    // Pas de material-icons-extended (plusieurs Mo avant R8) : les icônes de base suffisent.
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.compose.runtime.livedata)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    // Fournit l'activité vide que createComposeRule() lance ; inutile hors debug.
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     // Room (SQLite)
     implementation(libs.androidx.room.runtime)
@@ -106,6 +126,8 @@ dependencies {
     // MigrationTestHelper : rejoue une migration sur une vraie base et la confronte au schéma
     // exporté. Seul moyen de prouver qu'une migration ne casse pas les tablettes déjà déployées.
     androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(composeBom)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }
 
 // Supprime les warnings kapt inutiles

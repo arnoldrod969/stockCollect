@@ -23,8 +23,7 @@ sealed class ExportUiState {
 }
 
 /**
- * Valeur par défaut de l'argument `idSession` de `exportFragment` dans nav_graph.xml (`-1L`) :
- * aucune session désignée, l'écran prend la plus récente clôturée.
+ * Valeur de `idSession` qui ne désigne aucune session : l'export prend la plus récente clôturée.
  */
 const val EXPORT_SESSION_PLUS_RECENTE = -1L
 
@@ -40,11 +39,11 @@ class ExportViewModel @Inject constructor(
     private val _sessionExportable = MutableLiveData<SessionEntity?>()
     val sessionExportable: LiveData<SessionEntity?> = _sessionExportable
 
-    /** L'argument reçu de la navigation ; null tant que le fragment ne l'a pas transmis. */
+    /** L'argument reçu de la navigation ; null tant que l'écran ne l'a pas transmis. */
     private var idDemande: Long? = null
 
     /**
-     * Appelé par le fragment avec l'argument Safe Args `idSession`. Ignoré s'il ne change pas :
+     * Appelé par l'écran avec l'identifiant de la session à exporter. Ignoré s'il ne change pas :
      * après une rotation, le ViewModel a déjà la session et un rechargement n'apporterait rien.
      */
     fun charger(idSession: Long) {
@@ -82,6 +81,30 @@ class ExportViewModel @Inject constructor(
             // Session désignée : on la relit, elle s'affiche désormais « Exportée » et reste
             // réexportable. Sans désignation : la suivante des clôturées, comme avant.
             chargerSessionExportable()
+        }
+    }
+
+    /**
+     * Exporte **directement** la session [idSession] vers [outputUri], le fichier choisi dans le
+     * dialogue d'enregistrement du système (`ActivityResultContracts.CreateDocument("text/csv")`,
+     * nom proposé [getNomFichier]). Pour un écran qui connaît déjà sa session (Détail, Fin de
+     * session) : nul besoin d'appeler [charger] ni d'attendre [sessionExportable], que l'export
+     * met à jour ensuite (la session s'affiche alors « Exportée »).
+     *
+     * Ignoré pendant un export en cours (double appui). Un brouillon ou une session vide finit en
+     * [ExportUiState.Erreur] avec le message de `CsvExportService`, sans rien écrire.
+     */
+    fun exporterSession(idSession: Long, outputUri: Uri) {
+        if (_uiState.value is ExportUiState.Loading) return
+        idDemande = idSession
+        _uiState.value = ExportUiState.Loading
+        viewModelScope.launch {
+            val result = exportService.exporter(idSession, outputUri)
+            _uiState.value = when (result) {
+                is ExportResult.Succes -> ExportUiState.Succes(result.nomFichier, result.nbLignes)
+                is ExportResult.Erreur -> ExportUiState.Erreur(result.message)
+            }
+            _sessionExportable.value = trouverSession(idSession)
         }
     }
 
