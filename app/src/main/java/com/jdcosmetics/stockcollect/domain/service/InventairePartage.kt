@@ -47,7 +47,9 @@ object InventairePartage {
      * document Odoo et l'abandon sur la tablette ne l'en retirerait pas.
      */
     fun abandonnable(session: SessionEntity, lignes: List<LigneCollecteEntity>): Boolean =
-        !concerne(session) || (session.inventaireOdooId == null && lignes.none { it.quantiteEnvoyee != null })
+        // Rattachée dès sa création (TASK-34.3), la session n'a pourtant aucune part dans le
+        // document tant que rien n'est parti : l'abandonner n'y laisse rien.
+        !concerne(session) || lignes.none { it.quantiteEnvoyee != null }
 
     /** Corps de `PUT /inventaires/<id>/sessions/<uuid>` : tous les totaux de la session. */
     fun corps(lignes: List<LigneCollecteEntity>, utilisateur: String?): Map<String, Any?> =

@@ -14,6 +14,8 @@ data class InventaireDistant(
     val emplacement: String?,
     val ouvertPar: String?,
     val ouvertLe: String?,
+    /** Qui y compte déjà (`participants[].utilisateur`, ou la tablette à défaut), sans doublon. */
+    val participants: List<String> = emptyList(),
 )
 
 /** Un article qu'odoo-api n'a pas su rattacher à un produit (et un lot) d'Odoo : hors de la part. */
@@ -59,6 +61,20 @@ sealed class ResultatInventaire {
 }
 
 /**
+ * Ce que `GET /inventaires?emplacement=` a répondu (TASK-34.3) : l'inventaire StockCollect en cours
+ * sur l'emplacement, ou aucun ; [autres] nomme les autres documents Odoo ouverts sur l'emplacement
+ * (tenus par l'IT, signalés mais jamais touchés).
+ */
+sealed class ConsultationEmplacement {
+    data class Libre(val autres: List<String> = emptyList()) : ConsultationEmplacement()
+    data class EnCours(val inventaire: InventaireDistant, val autres: List<String> = emptyList()) :
+        ConsultationEmplacement()
+
+    /** Rien de lisible : le refus, la panne ou l'absence de réseau, à expliquer. */
+    data class Echec(val resultat: ResultatInventaire) : ConsultationEmplacement()
+}
+
+/**
  * Ce que veut dire chaque réponse des routes d'inventaire partagé (odoo-api, TASK-34.1) :
  * fonctions pures, testées en JVM ; [InventairesOdooClient] ne fait que les E/S et le décodage.
  */
@@ -70,6 +86,24 @@ object ReponsesInventaires {
         "$CHEMIN/$id" + (sessionId?.let { "?session_id=$it" } ?: "")
 
     fun cheminSession(id: Long, sessionId: String): String = "$CHEMIN/$id/sessions/$sessionId"
+
+    /** `emplacement` est le seul paramètre de la route : tout autre lui vaut un `422`. */
+    fun cheminEmplacement(emplacementId: Long): String = "$CHEMIN?emplacement=$emplacementId"
+
+    /**
+     * `GET /inventaires?emplacement=` : un `200` sans inventaire, ou avec un inventaire déjà clos
+     * (relu entre-temps), laisse la place libre ; tout autre code se lit comme les autres routes.
+     */
+    fun emplacement(
+        code: Int,
+        detail: DetailApi?,
+        inventaire: InventaireDistant?,
+        autres: List<String>,
+    ): ConsultationEmplacement = when {
+        code != 200 -> ConsultationEmplacement.Echec(resultat(code, detail, inventaire, null))
+        inventaire == null || EtatOdoo.estClos(inventaire.etat) -> ConsultationEmplacement.Libre(autres)
+        else -> ConsultationEmplacement.EnCours(inventaire, autres)
+    }
 
     /**
      * @param inventaire l'objet `inventaire` du corps, s'il y en a un et qu'il se lit.

@@ -41,17 +41,60 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
     suspend fun consulter(inventaireId: Long, sessionId: String?): ResultatInventaire =
         appeler("GET", ReponsesInventaires.cheminInventaire(inventaireId, sessionId), null, DELAI_LECTURE_MS)
 
+    /**
+     * `GET /inventaires?emplacement=` (TASK-34.3) : l'inventaire StockCollect en cours sur
+     * l'emplacement, ou aucun, et les autres documents Odoo ouverts dessus.
+     */
+    suspend fun consulterEmplacement(emplacementId: Long): ConsultationEmplacement =
+        when (val r = echanger("GET", ReponsesInventaires.cheminEmplacement(emplacementId), null, DELAI_LECTURE_MS)) {
+            is Echange.Echoue -> ConsultationEmplacement.Echec(r.resultat)
+            is Echange.Recu -> ReponsesInventaires.emplacement(
+                code = r.code,
+                detail = lireDetailApi(r.texte),
+                inventaire = r.objet?.optJSONObject("inventaire")?.let(::lireInventaire),
+                autres = r.objet?.optJSONArray("autres_documents")?.let { tableau ->
+                    (0 until tableau.length()).mapNotNull { i ->
+                        tableau.optJSONObject(i)?.let { texte(it, "nom") ?: "Document ${it.optLong("id")}" }
+                    }
+                }.orEmpty(),
+            )
+        }
+
     private suspend fun appeler(
         methode: String,
         chemin: String,
         corps: JSONObject?,
         delai: Int,
-    ): ResultatInventaire = withContext(Dispatchers.IO) {
+    ): ResultatInventaire = when (val r = echanger(methode, chemin, corps, delai)) {
+        is Echange.Echoue -> r.resultat
+        is Echange.Recu -> ReponsesInventaires.resultat(
+            code = r.code,
+            detail = lireDetailApi(r.texte),
+            inventaire = r.objet?.optJSONObject("inventaire")?.let(::lireInventaire),
+            etatRefus = r.objet?.optString("etat")?.takeIf { it.isNotBlank() },
+            erreurs = r.objet?.optJSONArray("erreurs")?.let { tableau ->
+                (0 until tableau.length()).mapNotNull { i -> tableau.optJSONObject(i)?.let(::lireErreur) }
+            }.orEmpty(),
+        )
+    }
+
+    /** Une réponse HTTP lue (code, corps, objet JSON s'il se lit), ou l'échec avant toute réponse. */
+    private sealed class Echange {
+        class Recu(val code: Int, val texte: String, val objet: JSONObject?) : Echange()
+        class Echoue(val resultat: ResultatInventaire) : Echange()
+    }
+
+    private suspend fun echanger(
+        methode: String,
+        chemin: String,
+        corps: JSONObject?,
+        delai: Int,
+    ): Echange = withContext(Dispatchers.IO) {
         val url = try {
             URL(ReponsesNirgescom.url(parametres.urlApi, chemin))
         } catch (e: MalformedURLException) {
-            return@withContext ResultatInventaire.UrlInvalide(
-                "Adresse du serveur illisible. Vérifiez les Paramètres."
+            return@withContext Echange.Echoue(
+                ResultatInventaire.UrlInvalide("Adresse du serveur illisible. Vérifiez les Paramètres.")
             )
         }
         var connexion: HttpURLConnection? = null
@@ -72,20 +115,11 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
             val code = connexion.responseCode
             signalerRefusJeton(parametres, code)
             val texte = lireCorpsApi(connexion, code)
-            val objet = runCatching { JSONObject(texte) }.getOrNull()
-            ReponsesInventaires.resultat(
-                code = code,
-                detail = lireDetailApi(texte),
-                inventaire = objet?.optJSONObject("inventaire")?.let(::lireInventaire),
-                etatRefus = objet?.optString("etat")?.takeIf { it.isNotBlank() },
-                erreurs = objet?.optJSONArray("erreurs")?.let { tableau ->
-                    (0 until tableau.length()).mapNotNull { i -> tableau.optJSONObject(i)?.let(::lireErreur) }
-                }.orEmpty(),
-            )
+            Echange.Recu(code, texte, runCatching { JSONObject(texte) }.getOrNull())
         } catch (e: SocketTimeoutException) {
-            ResultatInventaire.Injoignable("Pas de réponse après ${delai / 1000} s.")
+            Echange.Echoue(ResultatInventaire.Injoignable("Pas de réponse après ${delai / 1000} s."))
         } catch (e: IOException) {
-            ResultatInventaire.Injoignable(e.message ?: "Serveur injoignable.")
+            Echange.Echoue(ResultatInventaire.Injoignable(e.message ?: "Serveur injoignable."))
         } finally {
             connexion?.disconnect()
         }
@@ -101,6 +135,11 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
             emplacement = texte(objet, "emplacement"),
             ouvertPar = texte(objet, "ouvert_par"),
             ouvertLe = texte(objet, "ouvert_le"),
+            participants = objet.optJSONArray("participants")?.let { tableau ->
+                (0 until tableau.length()).mapNotNull { i ->
+                    tableau.optJSONObject(i)?.let { texte(it, "utilisateur") ?: texte(it, "tablette") }
+                }.distinct()
+            }.orEmpty(),
         )
     } catch (e: JSONException) {
         null

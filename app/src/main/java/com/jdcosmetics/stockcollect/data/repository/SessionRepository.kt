@@ -46,18 +46,25 @@ class SessionRepository @Inject constructor(
         observations: String?,
         catalogue: String = Catalogue.NIRGESCOM,
         emplacementId: Long? = null,
-        modeInventaire: String? = null
+        modeInventaire: String? = null,
+        inventaireOdooId: Long? = null,
+        etatOdoo: String? = null
     ): Long {
+        // Un inventaire Odoo partagé naît rattaché à son document (TASK-34.3), état lu à l'instant.
+        val maintenant = DateUtils.nowIso()
         val session = SessionEntity(
             typeOperation = typeOperation,
-            dateHeureDebut = DateUtils.nowIso(),
+            dateHeureDebut = maintenant,
             statut = StatutSession.BROUILLON,
             lieu = lieu,
             observations = observations,
             uuidSession = UUID.randomUUID().toString(),
             catalogue = catalogue,
             emplacementId = emplacementId,
-            modeInventaire = modeInventaire
+            modeInventaire = modeInventaire,
+            inventaireOdooId = inventaireOdooId,
+            etatOdoo = etatOdoo.takeIf { inventaireOdooId != null },
+            etatOdooLuLe = maintenant.takeIf { inventaireOdooId != null }
         )
         return sessionDao.insert(session)
     }

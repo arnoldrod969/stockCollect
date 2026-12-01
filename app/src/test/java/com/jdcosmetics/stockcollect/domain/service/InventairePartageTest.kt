@@ -102,7 +102,9 @@ class InventairePartageTest {
     @Test
     fun abandonnable_avantToutEnvoiSeulement() {
         assertTrue(InventairePartage.abandonnable(session(), listOf(ligne(1, 2.0))))
-        assertFalse(InventairePartage.abandonnable(session(inventaireOdooId = 4792), listOf(ligne(1, 2.0))))
+        // Rattachée dès sa création (TASK-34.3) mais rien d'envoyé : aucune part dans le document.
+        assertTrue(InventairePartage.abandonnable(session(inventaireOdooId = 4792), listOf(ligne(1, 2.0))))
+        assertFalse(InventairePartage.abandonnable(session(inventaireOdooId = 4792), listOf(ligne(1, 2.0, envoyee = 2.0))))
         assertFalse(InventairePartage.abandonnable(session(), listOf(ligne(1, 2.0, envoyee = 2.0))))
         // Hors inventaire partagé, la règle d'abandon d'avant s'applique (le DAO la garde).
         assertTrue(

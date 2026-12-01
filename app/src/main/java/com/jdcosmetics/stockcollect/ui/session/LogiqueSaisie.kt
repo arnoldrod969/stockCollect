@@ -189,7 +189,10 @@ fun contextePartage(session: SessionEntity, nonTransmises: Int): String =
             // Fermé dans Odoo : plus rien ne part, ce qui reste n'est plus « à envoyer ».
             EtatOdoo.estClos(session.etatOdoo) -> if (nonTransmises > 0) "$nonTransmises non transmis" else null
             nonTransmises > 0 -> "$nonTransmises à envoyer"
-            else -> "tout est envoyé".takeIf { session.inventaireOdooId != null }
+            session.inventaireOdooId == null -> null
+            // Rattachée dès sa création (TASK-34.3) : sans aucune ligne, rien n'a été « envoyé ».
+            session.nbLignes == 0 -> "aucun comptage"
+            else -> "tout est envoyé"
         },
         session.lieu?.takeIf { it.isNotBlank() },
     ).joinToString(" · ")

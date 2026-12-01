@@ -168,7 +168,12 @@ class LogiqueSaisieTest {
             lieu = "WH/MAGASIN CENTRAL PF", catalogue = "ODOO", emplacementId = 8,
         )
         assertEquals("Pas encore envoyé · 2 à envoyer · WH/MAGASIN CENTRAL PF", contextePartage(s, 2))
-        val envoyee = s.copy(inventaireOdooId = 4792, etatOdoo = "EN_COURS")
+        // Rattachée à la création, encore vide : rien n'a été envoyé.
+        assertEquals(
+            "En cours dans Odoo · aucun comptage · WH/MAGASIN CENTRAL PF",
+            contextePartage(s.copy(inventaireOdooId = 4792, etatOdoo = "EN_COURS"), 0),
+        )
+        val envoyee = s.copy(inventaireOdooId = 4792, etatOdoo = "EN_COURS", nbLignes = 1)
         assertEquals("En cours dans Odoo · tout est envoyé · WH/MAGASIN CENTRAL PF", contextePartage(envoyee, 0))
         // Fermé dans Odoo : ce qui reste n'est plus « à envoyer », il n'a pas été transmis.
         val annulee = envoyee.copy(etatOdoo = "ANNULE", statut = "CLOTUREE")

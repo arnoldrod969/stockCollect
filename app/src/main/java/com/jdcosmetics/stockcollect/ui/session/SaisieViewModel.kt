@@ -1,5 +1,9 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.data.db.entity.ModeInventaire
+import com.jdcosmetics.stockcollect.domain.service.OuvertureInventaire
+import com.jdcosmetics.stockcollect.data.remote.InventaireDistant
+import com.jdcosmetics.stockcollect.data.remote.ConsultationEmplacement
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -154,6 +158,24 @@ sealed class EnvoiPartage {
     data class Clos(val message: String) : EnvoiPartage()
 }
 
+/**
+ * Ce que Nouvelle session sait de l'inventaire Odoo de l'emplacement (TASK-34.3), lu auprès
+ * d'odoo-api à l'ouverture de l'écran. [SansObjet] en mode Nirgescom.
+ */
+sealed class EtatOuverture {
+    object SansObjet : EtatOuverture()
+    object Recherche : EtatOuverture()
+
+    /** Aucun inventaire en cours : partiel ou complet se choisissent. [autres] : documents IT signalés. */
+    data class Libre(val autres: String? = null) : EtatOuverture()
+
+    /** Un inventaire est en cours : la seule option est de le rejoindre, dans son mode. */
+    data class EnCours(val inventaire: InventaireDistant, val autres: String? = null) : EtatOuverture()
+
+    /** Pas de réponse lisible (réseau, droits…) : pas de création, l'écran dit pourquoi. */
+    data class Impossible(val message: String) : EtatOuverture()
+}
+
 @HiltViewModel
 class SaisieViewModel @Inject constructor(
     private val repository: SessionRepository,
@@ -192,6 +214,37 @@ class SaisieViewModel @Inject constructor(
 
     private val _uiState = MutableLiveData<SaisieUiState>(SaisieUiState.Idle)
     val uiState: LiveData<SaisieUiState> = _uiState
+
+    private val _ouverture = MutableLiveData<EtatOuverture>(EtatOuverture.SansObjet)
+    val ouverture: LiveData<EtatOuverture> = _ouverture
+    private var consultationJob: Job? = null
+
+    /**
+     * Relit l'inventaire en cours sur l'emplacement (TASK-34.3) : à l'ouverture de Nouvelle
+     * session, à chaque retour au premier plan et sur « Réessayer ». Ce qui était déjà lu reste
+     * affiché pendant la relecture, pour ne pas faire clignoter les cartes.
+     */
+    fun consulterEmplacement() {
+        if (!parametres.modeOdoo) {
+            _ouverture.value = EtatOuverture.SansObjet
+            return
+        }
+        consultationJob?.cancel()
+        val actuel = _ouverture.value
+        if (actuel !is EtatOuverture.Libre && actuel !is EtatOuverture.EnCours) {
+            _ouverture.value = EtatOuverture.Recherche
+        }
+        consultationJob = viewModelScope.launch {
+            _ouverture.value = when (val c = syncService.consulterEmplacement()) {
+                is ConsultationEmplacement.Libre ->
+                    EtatOuverture.Libre(OuvertureInventaire.messageAutresDocuments(c.autres))
+                is ConsultationEmplacement.EnCours ->
+                    EtatOuverture.EnCours(c.inventaire, OuvertureInventaire.messageAutresDocuments(c.autres))
+                is ConsultationEmplacement.Echec ->
+                    EtatOuverture.Impossible(OuvertureInventaire.messageRefus(c.resultat))
+            }
+        }
+    }
 
     private val _sessionCourante = MutableLiveData<SessionEntity?>()
     val sessionCourante: LiveData<SessionEntity?> = _sessionCourante
@@ -267,9 +320,23 @@ class SaisieViewModel @Inject constructor(
         val catalogue = parametres.systemeServeur
         // Partiel ou complet : un inventaire Odoo seulement (TASK-33.4), partiel par défaut.
         val mode = modeSession(typeOperation, catalogue, modeInventaire)
+        // Inventaire Odoo partagé (TASK-34.3) : la session naît rattachée au document de
+        // l'emplacement, celui en cours (rejoint) ou un nouveau.
+        val emplacementOdoo = if (catalogue == Catalogue.ODOO) parametres.emplacementOdooId else null
+        val partage = typeOperation == TypeOperation.INVENTAIRE && emplacementOdoo != null
+        val ouverture = _ouverture.value
         _uiState.value = SaisieUiState.Loading
         viewModelScope.launch {
             try {
+                if (partage && (ouverture is EtatOuverture.Libre || ouverture is EtatOuverture.EnCours)) {
+                    // Un brouillon rattaché à un autre document que celui en cours : ce document a
+                    // pu être fermé dans Odoo sans que la tablette le sache. Le relire le ferme ici
+                    // aussi le cas échéant, au lieu de reprendre une session qui ne recevra plus rien.
+                    val enCours = (ouverture as? EtatOuverture.EnCours)?.inventaire?.id
+                    repository.getLastBrouillonDuType(typeOperation)
+                        ?.takeIf { it.inventaireOdooId != null && it.inventaireOdooId != enCours }
+                        ?.let { syncService.rafraichirEtatOdoo(it.idSession) }
+                }
                 // Le brouillon du type demandé d'abord : chercher seulement le plus récent, tous
                 // types confondus, laissait un vieux brouillon ENTREE masquer un inventaire en
                 // cours — l'utilisateur n'avait alors que le mauvais brouillon à reprendre.
@@ -324,10 +391,29 @@ class SaisieViewModel @Inject constructor(
                         codeMagasin = parametres.magasinCode,
                         identifiantTablette = parametres.identifiantTablette
                     )
+                } else if (partage) {
+                    val attendu = (ouverture as? EtatOuverture.EnCours)?.inventaire?.id
+                    when (val d = syncService.ouvrirInventaire(mode ?: ModeInventaire.PARTIEL, attendu)) {
+                        is OuvertureInventaire.Decision.Refus -> {
+                            _uiState.value = SaisieUiState.Erreur(d.message)
+                            return@launch
+                        }
+                        is OuvertureInventaire.Decision.Changement -> {
+                            // Quelqu'un vient d'ouvrir un inventaire : le montrer, ne rien créer.
+                            val autres = (ouverture as? EtatOuverture.Libre)?.autres
+                                ?: (ouverture as? EtatOuverture.EnCours)?.autres
+                            _ouverture.value = EtatOuverture.EnCours(d.inventaire, autres)
+                            _uiState.value = SaisieUiState.Erreur(d.message)
+                            return@launch
+                        }
+                        is OuvertureInventaire.Decision.Rattacher -> repository.creerSession(
+                            typeOperation, lieu, observations, catalogue, emplacementOdoo,
+                            OuvertureInventaire.modeDe(d.inventaire), d.inventaire.id, d.inventaire.etat,
+                        )
+                    }
                 } else {
                     // L'emplacement Odoo choisi, figé avec la session (TASK-33.2).
-                    val emplacementId = if (catalogue == Catalogue.ODOO) parametres.emplacementOdooId else null
-                    repository.creerSession(typeOperation, lieu, observations, catalogue, emplacementId, mode)
+                    repository.creerSession(typeOperation, lieu, observations, catalogue, emplacementOdoo, mode)
                 }
                 reprendre(id)
             } catch (e: Exception) {

@@ -1,5 +1,8 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import androidx.compose.material.icons.filled.Info
+import com.jdcosmetics.stockcollect.ui.composants.MessageErreur
+import com.jdcosmetics.stockcollect.domain.service.OuvertureInventaire
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -80,6 +83,9 @@ import com.jdcosmetics.stockcollect.ui.composants.animationsReduites
 object TagsNouvelleSession {
     const val PARTIEL = "nouvelle_session_partiel"
     const val COMPLET = "nouvelle_session_complet"
+    const val REJOINDRE = "nouvelle_session_rejoindre"
+    const val RECHERCHE = "nouvelle_session_recherche"
+    const val IMPOSSIBLE = "nouvelle_session_impossible"
 }
 
 @Composable
@@ -89,6 +95,8 @@ fun EcranNouvelleSession(
     onSessionCreee: (idSession: Long) -> Unit,
 ) {
     val etat by vm.uiState.observeAsState(SaisieUiState.Idle)
+    // Inventaire en cours sur l'emplacement (TASK-34.3), relu à chaque retour au premier plan.
+    val ouverture by vm.ouverture.observeAsState(EtatOuverture.SansObjet)
     var type by rememberSaveable { mutableStateOf(TypeOperation.INVENTAIRE) }
     // Inventaire Odoo partiel ou complet (TASK-33.4), partiel par défaut : le complet remet à 0
     // ce qui n'est pas compté, il se choisit exprès.
@@ -107,7 +115,12 @@ fun EcranNouvelleSession(
         refusCommande = vm.refusReglagesCommande()
         modeOdoo = vm.modeOdoo
         if (modeOdoo) type = TypeOperation.INVENTAIRE
+        vm.consulterEmplacement()
     }
+    // En mode Odoo, rien ne démarre tant que l'emplacement n'a pas été lu : un inventaire en
+    // cours ne se double pas, et sans réseau la création est refusée (décision utilisateur).
+    val inventaireEnCours = (ouverture as? EtatOuverture.EnCours)?.inventaire
+    val ouvertureLue = ouverture is EtatOuverture.Libre || ouverture is EtatOuverture.EnCours
     val focusClient = remember { FocusRequester() }
     val commande = type == TypeOperation.COMMANDE
 
@@ -131,6 +144,9 @@ fun EcranNouvelleSession(
                 return
             }
             vm.creerSession(TypeOperation.COMMANDE, obs, client.trim())
+        } else if (inventaireEnCours != null) {
+            // Rejoindre : le mode est celui du document, jamais un choix de la tablette.
+            vm.creerSession(TypeOperation.INVENTAIRE, obs, modeInventaire = OuvertureInventaire.modeDe(inventaireEnCours))
         } else {
             vm.creerSession(TypeOperation.INVENTAIRE, obs, modeInventaire = modeInventaire.takeIf { modeOdoo })
         }
@@ -165,7 +181,48 @@ fun EcranNouvelleSession(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.selectableGroup(),
                 ) {
-                    if (modeOdoo) {
+                    if (modeOdoo && inventaireEnCours != null) {
+                        val complet = OuvertureInventaire.modeDe(inventaireEnCours) == ModeInventaire.COMPLET
+                        CarteChoixType(
+                            icone = if (complet) Icons.Filled.CheckCircle else Icons.AutoMirrored.Filled.List,
+                            titre = "Rejoindre l'${OuvertureInventaire.libelleMode(inventaireEnCours).lowercase()} en cours",
+                            description = OuvertureInventaire.description(inventaireEnCours),
+                            choisie = true,
+                            onChoisir = {},
+                            avertissement = if (complet) {
+                                "Inventaire complet : à la validation dans Odoo, un article en stock " +
+                                    "qui n'a pas été compté passe à 0."
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.testTag(TagsNouvelleSession.REJOINDRE),
+                        )
+                    } else if (modeOdoo && ouverture is EtatOuverture.Impossible) {
+                        MessageErreur(
+                            message = (ouverture as EtatOuverture.Impossible).message +
+                                "\n\nUn inventaire déjà commencé sur la tablette se reprend depuis " +
+                                "l'Accueil, même sans réseau.",
+                            titre = "Impossible de démarrer un inventaire",
+                            onAction = vm::consulterEmplacement,
+                            modifier = Modifier.testTag(TagsNouvelleSession.IMPOSSIBLE),
+                        )
+                    } else if (modeOdoo && !ouvertureLue) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 72.dp)
+                                .padding(horizontal = 4.dp)
+                                .testTag(TagsNouvelleSession.RECHERCHE),
+                        ) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                            Text(
+                                "Recherche d'un inventaire en cours sur l'emplacement…",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    } else if (modeOdoo) {
                         CarteChoixType(
                             icone = Icons.AutoMirrored.Filled.List,
                             titre = "Inventaire partiel",
@@ -245,6 +302,24 @@ fun EcranNouvelleSession(
                     )
                 }
 
+                val autres = (ouverture as? EtatOuverture.Libre)?.autres
+                    ?: (ouverture as? EtatOuverture.EnCours)?.autres
+                if (modeOdoo && autres != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Icon(
+                            Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            autres,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
                 BlocDepot(depot, modeOdoo)
 
                 OutlinedTextField(
@@ -259,7 +334,7 @@ fun EcranNouvelleSession(
                 val enCours = etat is SaisieUiState.Loading
                 Button(
                     onClick = ::commencer,
-                    enabled = !enCours,
+                    enabled = !enCours && (!modeOdoo || ouvertureLue),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp),
@@ -273,6 +348,7 @@ fun EcranNouvelleSession(
                             when {
                                 commande -> "Commencer la pré-commande"
                                 !modeOdoo -> "Commencer l'inventaire"
+                                inventaireEnCours != null -> "Rejoindre l'inventaire"
                                 modeInventaire == ModeInventaire.COMPLET -> "Commencer l'inventaire complet"
                                 else -> "Commencer l'inventaire partiel"
                             },

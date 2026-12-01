@@ -84,4 +84,21 @@ class ReponsesInventairesTest {
         assertFalse(EtatOdoo.estClos(EtatOdoo.EN_COURS))
         assertFalse(EtatOdoo.estClos(null))
     }
+
+    @Test
+    fun emplacement_cheminEtLecture() {
+        assertEquals("/api/inventaires?emplacement=8", ReponsesInventaires.cheminEmplacement(8))
+        assertEquals(
+            ConsultationEmplacement.Libre(listOf("INVENTAIRE MAGASIN CENTRAL")),
+            ReponsesInventaires.emplacement(200, null, null, listOf("INVENTAIRE MAGASIN CENTRAL")),
+        )
+        assertEquals(
+            ConsultationEmplacement.EnCours(inventaire(), emptyList()),
+            ReponsesInventaires.emplacement(200, null, inventaire(), emptyList()),
+        )
+        // Clos dans Odoo entre-temps : la place est libre.
+        assertTrue(ReponsesInventaires.emplacement(200, null, inventaire(EtatOdoo.VALIDE), emptyList()) is ConsultationEmplacement.Libre)
+        val refus = ReponsesInventaires.emplacement(403, texte("non autorise"), null, emptyList())
+        assertEquals(ConsultationEmplacement.Echec(ResultatInventaire.NonAutorise("non autorise")), refus)
+    }
 }

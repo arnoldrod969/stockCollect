@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.domain.service
 
+import com.jdcosmetics.stockcollect.data.remote.ConsultationEmplacement
 import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
@@ -358,6 +359,37 @@ class SyncService @Inject constructor(
      * Relit l'état du document Odoo d'un inventaire partagé (action « Rafraîchir », TASK-34.2) ;
      * un document validé ou annulé ferme la session.
      */
+    /**
+     * L'inventaire StockCollect en cours sur l'emplacement choisi (TASK-34.3), lu à l'ouverture de
+     * Nouvelle session : s'il y en a un, la tablette ne peut que le rejoindre.
+     */
+    suspend fun consulterEmplacement(): ConsultationEmplacement {
+        val emplacementId = parametres.emplacementOdooId
+        if (!parametres.estConfigure || emplacementId == null) {
+            return ConsultationEmplacement.Echec(
+                ResultatInventaire.UrlInvalide("La tablette n'est pas connectée à Odoo, ou aucun emplacement n'est choisi.")
+            )
+        }
+        return inventaires.consulterEmplacement(emplacementId)
+    }
+
+    /**
+     * Crée l'inventaire de l'emplacement, ou rejoint celui en cours (`POST`, 409 = rejoindre) :
+     * la session naît rattachée. Rien n'est écrit sur la tablette ici.
+     *
+     * @param attendu l'inventaire en cours que l'utilisateur a choisi de rejoindre, `null` s'il en crée un.
+     */
+    suspend fun ouvrirInventaire(mode: String, attendu: Long?): OuvertureInventaire.Decision {
+        val emplacementId = parametres.emplacementOdooId
+        if (!parametres.estConfigure || emplacementId == null) {
+            return OuvertureInventaire.Decision.Refus(
+                "La tablette n'est pas connectée à Odoo, ou aucun emplacement n'est choisi : " +
+                    "reconnectez-vous et choisissez l'emplacement dans Réglages."
+            )
+        }
+        return OuvertureInventaire.decision(inventaires.creerOuRejoindre(emplacementId, mode), attendu)
+    }
+
     suspend fun rafraichirEtatOdoo(idSession: Long): ResultatEtatOdoo {
         val session = sessionDao.getById(idSession)
             ?: return ResultatEtatOdoo.Echec("Cette session n'existe plus sur la tablette.")
