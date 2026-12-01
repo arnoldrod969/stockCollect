@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-01 03:19'
+updated_date: '2026-12-01 03:29'
 labels:
   - odoo
   - ui
@@ -28,3 +29,9 @@ Nouvelle session en mode Odoo : l'app demande a odoo-api s'il existe un inventai
 - [ ] #3 Sans reseau a la creation : comportement explique a l'utilisateur et decide avec lui (creation locale rattachee au premier envoi, ou refus)
 - [ ] #4 Recette a deux appareils (telephone + emulateur) sur le meme emplacement : les deux comptages arrivent dans un seul document Odoo
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Decision utilisateur (01/12) : sans reseau, la creation d'une session Odoo est refusee (pas de creation locale rattachee plus tard).
+<!-- SECTION:NOTES:END -->

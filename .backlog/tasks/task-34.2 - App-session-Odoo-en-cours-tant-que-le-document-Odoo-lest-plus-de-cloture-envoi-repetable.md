@@ -6,6 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-12-01 03:19'
+updated_date: '2026-12-01 03:29'
 labels:
   - odoo
   - ui
@@ -30,3 +31,9 @@ En mode Odoo, plus de bouton Cloturer : la session reste modifiable apres envoi,
 - [ ] #5 Le mode Nirgescom garde cloture, envoi unique et export CSV a l'identique (tests existants verts)
 - [ ] #6 Migration v7 vers v8 testee (MigrationTest), tests JVM des decisions, recette sur le telephone
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Decision utilisateur (01/12) : un article compte et envoye ne doit plus pouvoir etre retire de la session (perte de trace) ; sa quantite reste corrigeable, y compris a 0. Sans reseau, pas de creation de session Odoo (34.3).
+<!-- SECTION:NOTES:END -->
