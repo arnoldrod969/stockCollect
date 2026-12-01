@@ -10,6 +10,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.remote.ConflitLigne
 import com.jdcosmetics.stockcollect.data.remote.LigneDocument
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,6 +57,7 @@ class LignesOdooTest {
         valeurTablettes: Double? = null,
         par: String? = null,
         le: String? = null,
+        base: Double? = null,
     ) = LigneOdooEntity(
         idSession = 1,
         idProduitOdoo = idProduit,
@@ -71,6 +73,7 @@ class LignesOdooTest {
         conflitValeurTablettes = valeurTablettes,
         conflitModifiePar = par,
         conflitModifieLe = le,
+        baseOdoo = base,
     )
 
     @Test
@@ -209,6 +212,27 @@ class LignesOdooTest {
         assertEquals(11.0, v.autres, 0.0)
         assertEquals(16.0, v.total, 0.0)
         assertEquals("En stock 12 · Total 16 : vous 5, autres tablettes 11 · Écart +4", LignesOdoo.texteEnDirect(v))
+    }
+
+    @Test
+    fun enDirect_additionne_odooWebDansLeTotal() {
+        // Additionner (TASK-35) : Odoo web 3 gardé ; les tablettes 6 dont moi 4.
+        val v = LignesOdoo.enDirect(saisie(4.0), odoo(theorique = 12.0, tablettes = 6.0, part = 4.0, base = 3.0), true, null)
+        assertEquals(9.0, v.total, 0.0)
+        assertEquals("En stock 12 · Total 9 : vous 4, autres tablettes 2, Odoo web 3 · Écart −3", LignesOdoo.texteEnDirect(v))
+        val seul = LignesOdoo.enDirect(saisie(4.0), odoo(theorique = 12.0, tablettes = 4.0, part = 4.0, base = 3.0), true, null)
+        assertEquals("En stock 12 · Total 7 : vous 4, Odoo web 3 · Écart −5", LignesOdoo.texteEnDirect(seul))
+    }
+
+    @Test
+    fun conflit_additionner_seulementSiOdooPorteUneValeur() {
+        val ajoutee = odoo(nature = LignesOdoo.NATURE_AJOUTEE, valeurOdoo = 5.0, valeurTablettes = 2.0)
+        assertTrue(LignesOdoo.peutAdditionner(ajoutee))
+        assertEquals(
+            "Additionner : Odoo 5 + tablettes 2 = 7 (comptés à deux endroits différents)",
+            LignesOdoo.libelleAdditionner(ajoutee),
+        )
+        assertFalse(LignesOdoo.peutAdditionner(odoo(nature = LignesOdoo.NATURE_SUPPRIMEE, valeurOdoo = null, valeurTablettes = 2.0)))
     }
 
     @Test

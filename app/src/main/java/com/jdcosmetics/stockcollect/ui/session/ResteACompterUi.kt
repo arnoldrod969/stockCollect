@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.PreremplissageOdoo
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.remote.PreparationDocument
 import com.jdcosmetics.stockcollect.domain.service.ListeInventaire
@@ -163,7 +164,7 @@ internal fun FeuilleListeInventaire(
             Text("Liste de l'inventaire", style = MaterialTheme.typography.titleLarge)
             Text(
                 "${pluriel(liste.elements.size, "ligne")} : article, lot et emplacement, comme dans Odoo. " +
-                    "Un article non compté garde son stock à la validation.",
+                    PreremplissageOdoo.nonCompte(session.preremplissageOdoo),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(

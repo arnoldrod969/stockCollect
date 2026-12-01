@@ -42,6 +42,7 @@ object LignesOdoo {
             conflitModifiePar = ligne.conflit?.modifiePar,
             conflitModifieLe = ligne.conflit?.modifieLe,
             emplacement = ligne.emplacement,
+            baseOdoo = ligne.baseOdoo,
         )
 
     /**
@@ -121,6 +122,21 @@ object LignesOdoo {
         "Écrire le comptage des tablettes : ${odoo.conflitValeurTablettes?.let { q(it) } ?: "—"}"
 
     /**
+     * Additionner (TASK-35) : Odoo et les tablettes ont compté deux endroits différents. Possible
+     * seulement si Odoo porte une valeur (pas sur une ligne supprimée).
+     */
+    fun peutAdditionner(odoo: LigneOdooEntity): Boolean =
+        odoo.conflitNature != NATURE_SUPPRIMEE && odoo.conflitValeurOdoo != null && odoo.conflitValeurTablettes != null
+
+    /** « Additionner : Odoo 5 + tablettes 2 = 7 (deux endroits différents) ». */
+    fun libelleAdditionner(odoo: LigneOdooEntity): String {
+        val o = odoo.conflitValeurOdoo ?: 0.0
+        val t = odoo.conflitValeurTablettes ?: 0.0
+        return "Additionner : Odoo ${q(o)} + tablettes ${q(t)} = ${q(FormatUtils.normaliserQuantite(o + t))} " +
+            "(comptés à deux endroits différents)"
+    }
+
+    /**
      * Ce qu'une ligne d'inventaire complet montre pendant la saisie (TASK-34.6), recalculé à chaque
      * quantité : On Hand, total compté (autres tablettes déjà lues + quantité saisie ici) et écart.
      */
@@ -131,6 +147,8 @@ object LignesOdoo {
         val vous: Double,
         /** Les parts des autres tablettes, telles que lues la dernière fois. */
         val autres: Double,
+        /** La valeur d'Odoo web gardée par « additionner » (TASK-35), comptée dans [total]. */
+        val odooWeb: Double = 0.0,
     ) {
         val ecart: Double? get() = onHand?.let { FormatUtils.normaliserQuantite(total - it) }
     }
@@ -154,7 +172,10 @@ object LignesOdoo {
             else -> null
         }
         val autres = FormatUtils.normaliserQuantite(((odoo?.compteTablettes ?: 0.0) - (odoo?.part ?: 0.0)).coerceAtLeast(0.0))
-        return ValeursEnDirect(onHand, FormatUtils.normaliserQuantite(autres + ligne.quantite), ligne.quantite, autres)
+        val odooWeb = if (odoo?.enConflit == true) 0.0 else odoo?.baseOdoo ?: 0.0
+        return ValeursEnDirect(
+            onHand, FormatUtils.normaliserQuantite(autres + odooWeb + ligne.quantite), ligne.quantite, autres, odooWeb,
+        )
     }
 
     /**
@@ -164,7 +185,15 @@ object LignesOdoo {
      */
     fun texteEnDirect(v: ValeursEnDirect, avecLot: Boolean = false): String = listOfNotNull(
         v.onHand?.let { "En stock ${q(it)}" } ?: if (avecLot) "Stock du lot inconnu" else "Stock inconnu",
-        if (v.autres > 0.0) "Total ${q(v.total)} : vous ${q(v.vous)}, autres tablettes ${q(v.autres)}" else null,
+        if (v.autres > 0.0 || v.odooWeb > 0.0) {
+            "Total ${q(v.total)} : " + listOfNotNull(
+                "vous ${q(v.vous)}",
+                if (v.autres > 0.0) "autres tablettes ${q(v.autres)}" else null,
+                if (v.odooWeb > 0.0) "Odoo web ${q(v.odooWeb)}" else null,
+            ).joinToString(", ")
+        } else {
+            null
+        },
         v.ecart?.let { "Écart ${ecart(it)}" },
     ).joinToString(" · ")
 

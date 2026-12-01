@@ -242,8 +242,21 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
     }
 }
 
+/**
+ * Version 11 (TASK-35) : rejoindre un document ouvert dans Odoo web. La session garde le
+ * pré-remplissage de Compté de son document (`sessions.preremplissage_odoo`), et la copie du
+ * document la base gardée par le choix « additionner » (`lignes_odoo.base_odoo`). Deux colonnes
+ * nullables : rien n'est inventé pour l'existant.
+ */
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `sessions` ADD COLUMN `preremplissage_odoo` TEXT")
+        db.execSQL("ALTER TABLE `lignes_odoo` ADD COLUMN `base_odoo` REAL")
+    }
+}
+
 /** Toutes les migrations, dans l'ordre. À passer à `Room.databaseBuilder().addMigrations(...)`. */
 val MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-    MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+    MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
 )

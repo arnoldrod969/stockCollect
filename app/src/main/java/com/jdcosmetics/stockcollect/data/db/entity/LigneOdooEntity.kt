@@ -86,6 +86,13 @@ data class LigneOdooEntity(
     /** Le nom de l'emplacement de la ligne (version 10, TASK-34.8) ; null s'il n'a pas été lu. */
     @ColumnInfo(name = "emplacement")
     val emplacement: String? = null,
+
+    /**
+     * Choix « additionner » (version 11, TASK-35) : la valeur qu'Odoo web portait, gardée par
+     * odoo-api ; la ligne vaut cette base + le total des tablettes. Null sans ce choix.
+     */
+    @ColumnInfo(name = "base_odoo")
+    val baseOdoo: Double? = null,
 ) {
     val enConflit: Boolean get() = conflitNature != null
 }

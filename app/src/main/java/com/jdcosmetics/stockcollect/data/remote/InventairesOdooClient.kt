@@ -24,11 +24,14 @@ import javax.inject.Singleton
 @Singleton
 class InventairesOdooClient @Inject constructor(private val parametres: ParametresSync) {
 
-    /** `POST /inventaires` : crée l'inventaire de l'emplacement, ou rend celui déjà en cours (409). */
-    suspend fun creerOuRejoindre(emplacementId: Long, mode: String): ResultatInventaire {
+    /**
+     * `POST /inventaires` : crée l'inventaire de l'emplacement, ou rend celui déjà en cours (409).
+     * Avec [documentId] (TASK-35), rejoint ce document ouvert dans Odoo web, dans son mode à lui.
+     */
+    suspend fun creerOuRejoindre(emplacementId: Long, mode: String, documentId: Long? = null): ResultatInventaire {
         val corps = JSONObject().apply {
             put("emplacement_id", emplacementId)
-            put("mode", mode)
+            if (documentId != null) put("document_id", documentId) else put("mode", mode)
         }
         return appeler("POST", ReponsesInventaires.CHEMIN, corps, DELAI_ECRITURE_MS)
     }
@@ -75,11 +78,7 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
                 code = r.code,
                 detail = lireDetailApi(r.texte),
                 inventaire = r.objet?.optJSONObject("inventaire")?.let(::lireInventaire),
-                autres = r.objet?.optJSONArray("autres_documents")?.let { tableau ->
-                    (0 until tableau.length()).mapNotNull { i ->
-                        tableau.optJSONObject(i)?.let { texte(it, "nom") ?: "Document ${it.optLong("id")}" }
-                    }
-                }.orEmpty(),
+                autres = lireDocuments(r.objet).orEmpty(),
             )
         }
 
@@ -101,8 +100,30 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
             lignes = r.objet?.optJSONArray("lignes")?.let { tableau ->
                 (0 until tableau.length()).mapNotNull { i -> tableau.optJSONObject(i)?.let(::lireLigne) }
             },
+            documents = lireDocuments(r.objet),
         )
     }
+
+    /** `autres_documents` : les documents ouverts dans Odoo sur l'emplacement ; null s'il n'y est pas. */
+    private fun lireDocuments(objet: JSONObject?): List<DocumentOdooOuvert>? =
+        objet?.optJSONArray("autres_documents")?.let { tableau ->
+            (0 until tableau.length()).mapNotNull { i ->
+                tableau.optJSONObject(i)?.takeIf { it.has("id") }?.let { d ->
+                    DocumentOdooOuvert(
+                        id = d.optLong("id"),
+                        nom = texte(d, "nom") ?: "Document ${d.optLong("id")}",
+                        etat = texte(d, "etat"),
+                        creePar = texte(d, "cree_par"),
+                        creeLe = texte(d, "cree_le"),
+                        mode = texte(d, "mode"),
+                        preremplissage = texte(d, "preremplissage"),
+                        rejoignable = d.optBoolean("rejoignable", false),
+                        raison = texte(d, "raison"),
+                        connu = d.has("rejoignable"),
+                    )
+                }
+            }
+        }
 
     /** Une réponse HTTP lue (code, corps, objet JSON s'il se lit), ou l'échec avant toute réponse. */
     private sealed class Echange {
@@ -173,6 +194,8 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
                     finie = p.optBoolean("finie", true),
                 )
             },
+            rejoint = objet.optBoolean("rejoint", false),
+            preremplissage = texte(objet, "preremplissage"),
         )
     } catch (e: JSONException) {
         null
@@ -204,6 +227,7 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
                     )
                 }
             },
+            baseOdoo = nombre(objet, "base_odoo"),
         )
     }
 

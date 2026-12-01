@@ -1,0 +1,824 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 11,
+    "identityHash": "23a7d851519ed29300e4261b77a5f139",
+    "entities": [
+      {
+        "tableName": "articles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`code_produit` TEXT NOT NULL, `code_barre_principal` TEXT, `nom_produit` TEXT NOT NULL, `quantite_ref` REAL NOT NULL, `prix` REAL NOT NULL, `date_import` TEXT NOT NULL, PRIMARY KEY(`code_produit`))",
+        "fields": [
+          {
+            "fieldPath": "codeProduit",
+            "columnName": "code_produit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codeBarrePrincipal",
+            "columnName": "code_barre_principal",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "nomProduit",
+            "columnName": "nom_produit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quantiteRef",
+            "columnName": "quantite_ref",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "prix",
+            "columnName": "prix",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateImport",
+            "columnName": "date_import",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "code_produit"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_articles_code_barre_principal",
+            "unique": true,
+            "columnNames": [
+              "code_barre_principal"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_articles_code_barre_principal` ON `${TABLE_NAME}` (`code_barre_principal`)"
+          },
+          {
+            "name": "index_articles_nom_produit",
+            "unique": false,
+            "columnNames": [
+              "nom_produit"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_articles_nom_produit` ON `${TABLE_NAME}` (`nom_produit`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "art_codebarre",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`code_barre` TEXT NOT NULL, `code_produit` TEXT NOT NULL, `date_import` TEXT NOT NULL, PRIMARY KEY(`code_barre`), FOREIGN KEY(`code_produit`) REFERENCES `articles`(`code_produit`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "codeBarre",
+            "columnName": "code_barre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codeProduit",
+            "columnName": "code_produit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateImport",
+            "columnName": "date_import",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "code_barre"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_art_codebarre_code_produit",
+            "unique": false,
+            "columnNames": [
+              "code_produit"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_art_codebarre_code_produit` ON `${TABLE_NAME}` (`code_produit`)"
+          },
+          {
+            "name": "index_art_codebarre_code_barre",
+            "unique": true,
+            "columnNames": [
+              "code_barre"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_art_codebarre_code_barre` ON `${TABLE_NAME}` (`code_barre`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "articles",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "code_produit"
+            ],
+            "referencedColumns": [
+              "code_produit"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id_session` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type_operation` TEXT NOT NULL, `date_heure_debut` TEXT NOT NULL, `date_heure_cloture` TEXT, `statut` TEXT NOT NULL, `lieu` TEXT, `observations` TEXT, `nb_lignes` INTEGER NOT NULL, `uuid_session` TEXT, `statut_sync` TEXT NOT NULL DEFAULT 'NON_SYNCHRONISEE', `date_derniere_tentative` TEXT, `nb_tentatives` INTEGER NOT NULL DEFAULT 0, `message_erreur_sync` TEXT, `nom_client` TEXT, `num_document` TEXT, `catalogue` TEXT NOT NULL DEFAULT 'NIRGESCOM', `emplacement_id` INTEGER, `mode_inventaire` TEXT, `inventaire_odoo_id` INTEGER, `etat_odoo` TEXT, `etat_odoo_lu_le` TEXT, `preremplissage_odoo` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "idSession",
+            "columnName": "id_session",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "typeOperation",
+            "columnName": "type_operation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateHeureDebut",
+            "columnName": "date_heure_debut",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateHeureCloture",
+            "columnName": "date_heure_cloture",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "statut",
+            "columnName": "statut",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lieu",
+            "columnName": "lieu",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "observations",
+            "columnName": "observations",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "nbLignes",
+            "columnName": "nb_lignes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uuidSession",
+            "columnName": "uuid_session",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "statutSync",
+            "columnName": "statut_sync",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'NON_SYNCHRONISEE'"
+          },
+          {
+            "fieldPath": "dateDerniereTentative",
+            "columnName": "date_derniere_tentative",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "nbTentatives",
+            "columnName": "nb_tentatives",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "messageErreurSync",
+            "columnName": "message_erreur_sync",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "nomClient",
+            "columnName": "nom_client",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "numDocument",
+            "columnName": "num_document",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "catalogue",
+            "columnName": "catalogue",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'NIRGESCOM'"
+          },
+          {
+            "fieldPath": "emplacementId",
+            "columnName": "emplacement_id",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "modeInventaire",
+            "columnName": "mode_inventaire",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "inventaireOdooId",
+            "columnName": "inventaire_odoo_id",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "etatOdoo",
+            "columnName": "etat_odoo",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "etatOdooLuLe",
+            "columnName": "etat_odoo_lu_le",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "preremplissageOdoo",
+            "columnName": "preremplissage_odoo",
+            "affinity": "TEXT",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id_session"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_sessions_statut",
+            "unique": false,
+            "columnNames": [
+              "statut"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_sessions_statut` ON `${TABLE_NAME}` (`statut`)"
+          },
+          {
+            "name": "index_sessions_date_heure_debut",
+            "unique": false,
+            "columnNames": [
+              "date_heure_debut"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_sessions_date_heure_debut` ON `${TABLE_NAME}` (`date_heure_debut`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "lignes_collecte",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id_ligne` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `id_session` INTEGER NOT NULL, `code_produit` TEXT NOT NULL, `code_barre_scanne` TEXT, `nom_produit_snap` TEXT NOT NULL, `quantite` REAL NOT NULL, `date_saisie` TEXT NOT NULL, `prix_vente_snap` REAL, `id_produit_odoo` INTEGER, `lot` TEXT, `quantite_envoyee` REAL, `emplacement_id` INTEGER, FOREIGN KEY(`id_session`) REFERENCES `sessions`(`id_session`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "idLigne",
+            "columnName": "id_ligne",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idSession",
+            "columnName": "id_session",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codeProduit",
+            "columnName": "code_produit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codeBarreScanne",
+            "columnName": "code_barre_scanne",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "nomProduitSnap",
+            "columnName": "nom_produit_snap",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quantite",
+            "columnName": "quantite",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateSaisie",
+            "columnName": "date_saisie",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "prixVenteSnap",
+            "columnName": "prix_vente_snap",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "idProduitOdoo",
+            "columnName": "id_produit_odoo",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "lot",
+            "columnName": "lot",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "quantiteEnvoyee",
+            "columnName": "quantite_envoyee",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "emplacementId",
+            "columnName": "emplacement_id",
+            "affinity": "INTEGER",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id_ligne"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_lignes_collecte_id_session",
+            "unique": false,
+            "columnNames": [
+              "id_session"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_lignes_collecte_id_session` ON `${TABLE_NAME}` (`id_session`)"
+          },
+          {
+            "name": "index_lignes_collecte_code_produit",
+            "unique": false,
+            "columnNames": [
+              "code_produit"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_lignes_collecte_code_produit` ON `${TABLE_NAME}` (`code_produit`)"
+          },
+          {
+            "name": "index_lignes_collecte_id_produit_odoo",
+            "unique": false,
+            "columnNames": [
+              "id_produit_odoo"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_lignes_collecte_id_produit_odoo` ON `${TABLE_NAME}` (`id_produit_odoo`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "id_session"
+            ],
+            "referencedColumns": [
+              "id_session"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "exports",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id_export` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `id_session` INTEGER NOT NULL, `nom_fichier` TEXT NOT NULL, `date_export` TEXT NOT NULL, `nb_lignes_exportees` INTEGER NOT NULL, `chemin_fichier` TEXT, FOREIGN KEY(`id_session`) REFERENCES `sessions`(`id_session`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "idExport",
+            "columnName": "id_export",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idSession",
+            "columnName": "id_session",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nomFichier",
+            "columnName": "nom_fichier",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateExport",
+            "columnName": "date_export",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nbLignesExportees",
+            "columnName": "nb_lignes_exportees",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cheminFichier",
+            "columnName": "chemin_fichier",
+            "affinity": "TEXT",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id_export"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_exports_id_session",
+            "unique": false,
+            "columnNames": [
+              "id_session"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_exports_id_session` ON `${TABLE_NAME}` (`id_session`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "id_session"
+            ],
+            "referencedColumns": [
+              "id_session"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "magasins",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`code_magasin` TEXT NOT NULL, `nom_magasin` TEXT, `date_import` TEXT NOT NULL, PRIMARY KEY(`code_magasin`))",
+        "fields": [
+          {
+            "fieldPath": "codeMagasin",
+            "columnName": "code_magasin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nomMagasin",
+            "columnName": "nom_magasin",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "dateImport",
+            "columnName": "date_import",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "code_magasin"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "stock",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`code_produit` TEXT NOT NULL, `quantite` REAL NOT NULL, PRIMARY KEY(`code_produit`))",
+        "fields": [
+          {
+            "fieldPath": "codeProduit",
+            "columnName": "code_produit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quantite",
+            "columnName": "quantite",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "code_produit"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "articles_odoo",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id_produit_odoo` INTEGER NOT NULL, `code_produit` TEXT NOT NULL, `code_barre` TEXT, `nom_produit` TEXT NOT NULL, `unite` TEXT, `suivi_lot` INTEGER NOT NULL, `prix` REAL NOT NULL, `date_import` TEXT NOT NULL, `stock` REAL, PRIMARY KEY(`id_produit_odoo`))",
+        "fields": [
+          {
+            "fieldPath": "idProduitOdoo",
+            "columnName": "id_produit_odoo",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codeProduit",
+            "columnName": "code_produit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "codeBarre",
+            "columnName": "code_barre",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "nomProduit",
+            "columnName": "nom_produit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unite",
+            "columnName": "unite",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "suiviLot",
+            "columnName": "suivi_lot",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "prix",
+            "columnName": "prix",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dateImport",
+            "columnName": "date_import",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stock",
+            "columnName": "stock",
+            "affinity": "REAL",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id_produit_odoo"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_articles_odoo_code_produit",
+            "unique": false,
+            "columnNames": [
+              "code_produit"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_articles_odoo_code_produit` ON `${TABLE_NAME}` (`code_produit`)"
+          },
+          {
+            "name": "index_articles_odoo_code_barre",
+            "unique": false,
+            "columnNames": [
+              "code_barre"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_articles_odoo_code_barre` ON `${TABLE_NAME}` (`code_barre`)"
+          },
+          {
+            "name": "index_articles_odoo_nom_produit",
+            "unique": false,
+            "columnNames": [
+              "nom_produit"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_articles_odoo_nom_produit` ON `${TABLE_NAME}` (`nom_produit`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "lots_odoo",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id_produit_odoo` INTEGER NOT NULL, `nom_lot` TEXT NOT NULL, PRIMARY KEY(`id_produit_odoo`, `nom_lot`))",
+        "fields": [
+          {
+            "fieldPath": "idProduitOdoo",
+            "columnName": "id_produit_odoo",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nomLot",
+            "columnName": "nom_lot",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id_produit_odoo",
+            "nom_lot"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "lignes_odoo",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id_session` INTEGER NOT NULL, `id_produit_odoo` INTEGER NOT NULL, `lot` TEXT NOT NULL, `emplacement_id` INTEGER NOT NULL, `produit` TEXT, `code_produit` TEXT, `theorique` REAL, `compte` REAL, `ecart` REAL, `compte_tablettes` REAL, `part` REAL, `prefill` INTEGER NOT NULL, `conflit_nature` TEXT, `conflit_valeur_odoo` REAL, `conflit_valeur_tablettes` REAL, `conflit_modifie_par` TEXT, `conflit_modifie_le` TEXT, `emplacement` TEXT, `base_odoo` REAL, PRIMARY KEY(`id_session`, `id_produit_odoo`, `lot`, `emplacement_id`))",
+        "fields": [
+          {
+            "fieldPath": "idSession",
+            "columnName": "id_session",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idProduitOdoo",
+            "columnName": "id_produit_odoo",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lot",
+            "columnName": "lot",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "emplacementId",
+            "columnName": "emplacement_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "produit",
+            "columnName": "produit",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "codeProduit",
+            "columnName": "code_produit",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "theorique",
+            "columnName": "theorique",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "compte",
+            "columnName": "compte",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ecart",
+            "columnName": "ecart",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "compteTablettes",
+            "columnName": "compte_tablettes",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "part",
+            "columnName": "part",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "prefill",
+            "columnName": "prefill",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conflitNature",
+            "columnName": "conflit_nature",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "conflitValeurOdoo",
+            "columnName": "conflit_valeur_odoo",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "conflitValeurTablettes",
+            "columnName": "conflit_valeur_tablettes",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "conflitModifiePar",
+            "columnName": "conflit_modifie_par",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "conflitModifieLe",
+            "columnName": "conflit_modifie_le",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "emplacement",
+            "columnName": "emplacement",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "baseOdoo",
+            "columnName": "base_odoo",
+            "affinity": "REAL",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id_session",
+            "id_produit_odoo",
+            "lot",
+            "emplacement_id"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '23a7d851519ed29300e4261b77a5f139')"
+    ]
+  }
+}

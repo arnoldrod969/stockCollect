@@ -49,7 +49,8 @@ class SessionRepository @Inject constructor(
         emplacementId: Long? = null,
         modeInventaire: String? = null,
         inventaireOdooId: Long? = null,
-        etatOdoo: String? = null
+        etatOdoo: String? = null,
+        preremplissageOdoo: String? = null
     ): Long {
         // Un inventaire Odoo partagé naît rattaché à son document (TASK-34.3), état lu à l'instant.
         val maintenant = DateUtils.nowIso()
@@ -65,7 +66,8 @@ class SessionRepository @Inject constructor(
             modeInventaire = modeInventaire,
             inventaireOdooId = inventaireOdooId,
             etatOdoo = etatOdoo.takeIf { inventaireOdooId != null },
-            etatOdooLuLe = maintenant.takeIf { inventaireOdooId != null }
+            etatOdooLuLe = maintenant.takeIf { inventaireOdooId != null },
+            preremplissageOdoo = preremplissageOdoo.takeIf { inventaireOdooId != null }
         )
         return sessionDao.insert(session)
     }

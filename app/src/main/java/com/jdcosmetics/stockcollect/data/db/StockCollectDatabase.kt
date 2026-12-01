@@ -37,7 +37,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.*
         LotOdooEntity::class,
         LigneOdooEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = true   // Exporte le schéma JSON pour audit (dans app/schemas/)
 )
 abstract class StockCollectDatabase : RoomDatabase() {

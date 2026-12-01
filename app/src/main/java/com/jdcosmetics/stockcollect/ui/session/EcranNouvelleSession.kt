@@ -86,6 +86,10 @@ object TagsNouvelleSession {
     const val REJOINDRE = "nouvelle_session_rejoindre"
     const val RECHERCHE = "nouvelle_session_recherche"
     const val IMPOSSIBLE = "nouvelle_session_impossible"
+    const val A_REJOINDRE = "nouvelle_session_a_rejoindre"
+
+    /** La carte d'un document ouvert dans Odoo web (TASK-35). */
+    fun document(id: Long) = "nouvelle_session_document_$id"
 }
 
 @Composable
@@ -121,6 +125,11 @@ fun EcranNouvelleSession(
     // cours ne se double pas, et sans réseau la création est refusée (décision utilisateur).
     val inventaireEnCours = (ouverture as? EtatOuverture.EnCours)?.inventaire
     val ouvertureLue = ouverture is EtatOuverture.Libre || ouverture is EtatOuverture.EnCours
+    // Documents ouverts dans Odoo web (TASK-35) : on ne peut que les rejoindre.
+    val documentsOdoo = (ouverture as? EtatOuverture.Libre)?.documents.orEmpty()
+    val rejoignables = documentsOdoo.filter { it.rejoignable }
+    var documentChoisi by rememberSaveable { mutableStateOf<Long?>(null) }
+    val document = rejoignables.firstOrNull { it.id == documentChoisi } ?: rejoignables.singleOrNull()
     val focusClient = remember { FocusRequester() }
     val commande = type == TypeOperation.COMMANDE
 
@@ -147,6 +156,12 @@ fun EcranNouvelleSession(
         } else if (inventaireEnCours != null) {
             // Rejoindre : le mode est celui du document, jamais un choix de la tablette.
             vm.creerSession(TypeOperation.INVENTAIRE, obs, modeInventaire = OuvertureInventaire.modeDe(inventaireEnCours))
+        } else if (documentsOdoo.isNotEmpty()) {
+            val d = document ?: return
+            vm.creerSession(
+                TypeOperation.INVENTAIRE, obs,
+                modeInventaire = OuvertureInventaire.modeDocument(d), documentOdoo = d.id,
+            )
         } else {
             vm.creerSession(TypeOperation.INVENTAIRE, obs, modeInventaire = modeInventaire.takeIf { modeOdoo })
         }
@@ -190,13 +205,43 @@ fun EcranNouvelleSession(
                             choisie = true,
                             onChoisir = {},
                             avertissement = if (complet) {
-                                "Inventaire complet : toute la liste de l'emplacement, comme Odoo. " +
-                                    "Un article qui n'a pas été compté garde son stock."
+                                OuvertureInventaire.avertissementInventaire(inventaireEnCours)
                             } else {
                                 null
                             },
                             modifier = Modifier.testTag(TagsNouvelleSession.REJOINDRE),
                         )
+                    } else if (modeOdoo && documentsOdoo.isNotEmpty()) {
+                        Text(
+                            if (documentsOdoo.size == 1) {
+                                "Un inventaire est déjà ouvert dans Odoo sur cet emplacement : vos " +
+                                    "comptages s'y ajoutent. Aucun autre ne peut être commencé tant " +
+                                    "qu'il est ouvert."
+                            } else {
+                                "${documentsOdoo.size} inventaires sont ouverts dans Odoo sur cet " +
+                                    "emplacement : choisissez celui que vous rejoignez. Aucun autre ne " +
+                                    "peut être commencé tant qu'ils sont ouverts."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .testTag(TagsNouvelleSession.A_REJOINDRE),
+                        )
+                        documentsOdoo.forEach { d ->
+                            CarteChoixType(
+                                icone = if (OuvertureInventaire.modeDocument(d) == ModeInventaire.COMPLET) {
+                                    Icons.Filled.CheckCircle
+                                } else {
+                                    Icons.AutoMirrored.Filled.List
+                                },
+                                titre = OuvertureInventaire.titreDocument(d),
+                                description = OuvertureInventaire.descriptionDocument(d),
+                                choisie = document?.id == d.id,
+                                onChoisir = { if (d.rejoignable) documentChoisi = d.id },
+                                avertissement = OuvertureInventaire.avertissementDocument(d),
+                                modifier = Modifier.testTag(TagsNouvelleSession.document(d.id)),
+                            )
+                        }
                     } else if (modeOdoo && ouverture is EtatOuverture.Impossible) {
                         MessageErreur(
                             message = (ouverture as EtatOuverture.Impossible).message +
@@ -334,7 +379,8 @@ fun EcranNouvelleSession(
                 val enCours = etat is SaisieUiState.Loading
                 Button(
                     onClick = ::commencer,
-                    enabled = !enCours && (!modeOdoo || ouvertureLue),
+                    enabled = !enCours && (!modeOdoo || ouvertureLue) &&
+                        (!modeOdoo || documentsOdoo.isEmpty() || document != null),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp),
@@ -349,6 +395,7 @@ fun EcranNouvelleSession(
                                 commande -> "Commencer la pré-commande"
                                 !modeOdoo -> "Commencer l'inventaire"
                                 inventaireEnCours != null -> "Rejoindre l'inventaire"
+                                documentsOdoo.isNotEmpty() -> "Rejoindre l'inventaire Odoo"
                                 modeInventaire == ModeInventaire.COMPLET -> "Commencer l'inventaire complet"
                                 else -> "Commencer l'inventaire partiel"
                             },

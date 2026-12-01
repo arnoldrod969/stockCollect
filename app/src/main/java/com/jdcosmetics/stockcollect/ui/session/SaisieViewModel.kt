@@ -4,6 +4,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.ModeInventaire
 import com.jdcosmetics.stockcollect.domain.service.OuvertureInventaire
 import com.jdcosmetics.stockcollect.data.remote.InventaireDistant
 import com.jdcosmetics.stockcollect.data.remote.ConsultationEmplacement
+import com.jdcosmetics.stockcollect.data.remote.DocumentOdooOuvert
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -182,8 +183,15 @@ sealed class EtatOuverture {
     object SansObjet : EtatOuverture()
     object Recherche : EtatOuverture()
 
-    /** Aucun inventaire en cours : partiel ou complet se choisissent. [autres] : documents IT signalés. */
-    data class Libre(val autres: String? = null) : EtatOuverture()
+    /**
+     * Aucun inventaire StockCollect en cours. Sans [documents], partiel ou complet se choisissent
+     * ([autres] : documents IT signalés, serveur d'avant TASK-35). Avec [documents] (TASK-35), un
+     * inventaire est ouvert dans Odoo sur l'emplacement : on ne peut que le rejoindre.
+     */
+    data class Libre(
+        val autres: String? = null,
+        val documents: List<DocumentOdooOuvert> = emptyList(),
+    ) : EtatOuverture()
 
     /** Un inventaire est en cours : la seule option est de le rejoindre, dans son mode. */
     data class EnCours(val inventaire: InventaireDistant, val autres: String? = null) : EtatOuverture()
@@ -253,7 +261,11 @@ class SaisieViewModel @Inject constructor(
         consultationJob = viewModelScope.launch {
             _ouverture.value = when (val c = syncService.consulterEmplacement()) {
                 is ConsultationEmplacement.Libre ->
-                    EtatOuverture.Libre(OuvertureInventaire.messageAutresDocuments(c.autres))
+                    if (OuvertureInventaire.doitRejoindre(c.autres)) {
+                        EtatOuverture.Libre(documents = c.autres)
+                    } else {
+                        EtatOuverture.Libre(OuvertureInventaire.messageAutresDocuments(c.autres))
+                    }
                 is ConsultationEmplacement.EnCours ->
                     EtatOuverture.EnCours(c.inventaire, OuvertureInventaire.messageAutresDocuments(c.autres))
                 is ConsultationEmplacement.Echec ->
@@ -435,6 +447,8 @@ class SaisieViewModel @Inject constructor(
         observations: String?,
         nomClient: String? = null,
         modeInventaire: String? = null,
+        /** Un document ouvert dans Odoo web à rejoindre (TASK-35), dans son mode à lui. */
+        documentOdoo: Long? = null,
     ) {
         val lieu = parametres.magasinLibelle.takeIf { it.isNotBlank() }
         val estCommande = typeOperation == TypeOperation.COMMANDE
@@ -454,7 +468,7 @@ class SaisieViewModel @Inject constructor(
                     // Un brouillon rattaché à un autre document que celui en cours : ce document a
                     // pu être fermé dans Odoo sans que la tablette le sache. Le relire le ferme ici
                     // aussi le cas échéant, au lieu de reprendre une session qui ne recevra plus rien.
-                    val enCours = (ouverture as? EtatOuverture.EnCours)?.inventaire?.id
+                    val enCours = (ouverture as? EtatOuverture.EnCours)?.inventaire?.id ?: documentOdoo
                     repository.getLastBrouillonDuType(typeOperation)
                         ?.takeIf { it.inventaireOdooId != null && it.inventaireOdooId != enCours }
                         ?.let { syncService.rafraichirEtatOdoo(it.idSession) }
@@ -514,8 +528,8 @@ class SaisieViewModel @Inject constructor(
                         identifiantTablette = parametres.identifiantTablette
                     )
                 } else if (partage) {
-                    val attendu = (ouverture as? EtatOuverture.EnCours)?.inventaire?.id
-                    when (val d = syncService.ouvrirInventaire(mode ?: ModeInventaire.PARTIEL, attendu)) {
+                    val attendu = documentOdoo ?: (ouverture as? EtatOuverture.EnCours)?.inventaire?.id
+                    when (val d = syncService.ouvrirInventaire(mode ?: ModeInventaire.PARTIEL, attendu, documentOdoo)) {
                         is OuvertureInventaire.Decision.Refus -> {
                             _uiState.value = SaisieUiState.Erreur(d.message)
                             return@launch
@@ -528,9 +542,16 @@ class SaisieViewModel @Inject constructor(
                             _uiState.value = SaisieUiState.Erreur(d.message)
                             return@launch
                         }
+                        is OuvertureInventaire.Decision.DocumentsOuverts -> {
+                            // Un inventaire est ouvert dans Odoo (TASK-35) : le proposer, ne rien créer.
+                            _ouverture.value = EtatOuverture.Libre(documents = d.documents)
+                            _uiState.value = SaisieUiState.Erreur(d.message)
+                            return@launch
+                        }
                         is OuvertureInventaire.Decision.Rattacher -> repository.creerSession(
                             typeOperation, lieu, observations, catalogue, emplacementOdoo,
                             OuvertureInventaire.modeDe(d.inventaire), d.inventaire.id, d.inventaire.etat,
+                            d.inventaire.preremplissage,
                         )
                     }
                 } else {

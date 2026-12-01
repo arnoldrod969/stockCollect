@@ -139,8 +139,35 @@ data class SessionEntity(
 
     /** Quand [etatOdoo] a été lu (heure de la tablette) : dit l'âge de ce qu'on affiche. */
     @ColumnInfo(name = "etat_odoo_lu_le")
-    val etatOdooLuLe: String? = null
+    val etatOdooLuLe: String? = null,
+
+    /**
+     * Ce que vaut Compté, dans le document Odoo, sur une ligne que personne n'a comptée
+     * ([PreremplissageOdoo], version 11, TASK-35) : le stock, ou 0 pour un document ouvert dans
+     * Odoo web « à zéro ». Figé à la création comme le mode. Null : pas un inventaire partagé, ou
+     * créé par StockCollect (pré-rempli avec le stock depuis TASK-34.7).
+     */
+    @ColumnInfo(name = "preremplissage_odoo")
+    val preremplissageOdoo: String? = null
 )
+
+/**
+ * Le pré-remplissage de Compté dans un document d'inventaire Odoo (TASK-35), tel qu'odoo-api le
+ * rend : `STOCK` (l'On Hand, un article non compté garde son stock) ou `ZERO` (un article non
+ * compté passe à 0 à la validation).
+ */
+object PreremplissageOdoo {
+    const val STOCK = "STOCK"
+    const val ZERO = "ZERO"
+
+    /** À la validation dans Odoo, ce qui n'a pas été compté passe à 0. */
+    fun aZero(session: SessionEntity?): Boolean = session?.preremplissageOdoo == ZERO
+
+    /** La phrase qui dit ce que devient un article non compté. */
+    fun nonCompte(preremplissage: String?): String =
+        if (preremplissage == ZERO) "Un article non compté passe à 0 à la validation."
+        else "Un article non compté garde son stock à la validation."
+}
 
 /**
  * État d'un document d'inventaire Odoo, tel qu'odoo-api le rend (TASK-34) : `EN_COURS` (brouillon

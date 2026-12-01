@@ -41,6 +41,7 @@ object TagsValeursOdoo {
     const val DIALOGUE = "odoo_dialogue_conflit"
     const val GARDER = "odoo_garder"
     const val ECRIRE = "odoo_ecrire"
+    const val ADDITIONNER = "odoo_additionner"
     const val CONFIRMER = "odoo_confirmer_conflit"
 }
 
@@ -162,6 +163,14 @@ fun DialogueConflitOdoo(
                         tag = TagsValeursOdoo.ECRIRE,
                         onChoisir = { choix = ReponsesInventaires.CHOIX_ECRIRE_COMPTAGE },
                     )
+                    if (LignesOdoo.peutAdditionner(odoo)) {
+                        OptionConflit(
+                            libelle = LignesOdoo.libelleAdditionner(odoo),
+                            choisie = choix == ReponsesInventaires.CHOIX_ADDITIONNER,
+                            tag = TagsValeursOdoo.ADDITIONNER,
+                            onChoisir = { choix = ReponsesInventaires.CHOIX_ADDITIONNER },
+                        )
+                    }
                 }
             }
         },

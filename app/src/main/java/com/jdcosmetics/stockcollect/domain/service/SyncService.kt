@@ -396,8 +396,9 @@ class SyncService @Inject constructor(
      * la session naît rattachée. Rien n'est écrit sur la tablette ici.
      *
      * @param attendu l'inventaire en cours que l'utilisateur a choisi de rejoindre, `null` s'il en crée un.
+     * @param documentId un document ouvert dans Odoo web à rejoindre (TASK-35).
      */
-    suspend fun ouvrirInventaire(mode: String, attendu: Long?): OuvertureInventaire.Decision {
+    suspend fun ouvrirInventaire(mode: String, attendu: Long?, documentId: Long? = null): OuvertureInventaire.Decision {
         val emplacementId = parametres.emplacementOdooId
         if (!parametres.estConfigure || emplacementId == null) {
             return OuvertureInventaire.Decision.Refus(
@@ -405,7 +406,7 @@ class SyncService @Inject constructor(
                     "reconnectez-vous et choisissez l'emplacement dans Réglages."
             )
         }
-        return OuvertureInventaire.decision(inventaires.creerOuRejoindre(emplacementId, mode), attendu)
+        return OuvertureInventaire.decision(inventaires.creerOuRejoindre(emplacementId, mode, documentId), attendu)
     }
 
     suspend fun rafraichirEtatOdoo(idSession: Long): ResultatEtatOdoo {
@@ -476,10 +477,13 @@ class SyncService @Inject constructor(
                 ResultatEtatOdoo.Lu(
                     r.inventaire.etat,
                     clos = false,
-                    message = if (choix == ReponsesInventaires.CHOIX_GARDER_ODOO) {
-                        "La valeur d'Odoo est gardée. La ligne ne bouge plus jusqu'à un nouveau choix."
-                    } else {
-                        "Le comptage des tablettes est écrit dans Odoo."
+                    message = when (choix) {
+                        ReponsesInventaires.CHOIX_GARDER_ODOO ->
+                            "La valeur d'Odoo est gardée. La ligne ne bouge plus jusqu'à un nouveau choix."
+                        ReponsesInventaires.CHOIX_ADDITIONNER ->
+                            "La valeur d'Odoo et le comptage des tablettes sont additionnés. Les " +
+                                "prochains envois s'y ajoutent aussi."
+                        else -> "Le comptage des tablettes est écrit dans Odoo."
                     },
                 )
             }
@@ -552,6 +556,10 @@ class SyncService @Inject constructor(
         is ResultatInventaire.NonAutorise ->
             "Votre compte Odoo n'a pas accès à cet emplacement. Faites-le ajouter dans Odoo, ou " +
                 "choisissez un autre emplacement.\n\n${resultat.detail}"
+        is ResultatInventaire.DocumentsOuverts ->
+            "Un inventaire est ouvert dans Odoo sur cet emplacement : cette session ne peut pas en " +
+                "ouvrir un autre. Commencez une nouvelle session qui le rejoint ; l'export CSV reste " +
+                "possible.\n\n${resultat.detail}"
         is ResultatInventaire.Inconnu ->
             "Le serveur ne connaît plus cet inventaire (sa base a peut-être été remise à zéro). " +
                 "Appelez le service informatique ; l'export CSV reste possible.\n\n${resultat.detail}"

@@ -18,6 +18,32 @@ data class InventaireDistant(
     val participants: List<String> = emptyList(),
     /** Inventaire complet : où en est la pose des lignes du document (TASK-34.7) ; null sinon. */
     val preparation: PreparationDocument? = null,
+    /** Un document ouvert dans Odoo web, que les tablettes ont rejoint (TASK-35). */
+    val rejoint: Boolean = false,
+    /** `STOCK`, `ZERO` ou null (partiel, ou serveur d'avant TASK-35). */
+    val preremplissage: String? = null,
+)
+
+/**
+ * Un document d'inventaire ouvert dans Odoo sur l'emplacement, hors de StockCollect (TASK-35) :
+ * odoo-api dit s'il peut être rejoint, et sinon pourquoi.
+ */
+data class DocumentOdooOuvert(
+    val id: Long,
+    val nom: String,
+    /** `EN_COURS` ou `BROUILLON`. */
+    val etat: String? = null,
+    val creePar: String? = null,
+    val creeLe: String? = null,
+    val mode: String? = null,
+    val preremplissage: String? = null,
+    val rejoignable: Boolean = false,
+    val raison: String? = null,
+    /**
+     * Le serveur sait le dire (TASK-35) : un serveur plus ancien ne rend que l'id et le nom, ne
+     * sait pas rejoindre, et ne bloque pas la création — le document est alors seulement signalé.
+     */
+    val connu: Boolean = false,
 )
 
 /**
@@ -50,6 +76,8 @@ data class LigneDocument(
     val part: Double?,
     val prefill: Boolean,
     val conflit: ConflitLigne?,
+    /** La valeur d'Odoo web gardée par le choix « additionner » (TASK-35) ; null sinon. */
+    val baseOdoo: Double? = null,
 )
 
 /** Pourquoi une ligne est en conflit avec Odoo web, et ce que chacun y a mis. */
@@ -91,6 +119,12 @@ sealed class ResultatInventaire {
     /** `409` sans état clos : la session appartient à un autre inventaire, ou a pris l'ancien envoi. */
     data class Conflit(val detail: String) : ResultatInventaire()
 
+    /**
+     * `409` à la création (TASK-35) : un document est ouvert dans Odoo sur l'emplacement, ou celui
+     * demandé ne peut pas être rejoint. Rien n'a été créé ; [documents] dit lesquels rejoindre.
+     */
+    data class DocumentsOuverts(val detail: String, val documents: List<DocumentOdooOuvert>) : ResultatInventaire()
+
     /** `403` : l'emplacement n'est pas autorisé pour ce compte. */
     data class NonAutorise(val detail: String) : ResultatInventaire()
 
@@ -112,8 +146,8 @@ sealed class ResultatInventaire {
  * (tenus par l'IT, signalés mais jamais touchés).
  */
 sealed class ConsultationEmplacement {
-    data class Libre(val autres: List<String> = emptyList()) : ConsultationEmplacement()
-    data class EnCours(val inventaire: InventaireDistant, val autres: List<String> = emptyList()) :
+    data class Libre(val autres: List<DocumentOdooOuvert> = emptyList()) : ConsultationEmplacement()
+    data class EnCours(val inventaire: InventaireDistant, val autres: List<DocumentOdooOuvert> = emptyList()) :
         ConsultationEmplacement()
 
     /** Rien de lisible : le refus, la panne ou l'absence de réseau, à expliquer. */
@@ -138,6 +172,9 @@ object ReponsesInventaires {
     const val CHOIX_GARDER_ODOO = "garder_odoo"
     const val CHOIX_ECRIRE_COMPTAGE = "ecrire_comptage"
 
+    /** Odoo reçoit sa valeur (saisie dans Odoo web) + le total des tablettes (TASK-35). */
+    const val CHOIX_ADDITIONNER = "additionner"
+
     /** `emplacement` est le seul paramètre de la route : tout autre lui vaut un `422`. */
     fun cheminEmplacement(emplacementId: Long): String = "$CHEMIN?emplacement=$emplacementId"
 
@@ -149,7 +186,7 @@ object ReponsesInventaires {
         code: Int,
         detail: DetailApi?,
         inventaire: InventaireDistant?,
-        autres: List<String>,
+        autres: List<DocumentOdooOuvert>,
     ): ConsultationEmplacement = when {
         code != 200 -> ConsultationEmplacement.Echec(resultat(code, detail, inventaire, null))
         inventaire == null || EtatOdoo.estClos(inventaire.etat) -> ConsultationEmplacement.Libre(autres)
@@ -167,6 +204,8 @@ object ReponsesInventaires {
         etatRefus: String?,
         erreurs: List<ErreurComptage> = emptyList(),
         lignes: List<LigneDocument>? = null,
+        /** `autres_documents` d'un `409` de création (TASK-35) ; null s'il n'y en a pas. */
+        documents: List<DocumentOdooOuvert>? = null,
     ): ResultatInventaire {
         val texte = ReponsesNirgescom.message(detail)
         return when (code) {
@@ -181,6 +220,9 @@ object ReponsesInventaires {
                 inventaire != null && EtatOdoo.estClos(inventaire.etat) ->
                     ResultatInventaire.Clos(inventaire.etat, texte ?: "Inventaire clos dans Odoo.")
                 inventaire != null -> ResultatInventaire.Ok(inventaire, erreurs, rejoint = true)
+                documents != null -> ResultatInventaire.DocumentsOuverts(
+                    texte ?: "Un inventaire est déjà ouvert dans Odoo sur cet emplacement.", documents,
+                )
                 else -> ResultatInventaire.Conflit(texte ?: "Conflit (409).")
             }
             401 -> ResultatInventaire.CleRefusee(texte ?: "Accès refusé (401).")

@@ -88,9 +88,10 @@ class ReponsesInventairesTest {
     @Test
     fun emplacement_cheminEtLecture() {
         assertEquals("/api/inventaires?emplacement=8", ReponsesInventaires.cheminEmplacement(8))
+        val it = DocumentOdooOuvert(77, "INVENTAIRE MAGASIN CENTRAL")
         assertEquals(
-            ConsultationEmplacement.Libre(listOf("INVENTAIRE MAGASIN CENTRAL")),
-            ReponsesInventaires.emplacement(200, null, null, listOf("INVENTAIRE MAGASIN CENTRAL")),
+            ConsultationEmplacement.Libre(listOf(it)),
+            ReponsesInventaires.emplacement(200, null, null, listOf(it)),
         )
         assertEquals(
             ConsultationEmplacement.EnCours(inventaire(), emptyList()),
@@ -100,5 +101,17 @@ class ReponsesInventairesTest {
         assertTrue(ReponsesInventaires.emplacement(200, null, inventaire(EtatOdoo.VALIDE), emptyList()) is ConsultationEmplacement.Libre)
         val refus = ReponsesInventaires.emplacement(403, texte("non autorise"), null, emptyList())
         assertEquals(ConsultationEmplacement.Echec(ResultatInventaire.NonAutorise("non autorise")), refus)
+    }
+
+    @Test
+    fun creation_409_documentOuvertDansOdoo_sansInventaire() {
+        val doc = DocumentOdooOuvert(77, "Inventaire IT", rejoignable = true, connu = true)
+        val r = ReponsesInventaires.resultat(409, texte("deja ouvert"), null, null, documents = listOf(doc))
+        assertEquals(ResultatInventaire.DocumentsOuverts("deja ouvert", listOf(doc)), r)
+        // Un 409 avec l'inventaire en cours reste « rejoint », documents ou non.
+        val rejoint = ReponsesInventaires.resultat(409, null, inventaire(), null, documents = listOf(doc))
+        assertTrue(rejoint is ResultatInventaire.Ok && rejoint.rejoint)
+        // Sans rien : le conflit d'avant.
+        assertTrue(ReponsesInventaires.resultat(409, texte("x"), null, null) is ResultatInventaire.Conflit)
     }
 }
