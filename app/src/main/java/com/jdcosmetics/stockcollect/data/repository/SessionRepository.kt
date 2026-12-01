@@ -5,6 +5,7 @@ import com.jdcosmetics.stockcollect.data.db.dao.ArticleOdooDao
 import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
+import com.jdcosmetics.stockcollect.data.db.entity.ArticleOdooEntity
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
@@ -303,6 +304,9 @@ class SessionRepository @Inject constructor(
 
     /** Le catalogue Odoo de la tablette connaît le stock de l'emplacement. */
     suspend fun stockOdooConnu(): Boolean = articleOdooDao.stockConnu()
+
+    /** Les articles du catalogue Odoo en stock dans son emplacement (reste à compter, TASK-34.5). */
+    suspend fun articlesOdooEnStock(): List<ArticleOdooEntity> = articleOdooDao.enStock()
 
     suspend fun resoudreCodeOdoo(code: String): ArticleSaisie? {
         articleOdooDao.parCodeBarre(code)?.let { return it.versSaisie() }

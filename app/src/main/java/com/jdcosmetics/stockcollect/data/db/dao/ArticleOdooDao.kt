@@ -71,6 +71,13 @@ interface ArticleOdooDao {
     )
     suspend fun compterHorsStock(saisie: String): Int
 
+    /**
+     * Les articles en stock dans l'emplacement du catalogue (`stock > 0`) : ce qu'un inventaire
+     * complet attend, tant que le document Odoo n'a pas été lu (TASK-34.5).
+     */
+    @Query("SELECT * FROM articles_odoo WHERE stock > 0 ORDER BY code_produit, nom_produit, id_produit_odoo")
+    suspend fun enStock(): List<ArticleOdooEntity>
+
     /** Le catalogue porte le stock de l'emplacement (lu avec un emplacement, base v7). */
     @Query("SELECT EXISTS(SELECT 1 FROM articles_odoo WHERE stock IS NOT NULL)")
     suspend fun stockConnu(): Boolean

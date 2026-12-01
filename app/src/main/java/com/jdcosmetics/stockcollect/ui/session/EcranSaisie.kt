@@ -71,6 +71,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.domain.ArticleSaisie
+import com.jdcosmetics.stockcollect.domain.versSaisie
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.LigneOdooEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
@@ -78,6 +79,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.domain.service.InventairePartage
 import com.jdcosmetics.stockcollect.domain.service.LignesOdoo
+import com.jdcosmetics.stockcollect.domain.service.ResteACompter
 import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
 import com.jdcosmetics.stockcollect.ui.composants.ChampRecherche
@@ -135,6 +137,8 @@ fun EcranSaisie(
     val envoiPartage by vm.envoiPartage.observeAsState()
     val refusLigne by vm.refusLigne.observeAsState()
     val lignesOdoo by vm.lignesOdoo.observeAsState(emptyList())
+    val resteACompter by vm.resteACompter.observeAsState()
+    var resteOuvert by rememberSaveable { mutableStateOf(false) }
     /** Ligne en conflit dont l'utilisateur ouvre le choix : nom de l'article et ligne Odoo. */
     var conflitOuvert by remember { mutableStateOf<Pair<String, LigneOdooEntity>?>(null) }
 
@@ -427,7 +431,7 @@ fun EcranSaisie(
         // Caméra en pause derrière toute feuille ou tout dialogue : un code lu à travers ne doit
         // rien compter que le magasinier ne voie.
         val cameraActive = aQuantifier == null && aLot == null && !feuilleCloture && ajoutRefuse == null && !sessionVide &&
-            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert && refusLigne == null && conflitOuvert == null &&
+            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert && refusLigne == null && conflitOuvert == null && !resteOuvert &&
             (envoiPartage == null || envoiPartage is EnvoiPartage.EnCours)
 
         val panneauScan: @Composable (Modifier) -> Unit = { modifier ->
@@ -461,29 +465,35 @@ fun EcranSaisie(
         }
 
         val listeLignes: @Composable (Modifier) -> Unit = { modifier ->
-            ListeLignes(
-                lignes = ordonnees,
-                stock = stockLignes,
-                dateStock = dateStock,
-                evidence = evidence,
-                commande = commande,
-                partage = partage,
-                odoo = odooParCle,
-                enteteOdoo = enteteOdoo,
-                avisConflits = avisConflits,
-                onConflit = if (choixConflitPossible) {
-                    { ligne, o -> conflitOuvert = ligne.nomProduitSnap to o }
-                } else {
-                    null
-                },
-                listState = listState,
-                onQuantite = { ligne, q -> vm.mettreAJourQuantite(ligne, q) },
-                onSupprimer = { ligne ->
-                    vm.supprimerLigne(ligne)
-                    montrerSnackbar("${ligne.nomProduitSnap} retiré", "Annuler") { vm.restaurerLigne(ligne) }
-                },
-                modifier = modifier,
-            )
+            Column(modifier) {
+                // Inventaire complet (TASK-34.5) : ce que personne n'a encore compté.
+                if (sessionCourante?.statut == StatutSession.BROUILLON) {
+                    resteACompter?.let { BandeauResteACompter(it, onOuvrir = { resteOuvert = true }) }
+                }
+                ListeLignes(
+                    lignes = ordonnees,
+                    stock = stockLignes,
+                    dateStock = dateStock,
+                    evidence = evidence,
+                    commande = commande,
+                    partage = partage,
+                    odoo = odooParCle,
+                    enteteOdoo = enteteOdoo,
+                    avisConflits = avisConflits,
+                    onConflit = if (choixConflitPossible) {
+                        { ligne, o -> conflitOuvert = ligne.nomProduitSnap to o }
+                    } else {
+                        null
+                    },
+                    listState = listState,
+                    onQuantite = { ligne, q -> vm.mettreAJourQuantite(ligne, q) },
+                    onSupprimer = { ligne ->
+                        vm.supprimerLigne(ligne)
+                        montrerSnackbar("${ligne.nomProduitSnap} retiré", "Annuler") { vm.restaurerLigne(ligne) }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         if (deuxVolets) {
@@ -609,6 +619,19 @@ fun EcranSaisie(
             },
         )
         else -> Unit
+    }
+
+    val reste = resteACompter as? ResteACompter.Etat.Connu
+    if (resteOuvert && reste != null && sessionCourante != null) {
+        FeuilleResteACompter(
+            etat = reste,
+            session = sessionCourante,
+            onCompter = { article, lot ->
+                resteOuvert = false
+                vm.choisirArticle(article.versSaisie(), lot)
+            },
+            onFermer = { resteOuvert = false },
+        )
     }
 
     conflitOuvert?.let { (nom, odoo) ->
