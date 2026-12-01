@@ -3,11 +3,11 @@ id: TASK-34.6
 title: >-
   App : stock (On Hand) et ecart visibles pendant la saisie d'un inventaire
   complet
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-01 06:18'
-updated_date: '2026-12-01 06:33'
+updated_date: '2026-12-01 08:03'
 labels:
   - odoo
   - ui
@@ -29,7 +29,7 @@ Demande utilisateur (01/12) : sur un inventaire complet, pendant qu'il saisit le
 - [x] #2 L'ecart se met a jour a chaque changement de quantite sur la tablette : total compte (comptages des autres tablettes deja lus + quantite saisie ici) moins On Hand
 - [x] #3 Quand l'On Hand n'est pas connu, la ligne le dit au lieu d'afficher un chiffre invente
 - [x] #4 Fonctionne sans reseau une fois le stock lu ; une ligne en conflit avec Odoo web garde son signalement
-- [ ] #5 Tests JVM ; recette telephone
+- [x] #5 Tests JVM ; recette telephone
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -54,4 +54,14 @@ Recette 01/12 sur l'emulateur MEmu (le telephone etait utilise par l'utilisateur
 Tests : JVM tous verts (6 nouveaux dans LignesOdooTest) ; instrumentes 193/193 sur MEmu.
 
 Code commite (a6d2bc2). AC #5 laisse ouvert : JVM fait, mais la recette a ete faite sur l'emulateur, pas sur le telephone (occupe par l'utilisateur). Tache gardee In Progress en attendant la recette telephone.
+
+01/12 08:26 : l'utilisateur a compris que les valeurs n'apparaissaient qu'apres envoi. Son telephone avait encore la version 34.5 (connecte en WiFi, pas en adb). Nouvelle demo sur MEmu : doc 4804, 11716 tape 40 sans valider ni envoyer -> 'En stock 45 · Ecart -5', aucun PUT dans le log odoo-api. Doc 4804 annule. APK 34.6 envoye a l'utilisateur pour le telephone ; docs 4802/4803 non touches.
+
+01/12 09:00, recette complementaire sur MEmu (l'utilisateur a demande de tester sur l'emulateur plutot que sur le telephone) : doc 4805 complet ; une 2e tablette simulee (PUT direct sur odoo-api, autre session_id) envoie 2 x 11716 ; apres Rafraichir, ajout de 11716 sur l'emulateur puis frappe de 40 sans envoi -> 'En stock 45 · Compte 42 (vous 40) · Ecart -3'. Article sans stock a l'emplacement (3001000004) -> 'En stock 0 · Ecart +1'. Doc 4805 annule.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Dans un inventaire Odoo complet, chaque ligne de Saisie affiche le stock (On Hand) et l'ecart avant tout envoi, recalcules pendant la frappe (StepperQuantite.onSaisie, sans ecrire la quantite avant validation). L'On Hand vient du document Odoo lu sans bruit a l'ouverture (par lot ; 0 si l'article n'y est pas), a defaut du catalogue de l'emplacement (sans lot), sinon 'Stock inconnu' ; les parts des autres tablettes deja lues entrent dans le total. Verifie : 6 tests JVM (LignesOdooTest), 193 tests instrumentes, recette MEmu (avant envoi, frappe, lot, hors ligne, 2e tablette simulee, article sans stock).
+<!-- SECTION:FINAL_SUMMARY:END -->
