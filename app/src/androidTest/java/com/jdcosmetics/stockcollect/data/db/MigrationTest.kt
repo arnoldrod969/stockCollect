@@ -459,6 +459,53 @@ class MigrationTest {
     }
 
     @Test
+    fun migration8vers9_copieDesLignesOdooVide_sessionsIntactes() {
+        helper.createDatabase(nomBase, 8).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, statut, lieu, nb_lignes,
+                     uuid_session, statut_sync, nb_tentatives, catalogue, emplacement_id, mode_inventaire,
+                     inventaire_odoo_id, etat_odoo)
+                VALUES (1, 'INVENTAIRE', '2026-12-01T09:00:00', 'BROUILLON', 'WH/MAGASIN CENTRAL PF', 1,
+                        '6d0b6a52-4f8e-4a3c-9a35-0d9b8d1f2c11', 'NON_SYNCHRONISEE', 0, 'ODOO', 8, 'PARTIEL',
+                        4795, 'EN_COURS')
+                """.trimIndent()
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(nomBase, 9, true, MIGRATION_8_9)
+
+        db.query("SELECT COUNT(*) FROM lignes_odoo").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(0, c.getInt(0))
+        }
+        db.query("SELECT inventaire_odoo_id, etat_odoo FROM sessions WHERE id_session = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(4795L, c.getLong(0))
+            assertEquals("EN_COURS", c.getString(1))
+        }
+    }
+
+    @Test
+    fun migration1vers9_enchainee() {
+        helper.createDatabase(nomBase, 1).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, statut, lieu, nb_lignes)
+                VALUES (1, 'INVENTAIRE', '2026-01-10T09:00:00', 'CLOTUREE', 'DEPOT A', 0)
+                """.trimIndent()
+            )
+        }
+        val db = helper.runMigrationsAndValidate(nomBase, 9, true, *MIGRATIONS)
+        db.query("SELECT catalogue FROM sessions WHERE id_session = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("NIRGESCOM", c.getString(0))
+        }
+    }
+
+    @Test
     fun migration1vers7_enchainee() {
         helper.createDatabase(nomBase, 1).use { db ->
             db.execSQL(

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.LigneOdooEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.remote.ResultatEtat
@@ -40,6 +41,10 @@ class DetailSessionViewModel @Inject constructor(
     private val _lignes = MutableLiveData<List<LigneCollecteEntity>>(emptyList())
     val lignes: LiveData<List<LigneCollecteEntity>> = _lignes
 
+    /** Les lignes du document Odoo d'un inventaire partagé (TASK-34.4), lues la dernière fois. */
+    private val _lignesOdoo = MutableLiveData<List<LigneOdooEntity>>(emptyList())
+    val lignesOdoo: LiveData<List<LigneOdooEntity>> = _lignesOdoo
+
     /**
      * Vrai quand la lecture est revenue sans session (supprimée, identifiant périmé) : distingue
      * « introuvable » de « pas encore lue », que [session] à `null` ne sait pas dire.
@@ -64,6 +69,7 @@ class DetailSessionViewModel @Inject constructor(
         lignesJob?.cancel()
         lignesJob = viewModelScope.launch {
             publierSession(sessionDao.getById(idSession))
+            launch { syncService.observerLignesOdoo(idSession).collect { _lignesOdoo.value = it } }
             ligneDao.getLignesBySession(idSession).collect { liste ->
                 _lignes.value = liste
             }

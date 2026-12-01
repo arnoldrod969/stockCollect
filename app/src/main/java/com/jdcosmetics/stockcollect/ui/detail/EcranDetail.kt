@@ -4,6 +4,8 @@ import com.jdcosmetics.stockcollect.ui.composants.libelleStatut
 import com.jdcosmetics.stockcollect.ui.composants.PastilleSession
 import com.jdcosmetics.stockcollect.ui.session.mentionEnvoi
 import com.jdcosmetics.stockcollect.domain.service.InventairePartage
+import com.jdcosmetics.stockcollect.domain.service.LignesOdoo
+import com.jdcosmetics.stockcollect.ui.session.ValeursOdooLigne
 import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.net.Uri
@@ -81,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.LigneOdooEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
@@ -192,6 +195,8 @@ data class DonneesDetail(
     val lignes: List<LigneCollecteEntity>,
     val syncState: SyncUiState,
     val exportState: ExportUiState,
+    /** Lignes du document Odoo d'un inventaire partagé (TASK-34.4) ; vide sinon. */
+    val lignesOdoo: List<LigneOdooEntity> = emptyList(),
 )
 
 private class EtatDetail(val donnees: DonneesDetail, val snackbar: SnackbarHostState)
@@ -206,6 +211,7 @@ private fun rememberEtatDetail(
     val session by viewModel.session.observeAsState()
     val introuvable by viewModel.sessionIntrouvable.observeAsState(false)
     val lignes by viewModel.lignes.observeAsState(emptyList())
+    val lignesOdoo by viewModel.lignesOdoo.observeAsState(emptyList())
     val syncState by viewModel.syncState.observeAsState(SyncUiState.Idle)
     val exportState by exportViewModel.uiState.observeAsState(ExportUiState.Idle)
     val snackbar = remember { SnackbarHostState() }
@@ -218,7 +224,7 @@ private fun rememberEtatDetail(
         exportViewModel.resetState()
         snackbar.showSnackbar("Fichier CSV enregistré : ${pluriel(succes.nbLignes, "ligne")}.")
     }
-    return EtatDetail(DonneesDetail(session, introuvable, lignes, syncState, exportState), snackbar)
+    return EtatDetail(DonneesDetail(session, introuvable, lignes, syncState, exportState, lignesOdoo), snackbar)
 }
 
 /**
@@ -368,6 +374,7 @@ private fun CorpsEtActions(
                 ListeDetail(
                     session, etat.lignes, margesContenu,
                     Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                    lignesOdoo = etat.lignesOdoo,
                 )
                 ZoneActions(
                     session = session,
@@ -415,8 +422,11 @@ private fun ListeDetail(
     lignes: List<LigneCollecteEntity>,
     marges: PaddingValues,
     modifier: Modifier = Modifier,
+    lignesOdoo: List<LigneOdooEntity> = emptyList(),
 ) {
     val commande = PresentationDetail.estCommande(session)
+    val partage = InventairePartage.concerne(session)
+    val odooParCle = remember(session, lignesOdoo) { if (partage) LignesOdoo.parCle(session, lignesOdoo) else emptyMap() }
     LazyColumn(modifier = modifier.fillMaxWidth(), contentPadding = marges) {
         item(key = "infos") { BlocInfos(session, lignes) }
         item(key = "titre_lignes") {
@@ -437,9 +447,24 @@ private fun ListeDetail(
                 )
             }
         }
-        val partage = InventairePartage.concerne(session)
+        if (partage && lignesOdoo.isNotEmpty()) {
+            LignesOdoo.provenance(session)?.let { texte ->
+                item(key = "provenance_odoo") {
+                    Text(
+                        texte,
+                        style = MaterialTheme.typography.labelMedium.chiffres(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+                    )
+                }
+            }
+        }
         items(lignes, key = { it.idLigne }) { ligne ->
             LigneDetail(ligne, commande, mentionEnvoi(ligne, partage))
+            if (partage && (odooParCle[ligne.cle] != null || ligne.quantiteEnvoyee != null)) {
+                // Lecture seule : un conflit se règle depuis la saisie, tant que l'inventaire est ouvert.
+                ValeursOdooLigne(ligne, odooParCle[ligne.cle], onChoisir = null)
+            }
             HorizontalDivider(Modifier.padding(start = 16.dp))
         }
     }

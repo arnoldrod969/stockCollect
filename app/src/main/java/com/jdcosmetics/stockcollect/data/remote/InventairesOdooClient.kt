@@ -37,7 +37,27 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
     suspend fun envoyerComptages(inventaireId: Long, sessionId: String, corps: JSONObject): ResultatInventaire =
         appeler("PUT", ReponsesInventaires.cheminSession(inventaireId, sessionId), corps, DELAI_ECRITURE_MS)
 
-    /** `GET /inventaires/<id>?session_id=` : l'état du document (et ses lignes, lues en 34.4). */
+    /**
+     * `POST /inventaires/<id>/conflits` (TASK-34.4) : le choix explicite de l'utilisateur sur une
+     * ligne en conflit avec Odoo web — garder la valeur d'Odoo, ou y écrire le total des tablettes.
+     */
+    suspend fun resoudreConflit(
+        inventaireId: Long,
+        sessionId: String?,
+        idProduitOdoo: Long,
+        lot: String?,
+        choix: String,
+    ): ResultatInventaire {
+        val corps = JSONObject().apply {
+            put("id_produit_odoo", idProduitOdoo)
+            put("lot", lot ?: JSONObject.NULL)
+            put("choix", choix)
+            if (sessionId != null) put("session_id", sessionId)
+        }
+        return appeler("POST", ReponsesInventaires.cheminConflits(inventaireId), corps, DELAI_ECRITURE_MS)
+    }
+
+    /** `GET /inventaires/<id>?session_id=` : l'état du document et ses lignes. */
     suspend fun consulter(inventaireId: Long, sessionId: String?): ResultatInventaire =
         appeler("GET", ReponsesInventaires.cheminInventaire(inventaireId, sessionId), null, DELAI_LECTURE_MS)
 
@@ -75,6 +95,9 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
             erreurs = r.objet?.optJSONArray("erreurs")?.let { tableau ->
                 (0 until tableau.length()).mapNotNull { i -> tableau.optJSONObject(i)?.let(::lireErreur) }
             }.orEmpty(),
+            lignes = r.objet?.optJSONArray("lignes")?.let { tableau ->
+                (0 until tableau.length()).mapNotNull { i -> tableau.optJSONObject(i)?.let(::lireLigne) }
+            },
         )
     }
 
@@ -143,6 +166,44 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
         )
     } catch (e: JSONException) {
         null
+    }
+
+    private fun lireLigne(objet: JSONObject): LigneDocument? {
+        if (objet.isNull("id_produit_odoo")) return null
+        return LigneDocument(
+            idProduitOdoo = objet.optLong("id_produit_odoo"),
+            produit = texte(objet, "produit"),
+            codeProduit = texte(objet, "code_produit"),
+            lot = texte(objet, "lot"),
+            emplacementId = if (objet.isNull("emplacement_id")) null else objet.optLong("emplacement_id"),
+            theorique = nombre(objet, "theorique"),
+            compte = nombre(objet, "compte"),
+            ecart = nombre(objet, "ecart"),
+            compteTablettes = nombre(objet, "compte_tablettes"),
+            part = nombre(objet, "part"),
+            prefill = objet.optBoolean("prefill", false),
+            conflit = objet.optJSONObject("conflit")?.let { c ->
+                texte(c, "nature")?.let { nature ->
+                    ConflitLigne(
+                        nature = nature,
+                        valeurOdoo = nombre(c, "valeur_odoo"),
+                        valeurTablettes = nombre(c, "valeur_tablettes"),
+                        modifiePar = texte(c, "modifie_par"),
+                        modifieLe = texte(c, "modifie_le"),
+                    )
+                }
+            },
+        )
+    }
+
+    /** Un nombre JSON, ou un nombre écrit en texte (odoo-api sérialise des Decimal) ; null sinon. */
+    private fun nombre(objet: JSONObject, cle: String): Double? {
+        if (!objet.has(cle) || objet.isNull(cle)) return null
+        return when (val v = objet.opt(cle)) {
+            is Number -> v.toDouble()
+            is String -> v.toDoubleOrNull()
+            else -> null
+        }
     }
 
     private fun lireErreur(objet: JSONObject) = ErreurComptage(

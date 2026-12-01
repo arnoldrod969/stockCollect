@@ -70,7 +70,7 @@ class DetailSessionViewModelTest {
         }
         val parametres = ParametresSync(context)
         val client = NirgescomClient(parametres)   // jamais appelé ici : aucun réseau
-        val sync = SyncService(db.sessionDao(), compteur, client, parametres, InventairesOdooClient(parametres))
+        val sync = SyncService(db.sessionDao(), compteur, client, parametres, InventairesOdooClient(parametres), db.ligneOdooDao())
         store = ViewModelStore()
         vm = surThreadPrincipal {
             ViewModelProvider(

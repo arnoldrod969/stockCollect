@@ -18,6 +18,35 @@ data class InventaireDistant(
     val participants: List<String> = emptyList(),
 )
 
+/**
+ * Une ligne du document Odoo, telle qu'odoo-api la décrit (`lignes[]`, TASK-34.4) : On Hand,
+ * compté, écart, total des tablettes, part de la session, conflit éventuel.
+ */
+data class LigneDocument(
+    val idProduitOdoo: Long,
+    val produit: String?,
+    val codeProduit: String?,
+    val lot: String?,
+    val emplacementId: Long?,
+    val theorique: Double?,
+    val compte: Double?,
+    val ecart: Double?,
+    val compteTablettes: Double?,
+    val part: Double?,
+    val prefill: Boolean,
+    val conflit: ConflitLigne?,
+)
+
+/** Pourquoi une ligne est en conflit avec Odoo web, et ce que chacun y a mis. */
+data class ConflitLigne(
+    /** `ajoutee_dans_odoo`, `modifiee_dans_odoo`, `supprimee_dans_odoo`, `comptage_change_apres_choix`. */
+    val nature: String,
+    val valeurOdoo: Double?,
+    val valeurTablettes: Double?,
+    val modifiePar: String?,
+    val modifieLe: String?,
+)
+
 /** Un article qu'odoo-api n'a pas su rattacher à un produit (et un lot) d'Odoo : hors de la part. */
 data class ErreurComptage(
     val idProduitOdoo: Long?,
@@ -38,6 +67,8 @@ sealed class ResultatInventaire {
         val inventaire: InventaireDistant,
         val erreurs: List<ErreurComptage> = emptyList(),
         val rejoint: Boolean = false,
+        /** Les lignes du document (envoi, relecture, conflit) ; null quand la route n'en rend pas. */
+        val lignes: List<LigneDocument>? = null,
     ) : ResultatInventaire()
 
     data class Clos(val etat: String, val detail: String) : ResultatInventaire()
@@ -87,6 +118,11 @@ object ReponsesInventaires {
 
     fun cheminSession(id: Long, sessionId: String): String = "$CHEMIN/$id/sessions/$sessionId"
 
+    fun cheminConflits(id: Long): String = "$CHEMIN/$id/conflits"
+
+    const val CHOIX_GARDER_ODOO = "garder_odoo"
+    const val CHOIX_ECRIRE_COMPTAGE = "ecrire_comptage"
+
     /** `emplacement` est le seul paramètre de la route : tout autre lui vaut un `422`. */
     fun cheminEmplacement(emplacementId: Long): String = "$CHEMIN?emplacement=$emplacementId"
 
@@ -115,11 +151,12 @@ object ReponsesInventaires {
         inventaire: InventaireDistant?,
         etatRefus: String?,
         erreurs: List<ErreurComptage> = emptyList(),
+        lignes: List<LigneDocument>? = null,
     ): ResultatInventaire {
         val texte = ReponsesNirgescom.message(detail)
         return when (code) {
             200, 201 -> if (inventaire != null) {
-                ResultatInventaire.Ok(inventaire, erreurs)
+                ResultatInventaire.Ok(inventaire, erreurs, lignes = lignes)
             } else {
                 ResultatInventaire.ReponseInattendue(code, "Réponse illisible du serveur.")
             }

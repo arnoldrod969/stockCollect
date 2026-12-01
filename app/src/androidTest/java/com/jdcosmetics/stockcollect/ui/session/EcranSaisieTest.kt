@@ -80,7 +80,7 @@ class EcranSaisieTest {
                             PreferencesSaisie(context),
                             SyncService(
                                 db.sessionDao(), db.ligneCollecteDao(), NirgescomClient(parametres), parametres,
-                                InventairesOdooClient(parametres),
+                                InventairesOdooClient(parametres), db.ligneOdooDao(),
                             ),
                         )
                     }

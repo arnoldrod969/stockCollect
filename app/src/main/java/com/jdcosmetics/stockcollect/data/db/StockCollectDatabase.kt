@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.data.db
 
+import com.jdcosmetics.stockcollect.data.db.dao.LigneOdooDao
+import com.jdcosmetics.stockcollect.data.db.entity.LigneOdooEntity
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.jdcosmetics.stockcollect.data.db.dao.*
@@ -15,6 +17,8 @@ import com.jdcosmetics.stockcollect.data.db.entity.*
  * Version 5 : catalogue Odoo séparé, catalogue de session, id Odoo et lot des lignes (cf. [MIGRATION_4_5]).
  * Version 6 : emplacement Odoo de la session, connexion par compte Odoo (cf. [MIGRATION_5_6]).
  * Version 7 : inventaire Odoo partiel ou complet, stock dans l'emplacement (cf. [MIGRATION_6_7]).
+ * Version 8 : inventaire Odoo partagé, état du document, quantité envoyée (cf. [MIGRATION_7_8]).
+ * Version 9 : copie des lignes du document Odoo d'une session partagée (cf. [MIGRATION_8_9]).
  *
  * Incrémenter la version + ajouter une migration dans Migrations.kt à chaque changement de
  * schéma, et committer le JSON généré dans app/schemas/.
@@ -29,9 +33,10 @@ import com.jdcosmetics.stockcollect.data.db.entity.*
         MagasinEntity::class,
         StockEntity::class,
         ArticleOdooEntity::class,
-        LotOdooEntity::class
+        LotOdooEntity::class,
+        LigneOdooEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true   // Exporte le schéma JSON pour audit (dans app/schemas/)
 )
 abstract class StockCollectDatabase : RoomDatabase() {
@@ -44,4 +49,5 @@ abstract class StockCollectDatabase : RoomDatabase() {
     abstract fun magasinDao(): MagasinDao
     abstract fun stockDao(): StockDao
     abstract fun articleOdooDao(): ArticleOdooDao
+    abstract fun ligneOdooDao(): LigneOdooDao
 }

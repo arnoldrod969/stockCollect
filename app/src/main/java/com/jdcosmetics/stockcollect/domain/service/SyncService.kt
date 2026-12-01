@@ -2,6 +2,7 @@ package com.jdcosmetics.stockcollect.domain.service
 
 import com.jdcosmetics.stockcollect.data.remote.ConsultationEmplacement
 import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
+import com.jdcosmetics.stockcollect.data.db.dao.LigneOdooDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.EtatOdoo
@@ -14,9 +15,12 @@ import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.remote.InventairesOdooClient
 import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.remote.ResultatInventaire
+import com.jdcosmetics.stockcollect.data.remote.ReponsesInventaires
 import com.jdcosmetics.stockcollect.data.remote.ResultatEnvoi
 import com.jdcosmetics.stockcollect.data.remote.ResultatSante
 import com.jdcosmetics.stockcollect.util.DateUtils
+import com.jdcosmetics.stockcollect.data.db.entity.LigneOdooEntity
+import kotlinx.coroutines.flow.Flow
 import java.math.BigDecimal
 import java.util.UUID
 import javax.inject.Inject
@@ -62,6 +66,7 @@ class SyncService @Inject constructor(
     private val client: NirgescomClient,
     private val parametres: ParametresSync,
     private val inventaires: InventairesOdooClient,
+    private val ligneOdooDao: LigneOdooDao,
 ) {
 
     suspend fun synchroniser(idSession: Long): ResultatSync {
@@ -343,6 +348,7 @@ class SyncService @Inject constructor(
                 // reste « non transmise », comme il se doit.
                 val recues = InventairePartage.lignesRecues(lignes, r.erreurs)
                 recues.forEach { ligneDao.marquerEnvoyee(it.idLigne, it.quantite) }
+                garderLignesOdoo(session, r)
                 sessionDao.noterEtatOdoo(idSession, r.inventaire.etat, maintenant)
                 sessionDao.marquerSynchronisee(idSession, maintenant)
                 ResultatSync.Ok(
@@ -404,7 +410,10 @@ class SyncService @Inject constructor(
         }
         val maintenant = DateUtils.nowIso()
         val etat = when (val r = inventaires.consulter(inventaireId, session.uuidSession)) {
-            is ResultatInventaire.Ok -> r.inventaire.etat
+            is ResultatInventaire.Ok -> {
+                garderLignesOdoo(session, r)
+                r.inventaire.etat
+            }
             is ResultatInventaire.Clos -> r.etat
             else -> return ResultatEtatOdoo.Echec(messageInventaire(r))
         }
@@ -419,6 +428,78 @@ class SyncService @Inject constructor(
         }
         sessionDao.noterEtatOdoo(idSession, etat, maintenant)
         return ResultatEtatOdoo.Lu(etat, clos = false, message = "L'inventaire est toujours en cours dans Odoo.")
+    }
+
+    /**
+     * Le choix explicite de l'utilisateur sur une ligne en conflit avec Odoo web (TASK-34.4) :
+     * garder la valeur d'Odoo, ou y écrire le total des tablettes. Rien n'est jamais choisi sans
+     * lui ; une ligne qui n'est plus en conflit (un autre l'a réglée) est relue, pas forcée.
+     */
+    suspend fun resoudreConflit(
+        idSession: Long,
+        idProduitOdoo: Long,
+        lot: String?,
+        choix: String,
+    ): ResultatEtatOdoo {
+        val session = sessionDao.getById(idSession)
+            ?: return ResultatEtatOdoo.Echec("Cette session n'existe plus sur la tablette.")
+        val inventaireId = session.inventaireOdooId
+        if (!InventairePartage.concerne(session) || inventaireId == null) {
+            return ResultatEtatOdoo.Echec("Cette session n'est rattachée à aucun inventaire Odoo.")
+        }
+        if (!parametres.estConfigure) {
+            return ResultatEtatOdoo.Echec("La tablette n'est pas connectée à Odoo.")
+        }
+        val maintenant = DateUtils.nowIso()
+        return when (
+            val r = inventaires.resoudreConflit(inventaireId, session.uuidSession, idProduitOdoo, lot?.ifEmpty { null }, choix)
+        ) {
+            is ResultatInventaire.Ok -> {
+                garderLignesOdoo(session, r)
+                sessionDao.noterEtatOdoo(idSession, r.inventaire.etat, maintenant)
+                ResultatEtatOdoo.Lu(
+                    r.inventaire.etat,
+                    clos = false,
+                    message = if (choix == ReponsesInventaires.CHOIX_GARDER_ODOO) {
+                        "La valeur d'Odoo est gardée. La ligne ne bouge plus jusqu'à un nouveau choix."
+                    } else {
+                        "Le comptage des tablettes est écrit dans Odoo."
+                    },
+                )
+            }
+            is ResultatInventaire.Conflit -> {
+                val relu = rafraichirEtatOdoo(idSession)
+                ResultatEtatOdoo.Echec(
+                    "Cette ligne n'est plus en conflit : quelqu'un l'a déjà réglée. Les valeurs " +
+                        "d'Odoo viennent d'être relues." +
+                        if (relu is ResultatEtatOdoo.Echec) "\n\n${relu.message}" else ""
+                )
+            }
+            is ResultatInventaire.Clos -> {
+                val nonTransmises = InventairePartage.nombreNonTransmises(ligneDao.getLignesBySessionSync(idSession))
+                if (session.statut == StatutSession.BROUILLON) {
+                    sessionDao.fermerDepuisOdoo(idSession, r.etat, maintenant)
+                } else {
+                    sessionDao.noterEtatOdoo(idSession, r.etat, maintenant)
+                }
+                ResultatEtatOdoo.Lu(r.etat, clos = true, message = InventairePartage.messageClos(r.etat, nonTransmises))
+            }
+            else -> ResultatEtatOdoo.Echec(messageInventaire(r))
+        }
+    }
+
+    /** Les lignes du document Odoo d'une session partagée, telles que lues la dernière fois. */
+    fun observerLignesOdoo(idSession: Long): Flow<List<LigneOdooEntity>> =
+        ligneOdooDao.observerPourSession(idSession)
+
+    /** La copie locale des lignes du document, quand la réponse en porte (TASK-34.4). */
+    private suspend fun garderLignesOdoo(session: SessionEntity, resultat: ResultatInventaire.Ok) {
+        val lignes = resultat.lignes ?: return
+        val emplacement = session.emplacementId ?: resultat.inventaire.emplacementId ?: return
+        ligneOdooDao.remplacer(
+            session.idSession,
+            lignes.map { LignesOdoo.versEntite(session.idSession, it, emplacement) },
+        )
     }
 
     private suspend fun echecInventaire(

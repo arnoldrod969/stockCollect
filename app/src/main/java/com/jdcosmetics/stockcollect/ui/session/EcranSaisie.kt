@@ -72,10 +72,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.domain.ArticleSaisie
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.LigneOdooEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.domain.service.InventairePartage
+import com.jdcosmetics.stockcollect.domain.service.LignesOdoo
 import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
 import com.jdcosmetics.stockcollect.ui.composants.ChampRecherche
@@ -132,6 +134,9 @@ fun EcranSaisie(
     val etat by vm.uiState.observeAsState(SaisieUiState.Idle)
     val envoiPartage by vm.envoiPartage.observeAsState()
     val refusLigne by vm.refusLigne.observeAsState()
+    val lignesOdoo by vm.lignesOdoo.observeAsState(emptyList())
+    /** Ligne en conflit dont l'utilisateur ouvre le choix : nom de l'article et ligne Odoo. */
+    var conflitOuvert by remember { mutableStateOf<Pair<String, LigneOdooEntity>?>(null) }
 
     val retourScan = rememberRetourScan()
     val snackbar = remember { SnackbarHostState() }
@@ -178,6 +183,19 @@ fun EcranSaisie(
     val partage = sessionCourante?.let(InventairePartage::concerne) == true
     val nonTransmises = if (partage) InventairePartage.nombreNonTransmises(lignes) else 0
     val abandonnable = sessionCourante?.let { InventairePartage.abandonnable(it, lignes) } ?: true
+    // Valeurs du document Odoo (TASK-34.4), copie lue au dernier envoi ou « Rafraîchir ».
+    val odooParCle = remember(sessionCourante, lignesOdoo) {
+        sessionCourante?.takeIf { partage }?.let { LignesOdoo.parCle(it, lignesOdoo) } ?: emptyMap()
+    }
+    val enteteOdoo = if (!partage || sessionCourante == null) {
+        null
+    } else if (lignesOdoo.isEmpty()) {
+        "Stock et écarts Odoo connus après le premier envoi"
+    } else {
+        LignesOdoo.provenance(sessionCourante)
+    }
+    val avisConflits = if (partage) LignesOdoo.avisConflits(LignesOdoo.nombreConflits(lignes, odooParCle)) else null
+    val choixConflitPossible = partage && sessionCourante?.statut == StatutSession.BROUILLON
 
     fun partirVersFin() {
         if (parti) return
@@ -409,7 +427,7 @@ fun EcranSaisie(
         // Caméra en pause derrière toute feuille ou tout dialogue : un code lu à travers ne doit
         // rien compter que le magasinier ne voie.
         val cameraActive = aQuantifier == null && aLot == null && !feuilleCloture && ajoutRefuse == null && !sessionVide &&
-            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert && refusLigne == null &&
+            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert && refusLigne == null && conflitOuvert == null &&
             (envoiPartage == null || envoiPartage is EnvoiPartage.EnCours)
 
         val panneauScan: @Composable (Modifier) -> Unit = { modifier ->
@@ -450,6 +468,14 @@ fun EcranSaisie(
                 evidence = evidence,
                 commande = commande,
                 partage = partage,
+                odoo = odooParCle,
+                enteteOdoo = enteteOdoo,
+                avisConflits = avisConflits,
+                onConflit = if (choixConflitPossible) {
+                    { ligne, o -> conflitOuvert = ligne.nomProduitSnap to o }
+                } else {
+                    null
+                },
                 listState = listState,
                 onQuantite = { ligne, q -> vm.mettreAJourQuantite(ligne, q) },
                 onSupprimer = { ligne ->
@@ -585,6 +611,18 @@ fun EcranSaisie(
         else -> Unit
     }
 
+    conflitOuvert?.let { (nom, odoo) ->
+        DialogueConflitOdoo(
+            nomArticle = nom,
+            odoo = odoo,
+            onConfirmer = { choix ->
+                conflitOuvert = null
+                vm.resoudreConflit(odoo, choix)
+            },
+            onFermer = { conflitOuvert = null },
+        )
+    }
+
     ajoutRefuse?.let { message ->
         AlertDialog(
             onDismissRequest = vm::resetAjoutRefuse,
@@ -663,6 +701,10 @@ private fun ListeLignes(
     evidence: Triple<String, String, Long>?,
     commande: Boolean,
     partage: Boolean,
+    odoo: Map<String, LigneOdooEntity>,
+    enteteOdoo: String?,
+    avisConflits: String?,
+    onConflit: ((LigneCollecteEntity, LigneOdooEntity) -> Unit)?,
     listState: LazyListState,
     onQuantite: (LigneCollecteEntity, Double) -> Unit,
     onSupprimer: (LigneCollecteEntity) -> Unit,
@@ -697,7 +739,24 @@ private fun ListeLignes(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
             )
         }
-        LignesAnimees(lignes, stock, evidence, reduites, partage, listState, onQuantite, onSupprimer, Modifier.weight(1f))
+        if (enteteOdoo != null) {
+            // La date des valeurs Odoo, une fois pour toutes : elles restent lisibles hors ligne.
+            Text(
+                enteteOdoo,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
+                    .testTag(TagsValeursOdoo.PROVENANCE),
+            )
+        }
+        avisConflits?.let { AvisConflitsOdoo(it) }
+        LignesAnimees(
+            lignes, stock, evidence, reduites, partage, odoo, onConflit, listState, onQuantite, onSupprimer,
+            Modifier.weight(1f),
+        )
     }
 }
 
@@ -708,6 +767,8 @@ private fun LignesAnimees(
     evidence: Triple<String, String, Long>?,
     reduites: Boolean,
     partage: Boolean,
+    odoo: Map<String, LigneOdooEntity>,
+    onConflit: ((LigneCollecteEntity, LigneOdooEntity) -> Unit)?,
     listState: LazyListState,
     onQuantite: (LigneCollecteEntity, Double) -> Unit,
     onSupprimer: (LigneCollecteEntity) -> Unit,
@@ -745,6 +806,14 @@ private fun LignesAnimees(
                         onSupprimer = { onSupprimer(ligne) },
                         mentionEnvoi = mention,
                     )
+                }
+                if (partage) {
+                    val o = odoo[ligne.cle]
+                    // Une ligne jamais envoyée et que le document ne porte pas : rien à dire de
+                    // plus que l'en-tête, tant qu'aucune valeur n'a été lue.
+                    if (o != null || ligne.quantiteEnvoyee != null || odoo.isNotEmpty()) {
+                        ValeursOdooLigne(ligne, o, onConflit?.let { f -> { x: LigneOdooEntity -> f(ligne, x) } })
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }

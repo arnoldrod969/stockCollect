@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.entity.ArticleEntity
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.LigneOdooEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
@@ -253,6 +254,13 @@ class SaisieViewModel @Inject constructor(
 
     private var _lignes = MutableLiveData<List<LigneCollecteEntity>>(emptyList())
     val lignes: LiveData<List<LigneCollecteEntity>> = _lignes
+
+    /**
+     * Les lignes du document Odoo de la session partagée (TASK-34.4), telles que lues au dernier
+     * envoi, « Rafraîchir » ou choix sur un conflit ; vide avant, et pour toute autre session.
+     */
+    private val _lignesOdoo = MutableLiveData<List<LigneOdooEntity>>(emptyList())
+    val lignesOdoo: LiveData<List<LigneOdooEntity>> = _lignesOdoo
 
     /** Collecteur du Flow des lignes. Annulé avant toute relance — voir observerLignes. */
     private var lignesJob: Job? = null
@@ -506,6 +514,8 @@ class SaisieViewModel @Inject constructor(
         lignesJob?.cancel()
         lignesJob = viewModelScope.launch {
             codesStockCalcules = emptySet()
+            // Enfant du même job : annulé avec lui au changement de session.
+            launch { syncService.observerLignesOdoo(idSession).collect { _lignesOdoo.value = it } }
             repository.getLignes(idSession).collect { liste ->
                 _lignes.value = liste
                 rafraichirStockLignes(liste)
@@ -879,6 +889,23 @@ class SaisieViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Le choix explicite de l'utilisateur sur une ligne en conflit avec Odoo web (TASK-34.4) :
+     * [ReponsesInventaires.CHOIX_GARDER_ODOO] ou [ReponsesInventaires.CHOIX_ECRIRE_COMPTAGE].
+     */
+    fun resoudreConflit(ligne: LigneOdooEntity, choix: String) {
+        val id = _idSessionCourante
+        if (id < 0 || _envoiPartage.value is EnvoiPartage.EnCours) return
+        _envoiPartage.value = EnvoiPartage.EnCours
+        viewModelScope.launch {
+            _envoiPartage.value = when (val r = syncService.resoudreConflit(id, ligne.idProduitOdoo, ligne.lot, choix)) {
+                is ResultatEtatOdoo.Lu -> if (r.clos) EnvoiPartage.Clos(r.message) else EnvoiPartage.Reussi(r.message)
+                is ResultatEtatOdoo.Echec -> EnvoiPartage.Echec(r.message)
+            }
+            chargerSession(id)
+        }
+    }
+
     private fun messageDe(resultat: ResultatSync): String = when (resultat) {
         is ResultatSync.Ok -> resultat.message.orEmpty()
         is ResultatSync.Refuse -> resultat.message
@@ -998,6 +1025,7 @@ class SaisieViewModel @Inject constructor(
         changerDeSession(-1L)
         _sessionCourante.value = null
         _lignes.value = emptyList()
+        _lignesOdoo.value = emptyList()
         _stockLignes.value = emptyMap()
         _dateStockLignes.value = null
         codesStockCalcules = emptySet()
