@@ -153,7 +153,20 @@ data class ArticleOdooDistant(
     val unite: String?,
     val suiviLot: Boolean,
     val lots: List<String>,
-    val prixDetail: Double?
+    val prixDetail: Double?,
+    /** Quantité en stock dans l'emplacement demandé (TASK-33.4), `null` sans emplacement. */
+    val stock: Double? = null
+)
+
+/**
+ * Le corps d'un `200` de `GET /catalog` d'odoo-api (TASK-33.4) : les articles, et d'où viennent
+ * leurs lots et leur stock — [luLe], l'heure de lecture dans Odoo (ISO sans fuseau, heure du
+ * serveur), et [emplacementNom], l'emplacement lu (`null` sans emplacement).
+ */
+data class CatalogueOdooDistant(
+    val articles: List<ArticleOdooDistant>,
+    val luLe: String?,
+    val emplacementNom: String?
 )
 
 /** Une correspondance code-barres secondaire → code produit (`GET /codes-barres`, SPEC §8). */
@@ -375,9 +388,9 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
     suspend fun recupererCatalogueOdoo(
         etag: String,
         emplacementId: Long? = parametres.emplacementOdooId,
-    ): ResultatReferentiel<List<ArticleOdooDistant>> =
+    ): ResultatReferentiel<CatalogueOdooDistant> =
         recupererReferentiel(ReponsesConnexion.cheminCatalogue(emplacementId), etag) { lecteur ->
-            lireTableau(lecteur, "articles") { lireArticleOdoo(it) }
+            lireCatalogueOdoo(lecteur)
         }
 
     /**
@@ -654,6 +667,45 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         return ArticleDistant(codeProduit, codeBarre, nomProduit, prixDetail)
     }
 
+    /**
+     * `{"articles": [...], "total": n, "emplacement": {"id", "nom"} | null, "lu_le": "..."}`.
+     * Sans tableau `articles`, la réponse est illisible (`null`), comme pour [lireTableau].
+     */
+    private fun lireCatalogueOdoo(lecteur: JsonReader): CatalogueOdooDistant? {
+        var articles: List<ArticleOdooDistant>? = null
+        var luLe: String? = null
+        var emplacementNom: String? = null
+        lecteur.beginObject()
+        while (lecteur.hasNext()) {
+            when (lecteur.nextName()) {
+                "articles" -> if (lecteur.peek() == JsonToken.BEGIN_ARRAY) {
+                    val liste = ArrayList<ArticleOdooDistant>()
+                    lecteur.beginArray()
+                    while (lecteur.hasNext()) liste.add(lireArticleOdoo(lecteur))
+                    lecteur.endArray()
+                    articles = liste
+                } else {
+                    lecteur.skipValue()
+                }
+                "lu_le" -> luLe = lireTexte(lecteur)
+                "emplacement" -> emplacementNom = if (lecteur.peek() == JsonToken.BEGIN_OBJECT) {
+                    var nom: String? = null
+                    lecteur.beginObject()
+                    while (lecteur.hasNext()) {
+                        if (lecteur.nextName() == "nom") nom = lireTexte(lecteur) else lecteur.skipValue()
+                    }
+                    lecteur.endObject()
+                    nom
+                } else {
+                    lecteur.skipValue(); null
+                }
+                else -> lecteur.skipValue()
+            }
+        }
+        lecteur.endObject()
+        return articles?.let { CatalogueOdooDistant(it, luLe, emplacementNom) }
+    }
+
     private fun lireArticleOdoo(lecteur: JsonReader): ArticleOdooDistant {
         var id: Long? = null
         var codeProduit: String? = null
@@ -663,10 +715,12 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         var suiviLot = false
         var lots: List<String> = emptyList()
         var prixDetail: Double? = null
+        var stock: Double? = null
         lecteur.beginObject()
         while (lecteur.hasNext()) {
             when (lecteur.nextName()) {
                 "id_produit_odoo" -> id = lireNombre(lecteur)?.toLong()
+                "stock" -> stock = lireNombre(lecteur)
                 "code_produit" -> codeProduit = lireTexte(lecteur)
                 "code_barre" -> codeBarre = lireTexte(lecteur)
                 "nom_produit" -> nomProduit = lireTexte(lecteur)
@@ -682,7 +736,7 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
             }
         }
         lecteur.endObject()
-        return ArticleOdooDistant(id, codeProduit, codeBarre, nomProduit, unite, suiviLot, lots, prixDetail)
+        return ArticleOdooDistant(id, codeProduit, codeBarre, nomProduit, unite, suiviLot, lots, prixDetail, stock)
     }
 
     /** Un tableau de textes ; `null` ou autre chose qu'un tableau donne une liste vide. */

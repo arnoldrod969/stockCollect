@@ -1,9 +1,13 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.ModeInventaire
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.domain.service.ResultatSync
+import com.jdcosmetics.stockcollect.domain.service.StockNirgescom
 import com.jdcosmetics.stockcollect.util.FormatUtils
 import java.math.BigDecimal
 
@@ -131,7 +135,7 @@ const val TITRE_ABANDON = "Abandonner ce brouillon ?"
  * ni envoyable.
  */
 fun texteAbandon(session: SessionEntity, nbArticles: Int): String {
-    val type = TypeOperation.label(session.typeOperation)
+    val type = libelleSession(session)
     val quoi = if (session.typeOperation == TypeOperation.COMMANDE) {
         val client = session.nomClient?.takeIf { it.isNotBlank() }?.let { " de $it" }.orEmpty()
         val numero = session.numDocument?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
@@ -142,4 +146,48 @@ fun texteAbandon(session: SessionEntity, nbArticles: Int): String {
     val articles = if (nbArticles > 1) "$nbArticles articles" else "$nbArticles article"
     return "$quoi · $articles.\n\nLe brouillon sera marqué abandonné et gardé dans l'historique. " +
         "Il ne pourra plus être modifié ni envoyé."
+}
+
+/**
+ * Le mode d'un inventaire Odoo (TASK-33.4) : celui demandé, [ModeInventaire.PARTIEL] à défaut
+ * (le défaut d'odoo-api, et celui d'un brouillon d'avant ce choix). `null` pour toute autre
+ * session : ni Nirgescom ni une pré-commande n'ont de mode, et leur corps d'envoi n'en porte pas.
+ */
+fun modeSession(typeOperation: String, catalogue: String, demande: String?): String? =
+    if (catalogue == Catalogue.ODOO && typeOperation == TypeOperation.INVENTAIRE) {
+        demande?.takeIf { it == ModeInventaire.COMPLET } ?: ModeInventaire.PARTIEL
+    } else {
+        null
+    }
+
+/**
+ * Rappel à la clôture d'un inventaire complet (TASK-33.4) : ce que la liste ne contient pas
+ * passera à 0 dans Odoo. `null` pour tout autre mode : rien à rappeler.
+ */
+fun avertissementInventaireComplet(session: SessionEntity?): String? {
+    if (session?.modeInventaire != ModeInventaire.COMPLET) return null
+    val ou = session.lieu?.takeIf { it.isNotBlank() }?.let { "dans $it " }.orEmpty()
+    return "Inventaire complet : tout article en stock ${ou}qui n'est pas dans cette liste " +
+        "passera à 0 quand l'inventaire sera validé dans Odoo."
+}
+
+/**
+ * D'où viennent les lots proposés (TASK-33.4) : « Lots en stock dans WH/MAGASIN, selon Odoo,
+ * lus le 30/11 12:20. » `null` sans date de lecture (catalogue d'avant la v7) : rien à affirmer.
+ */
+fun provenanceLots(luLe: String?, emplacement: String?): String? {
+    if (luLe.isNullOrBlank()) return null
+    val ou = emplacement?.takeIf { it.isNotBlank() }?.let { " dans $it" }.orEmpty()
+    return "Lots en stock$ou, selon Odoo, lus le ${StockNirgescom.formatDate(luLe)}."
+}
+
+/**
+ * Le stock ici d'un résultat de recherche Odoo (TASK-33.4) : « En stock ici : 12 », « Pas de
+ * stock ici » (0), « Stock ici : -3 » (négatif, montré tel quel). `null` si inconnu.
+ */
+fun libelleStockOdoo(stock: Double?): String? = when {
+    stock == null -> null
+    stock > 0.0 -> "En stock ici : ${StockNirgescom.formatQuantite(stock)}"
+    stock == 0.0 -> "Pas de stock ici"
+    else -> "Stock ici : ${StockNirgescom.formatQuantite(stock)}"
 }

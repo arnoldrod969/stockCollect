@@ -296,9 +296,18 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
     /** L'étape de connexion, observée par la racine de l'interface. */
     val etapeConnexion: StateFlow<EtapeConnexion> = _etapeConnexion.asStateFlow()
 
+    private val _modeOdooFlux = MutableStateFlow(modeOdoo)
+
+    /**
+     * [modeOdoo] observable (TASK-33.3) : la navigation et les écrans masquent ce qui est propre à
+     * Nirgescom. Republié avec l'étape, c'est-à-dire à chaque changement d'adresse ou de système.
+     */
+    val modeOdooFlux: StateFlow<Boolean> = _modeOdooFlux.asStateFlow()
+
     /** À rappeler au retour au premier plan : le jeton a pu expirer entre-temps. */
     fun publierEtape() {
         _etapeConnexion.value = calculerEtape()
+        _modeOdooFlux.value = modeOdoo
     }
 
     private fun calculerEtape(): EtapeConnexion = ConnexionOdoo.etape(
@@ -310,6 +319,19 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         changementDemande = changementEmplacementDemande,
         maintenant = LocalDateTime.now(),
     )
+
+    /**
+     * Provenance du catalogue Odoo écrit dans `articles_odoo` (TASK-33.4) : l'heure de lecture dans
+     * Odoo (`lu_le`, ISO sans fuseau) et l'emplacement dont viennent lots et stock. Écrits après
+     * l'écriture du catalogue seulement ; un `304` les laisse tels quels.
+     */
+    var catalogueOdooLuLe: String?
+        get() = prefs.getString(CLE_CATALOGUE_ODOO_LU_LE, null)
+        set(valeur) = prefs.edit().putString(CLE_CATALOGUE_ODOO_LU_LE, valeur).apply()
+
+    var catalogueOdooEmplacement: String?
+        get() = prefs.getString(CLE_CATALOGUE_ODOO_EMPLACEMENT, null)
+        set(valeur) = prefs.edit().putString(CLE_CATALOGUE_ODOO_EMPLACEMENT, valeur).apply()
 
     /** ETag du dernier catalogue Odoo écrit dans `articles_odoo` (séparé de celui de Nirgescom). */
     var etagCatalogueOdoo: String?
@@ -343,6 +365,8 @@ class ParametresSync @Inject constructor(@ApplicationContext context: Context) {
         const val CLE_STOCK_VERIFIE_LE = "stock_verifie_le"
         const val CLE_STOCK_MAGASIN = "stock_magasin_code"
         const val CLE_SYSTEME = "systeme_serveur"
+        const val CLE_CATALOGUE_ODOO_LU_LE = "catalogue_odoo_lu_le"
+        const val CLE_CATALOGUE_ODOO_EMPLACEMENT = "catalogue_odoo_emplacement"
         const val CLE_SYSTEME_URL = "systeme_serveur_url"
         const val CLE_ETAG_CATALOGUE_ODOO = "etag_catalogue_odoo"
         const val CLE_JETON = "odoo_jeton"

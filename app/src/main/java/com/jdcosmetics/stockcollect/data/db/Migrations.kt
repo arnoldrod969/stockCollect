@@ -184,5 +184,19 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
     }
 }
 
+/**
+ * 6 → 7 : inventaire Odoo partiel ou complet, stock dans l'emplacement (TASK-33.4).
+ * `sessions.mode_inventaire` et `articles_odoo.stock`, nullables : rien d'existant n'a de mode
+ * (odoo-api traite l'absence en partiel), ni de stock connu avant le prochain téléchargement.
+ */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN mode_inventaire TEXT")
+        db.execSQL("ALTER TABLE articles_odoo ADD COLUMN stock REAL")
+    }
+}
+
 /** Toutes les migrations, dans l'ordre. À passer à `Room.databaseBuilder().addMigrations(...)`. */
-val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+val MIGRATIONS = arrayOf(
+    MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+)

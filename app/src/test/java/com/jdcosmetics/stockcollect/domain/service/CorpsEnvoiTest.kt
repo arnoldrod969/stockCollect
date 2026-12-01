@@ -1,6 +1,7 @@
 package com.jdcosmetics.stockcollect.domain.service
 
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
+import com.jdcosmetics.stockcollect.data.db.entity.ModeInventaire
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
@@ -85,6 +86,22 @@ class CorpsEnvoiTest {
         assertFalse(sansEmplacement.containsKey("emplacement_id"))
         assertEquals(8L, corps["emplacement_id"])
         assertEquals(sansEmplacement, corps - "emplacement_id")
+    }
+
+    @Test
+    fun `mode partiel ou complet envoye seulement s'il est pose`() {
+        // TASK-33.4 : une session sans mode (Nirgescom, Odoo d'avant) garde son corps à l'octet.
+        val sansMode = CorpsEnvoi.construire(
+            session(TypeOperation.INVENTAIRE).copy(emplacementId = 8L), uuid, "Awa Diallo",
+            listOf(ligne("9501101370104", null)), "2026-09-08T12:00:00"
+        )
+        val complet = CorpsEnvoi.construire(
+            session(TypeOperation.INVENTAIRE).copy(emplacementId = 8L, modeInventaire = ModeInventaire.COMPLET),
+            uuid, "Awa Diallo", listOf(ligne("9501101370104", null)), "2026-09-08T12:00:00"
+        )
+        assertFalse(sansMode.containsKey("mode"))
+        assertEquals("COMPLET", complet["mode"])
+        assertEquals(sansMode, complet - "mode")
     }
 
     @Test

@@ -133,4 +133,28 @@ class ResumeAccueilTest {
             bilan,
         )
     }
+
+    // ---- Mode Odoo (TASK-33.3) : le serveur nommé, jamais Nirgescom ----
+
+    @Test
+    fun mode_odoo_nomme_odoo_dans_le_bilan_et_les_messages() {
+        val bilan = ResumeAccueil.bilanEnvoi(
+            listOf(ResultatSync.Ok(3, 0), ResultatSync.Reessayable("Serveur injoignable.")),
+            nonTentees = 1,
+            systeme = "Odoo",
+        )
+        assertTrue(bilan, bilan.contains("Odoo est injoignable"))
+        assertFalse(bilan, bilan.contains("Nirgescom"))
+        assertEquals("Envoyée à Odoo.", ResumeAccueil.messageDe(ResultatSync.Ok(1, 0), "Odoo"))
+        assertEquals("À envoyer à Odoo", ResumeAccueil.titreAEnvoyer("Odoo"))
+    }
+
+    @Test
+    fun resume_catalogue_odoo_dit_lu_le() {
+        assertEquals(
+            "6 325 articles au catalogue Odoo · lu le 16/11/2026",
+            ResumeAccueil.resumeCatalogue(6325, "2026-11-16T09:00:00", modeOdoo = true)
+                .replace(' ', ' ').replace(' ', ' '),
+        )
+    }
 }

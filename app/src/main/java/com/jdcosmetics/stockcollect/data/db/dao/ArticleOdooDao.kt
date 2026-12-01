@@ -43,11 +43,47 @@ interface ArticleOdooDao {
     )
     suspend fun rechercher(saisie: String): List<ArticleOdooEntity>
 
+    /**
+     * [rechercher], limitée aux articles en stock dans l'emplacement (TASK-33.4) : `stock > 0`.
+     * Un stock inconnu (`null`) ou nul est écarté ici, jamais du scan ni de [rechercher].
+     */
+    @Query(
+        "SELECT * FROM articles_odoo " +
+            "WHERE (code_produit LIKE '%' || :saisie || '%' " +
+            "OR nom_produit LIKE '%' || :saisie || '%' " +
+            "OR code_barre LIKE '%' || :saisie || '%') " +
+            "AND stock > 0 " +
+            "ORDER BY CASE " +
+            "WHEN code_produit = :saisie OR code_barre = :saisie THEN 0 " +
+            "WHEN code_produit LIKE :saisie || '%' THEN 1 " +
+            "ELSE 2 END, code_produit, nom_produit, id_produit_odoo " +
+            "LIMIT 50"
+    )
+    suspend fun rechercherEnStock(saisie: String): List<ArticleOdooEntity>
+
+    /** Les articles que [rechercherEnStock] écarte pour cette saisie : sans stock ici, ou inconnu. */
+    @Query(
+        "SELECT COUNT(*) FROM articles_odoo " +
+            "WHERE (code_produit LIKE '%' || :saisie || '%' " +
+            "OR nom_produit LIKE '%' || :saisie || '%' " +
+            "OR code_barre LIKE '%' || :saisie || '%') " +
+            "AND (stock IS NULL OR stock <= 0)"
+    )
+    suspend fun compterHorsStock(saisie: String): Int
+
+    /** Le catalogue porte le stock de l'emplacement (lu avec un emplacement, base v7). */
+    @Query("SELECT EXISTS(SELECT 1 FROM articles_odoo WHERE stock IS NOT NULL)")
+    suspend fun stockConnu(): Boolean
+
     @Query("SELECT nom_lot FROM lots_odoo WHERE id_produit_odoo = :id ORDER BY nom_lot")
     suspend fun lots(id: Long): List<String>
 
     @Query("SELECT COUNT(*) FROM articles_odoo")
     suspend fun count(): Int
+
+    /** Date (ISO, horloge de la tablette) du dernier téléchargement du catalogue Odoo. */
+    @Query("SELECT MAX(date_import) FROM articles_odoo")
+    suspend fun derniereDateImport(): String?
 
     @Query("DELETE FROM articles_odoo")
     suspend fun viderArticles()

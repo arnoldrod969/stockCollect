@@ -55,7 +55,15 @@ data class ArticleOdooEntity(
     val prix: Double = 0.0,
 
     @ColumnInfo(name = "date_import")
-    val dateImport: String
+    val dateImport: String,
+
+    /**
+     * Quantité en stock dans l'emplacement choisi et ses enfants, lue avec le catalogue
+     * (TASK-33.4). `null` : inconnue (catalogue lu sans emplacement, ou d'avant la v7) — jamais
+     * confondue avec 0.
+     */
+    @ColumnInfo(name = "stock")
+    val stock: Double? = null
 )
 
 /**

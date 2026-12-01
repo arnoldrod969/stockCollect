@@ -20,6 +20,8 @@ data class ArticleSaisie(
     val idProduitOdoo: Long? = null,
     /** Article Odoo suivi par lot : chaque ligne exige un lot. */
     val suiviLot: Boolean = false,
+    /** Odoo : quantité en stock dans l'emplacement (TASK-33.4), `null` si inconnue. */
+    val stock: Double? = null,
 ) {
     val cle: String
         get() = if (idProduitOdoo != null) LigneCollecteEntity.cleOdoo(idProduitOdoo, null) else codeProduit
@@ -43,4 +45,5 @@ fun ArticleOdooEntity.versSaisie(): ArticleSaisie =
         prix = prix,
         idProduitOdoo = idProduitOdoo,
         suiviLot = suiviLot,
+        stock = stock,
     )

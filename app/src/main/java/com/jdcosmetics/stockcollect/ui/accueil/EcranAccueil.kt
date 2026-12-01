@@ -65,6 +65,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
@@ -188,7 +189,7 @@ internal fun ContenuAccueil(
             val large = maxWidth >= 600.dp
             if (large) {
                 // Tablette : ce qui se fait ici (session, nouvelles actions) à gauche, ce qui part
-                // vers Nirgescom à droite. Largeur bornée pour garder des lignes lisibles.
+                // vers le serveur à droite. Largeur bornée pour garder des lignes lisibles.
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     modifier = Modifier
@@ -203,7 +204,7 @@ internal fun ContenuAccueil(
                         if (etat.aEnvoyer.isNotEmpty()) {
                             CarteAEnvoyer(etat, LIGNES_MAX_LARGE, onToutEnvoyer, onReglerConnexion, onVoirAEnvoyer)
                         } else if (etat.charge) {
-                            RienAEnvoyer()
+                            RienAEnvoyer(systemeAccueil(etat))
                         }
                     }
                 }
@@ -255,9 +256,17 @@ private fun ColumnScope.PartieCollecte(
         EtatVide(
             icone = Icons.Filled.Info,
             titre = "Catalogue vide",
-            message = "Importez le catalogue (fichier CSV ou Nirgescom) : sans lui, aucun " +
-                "code-barres ne peut être reconnu.",
-            action = { Button(onClick = onImporter, modifier = Modifier.heightIn(min = 48.dp)) { Text("Importer le catalogue") } },
+            message = if (etat.modeOdoo) {
+                "Téléchargez le catalogue Odoo : sans lui, aucun code-barres ne peut être reconnu."
+            } else {
+                "Importez le catalogue (fichier CSV ou Nirgescom) : sans lui, aucun " +
+                    "code-barres ne peut être reconnu."
+            },
+            action = {
+                Button(onClick = onImporter, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (etat.modeOdoo) "Télécharger le catalogue" else "Importer le catalogue")
+                }
+            },
         )
     }
     if (enCours != null) {
@@ -265,6 +274,8 @@ private fun ColumnScope.PartieCollecte(
     }
     carteAEnvoyer()
     if (!etat.charge) return
+    // La fiche article lit le catalogue et le stock Nirgescom : absente en mode Odoo (TASK-33.3).
+    val consultation = !etat.modeOdoo
     if (enCours == null && !catalogueVide) {
         // Rien en cours : commencer est l'action principale de l'écran.
         Button(
@@ -274,9 +285,16 @@ private fun ColumnScope.PartieCollecte(
             IconeBouton(Icons.Filled.Add)
             Text("Nouvelle session")
         }
-        OutlinedButton(onClick = onConsulterArticle, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            IconeBouton(Icons.Filled.Search)
-            Text("Consulter un article")
+        if (consultation) {
+            OutlinedButton(onClick = onConsulterArticle, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                IconeBouton(Icons.Filled.Search)
+                Text("Consulter un article")
+            }
+        }
+    } else if (!consultation) {
+        OutlinedButton(onClick = onNouvelleSession, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            IconeBouton(Icons.Filled.Add)
+            Text("Nouvelle session")
         }
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -307,13 +325,16 @@ private fun ColumnScope.PartieCollecte(
     val nb = etat.nbArticlesCatalogue
     if (nb != null && nb > 0) {
         Text(
-            text = ResumeAccueil.resumeCatalogue(nb, etat.dernierImport),
+            text = ResumeAccueil.resumeCatalogue(nb, etat.dernierImport, etat.modeOdoo),
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
     }
 }
+
+/** « Odoo » ou « Nirgescom » : le serveur auquel partent les sessions. */
+private fun systemeAccueil(etat: EtatAccueil): String = if (etat.modeOdoo) "Odoo" else "Nirgescom"
 
 @Composable
 private fun IconeBouton(icone: ImageVector) {
@@ -338,7 +359,7 @@ private fun CarteSessionEnCours(enCours: SessionEnCours, onReprendre: () -> Unit
             modifier = Modifier.padding(16.dp),
         ) {
             Text(
-                text = "Session en cours · ${TypeOperation.label(session.typeOperation)}",
+                text = "Session en cours · ${libelleSession(session)}",
                 style = MaterialTheme.typography.labelLarge,
                 color = secondaire,
             )
@@ -404,7 +425,7 @@ private fun CarteAEnvoyer(
     ) {
         Column(Modifier.padding(vertical = 12.dp)) {
             Text(
-                text = "À envoyer à Nirgescom",
+                text = ResumeAccueil.titreAEnvoyer(systemeAccueil(etat)),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
@@ -466,18 +487,27 @@ private fun CarteAEnvoyer(
                         modifier = Modifier.padding(top = 2.dp),
                     )
                     Text(
-                        text = "Pour envoyer ces sessions, reliez la tablette à Nirgescom (adresse, " +
-                            "clé d'API, dépôt). L'export CSV reste possible depuis Sessions.",
+                        text = if (etat.modeOdoo) {
+                            "Pour envoyer ces sessions, connectez-vous avec votre compte Odoo et " +
+                                "choisissez l'emplacement. L'export CSV reste possible depuis Sessions."
+                        } else {
+                            "Pour envoyer ces sessions, reliez la tablette à Nirgescom (adresse, " +
+                                "clé d'API, dépôt). L'export CSV reste possible depuis Sessions."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(
-                    onClick = onReglerConnexion,
-                    modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp),
-                ) {
-                    IconeBouton(Icons.Filled.Settings)
-                    Text("Régler la connexion")
+                // En mode Odoo, la connexion passe par la porte de connexion, pas par l'écran
+                // Connexion (propre à Nirgescom).
+                if (!etat.modeOdoo) {
+                    TextButton(
+                        onClick = onReglerConnexion,
+                        modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp),
+                    ) {
+                        IconeBouton(Icons.Filled.Settings)
+                        Text("Régler la connexion")
+                    }
                 }
             }
         }
@@ -516,7 +546,7 @@ private fun LigneAEnvoyer(session: SessionEntity, etatEnvoi: EtatEnvoiSession?) 
                     overflow = TextOverflow.Ellipsis,
                 )
                 etatEnvoi == null && session.statutSync == StatutSync.ECHEC_SYNC ->
-                    PastilleEnvoi(StatutSync.ECHEC_SYNC, modifier = Modifier.padding(top = 4.dp))
+                    PastilleEnvoi(StatutSync.ECHEC_SYNC, modifier = Modifier.padding(top = 4.dp), catalogue = session.catalogue)
             }
         }
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -543,10 +573,10 @@ private fun LigneAEnvoyer(session: SessionEntity, etatEnvoi: EtatEnvoiSession?) 
 
 /** Tablette, colonne de droite quand tout est parti. */
 @Composable
-private fun RienAEnvoyer() {
+private fun RienAEnvoyer(systeme: String) {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("À envoyer à Nirgescom", style = MaterialTheme.typography.titleMedium)
+            Text(ResumeAccueil.titreAEnvoyer(systeme), style = MaterialTheme.typography.titleMedium)
             Text(
                 text = "Rien en attente : toutes les sessions clôturées ont été reçues.",
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Normal),

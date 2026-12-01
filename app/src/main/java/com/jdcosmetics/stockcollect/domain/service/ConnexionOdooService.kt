@@ -31,6 +31,9 @@ class ConnexionOdooService @Inject constructor(
 
     val etape: StateFlow<EtapeConnexion> = parametres.etapeConnexion
 
+    /** Mode Odoo, observable (TASK-33.3) : ce qui est propre à Nirgescom se masque. */
+    val modeOdoo: StateFlow<Boolean> = parametres.modeOdooFlux
+
     /**
      * Vérifie que [url] est bien odoo-api, puis ouvre la connexion. Retourne le message du refus,
      * `null` si la connexion est ouverte. [motDePasse] ne sort pas de cet appel.

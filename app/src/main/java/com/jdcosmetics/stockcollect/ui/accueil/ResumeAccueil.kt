@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.accueil
 
+import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
@@ -47,7 +48,7 @@ object ResumeAccueil {
 
     /** « Inventaire · 18/10/2026 », « Pré-commande · Mme A. Diallo ». */
     fun titreSession(session: SessionEntity): String {
-        val type = TypeOperation.label(session.typeOperation)
+        val type = libelleSession(session)
         val client = session.nomClient?.takeIf { it.isNotBlank() }
         return if (session.typeOperation == TypeOperation.COMMANDE && client != null) {
             "$type · $client"
@@ -72,12 +73,23 @@ object ResumeAccueil {
         "${pluriel(nbArticles, "article", "articles")} · " +
             "${StockNirgescom.formatQuantite(unites)} ${if (Math.abs(unites) < 2.0) "unité" else "unités"}"
 
-    /** « 11 042 articles au catalogue » (séparateur de milliers français). */
-    fun resumeCatalogue(nbArticles: Int, dernierImport: String?): String = buildString {
+    /**
+     * « 11 042 articles au catalogue · importé le 17/10/2026 » ; en mode Odoo (TASK-33.3),
+     * « 6 325 articles au catalogue Odoo · lu le 16/11/2026 », la date étant celle de la lecture
+     * dans Odoo.
+     */
+    fun resumeCatalogue(nbArticles: Int, dernierImport: String?, modeOdoo: Boolean = false): String = buildString {
         append(String.format(Locale.FRANCE, "%,d", nbArticles))
         append(if (nbArticles < 2) " article au catalogue" else " articles au catalogue")
-        if (!dernierImport.isNullOrBlank()) append(" · importé le ${DateUtils.toDisplayDate(dernierImport)}")
+        if (modeOdoo) append(" Odoo")
+        if (!dernierImport.isNullOrBlank()) {
+            append(if (modeOdoo) " · lu le " else " · importé le ")
+            append(DateUtils.toDisplayDate(dernierImport))
+        }
     }
+
+    /** Titre de la carte des sessions à envoyer : « À envoyer à Nirgescom », « À envoyer à Odoo ». */
+    fun titreAEnvoyer(systeme: String): String = "À envoyer à $systeme"
 
     /**
      * Après un envoi raté parce que Nirgescom est injoignable (`503`, réseau), inutile de tenter les
@@ -94,8 +106,9 @@ object ResumeAccueil {
      *
      * @param resultats un résultat par session tentée, dans l'ordre.
      * @param nonTentees sessions laissées de côté après une interruption ([continuerApres]).
+     * @param systeme le serveur réglé, « Nirgescom » ou « Odoo » (TASK-33.3).
      */
-    fun bilanEnvoi(resultats: List<ResultatSync>, nonTentees: Int): String {
+    fun bilanEnvoi(resultats: List<ResultatSync>, nonTentees: Int, systeme: String = "Nirgescom"): String {
         val ok = resultats.filterIsInstance<ResultatSync.Ok>()
         val dejaRecues = ok.count { it.inserees == 0 && it.ignorees > 0 }
         val echecs = resultats.filterNot { it is ResultatSync.Ok }
@@ -108,7 +121,7 @@ object ResumeAccueil {
         }
         if (echecs.isNotEmpty()) {
             parties += if (echecs.size == 1 && ok.isEmpty() && nonTentees == 0) {
-                messageDe(echecs.single())
+                messageDe(echecs.single(), systeme)
             } else {
                 "${echecs.size} en échec"
             }
@@ -118,7 +131,7 @@ object ResumeAccueil {
             append(texte)
             if (!texte.endsWith('.')) append('.')
             if (interruption != null && nonTentees > 0) {
-                append(" Envoi interrompu : Nirgescom est injoignable, ")
+                append(" Envoi interrompu : $systeme est injoignable, ")
                 append(pluriel(nonTentees, "session n'a pas été tentée", "sessions n'ont pas été tentées"))
                 append(". Réessayez une fois le WiFi revenu.")
             } else if (echecs.isNotEmpty() && !(echecs.size == 1 && ok.isEmpty())) {
@@ -128,8 +141,8 @@ object ResumeAccueil {
     }
 
     /** Le message d'un résultat d'envoi, pour l'afficher sous la session concernée. */
-    fun messageDe(resultat: ResultatSync): String = when (resultat) {
-        is ResultatSync.Ok -> "Envoyée à Nirgescom."
+    fun messageDe(resultat: ResultatSync, systeme: String = "Nirgescom"): String = when (resultat) {
+        is ResultatSync.Ok -> "Envoyée à $systeme."
         is ResultatSync.Refuse -> resultat.message
         is ResultatSync.Reessayable -> resultat.message
         is ResultatSync.Impossible -> resultat.message

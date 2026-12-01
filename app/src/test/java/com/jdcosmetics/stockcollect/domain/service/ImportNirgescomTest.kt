@@ -180,4 +180,21 @@ class ImportNirgescomTest {
             ImportNirgescom.messageEchec(ResultatReferentiel.UrlInvalide("Adresse illisible"))
         )
     }
+
+    @Test
+    fun `les echecs du catalogue Odoo ne parlent ni de Nirgescom ni de cle d API`() {
+        val echecs = listOf(
+            ResultatReferentiel.CleRefusee("Jeton expire"),
+            ResultatReferentiel.Indisponible("Odoo injoignable"),
+            ResultatReferentiel.Injoignable("timeout"),
+        )
+        for (echec in echecs) {
+            val m = ImportNirgescom.messageEchec(echec, odoo = true)
+            assertFalse(m, m.contains("Nirgescom"))
+            assertFalse(m, m.contains("clé d'API", ignoreCase = true))
+            assertFalse(m, m.contains("CSV"))
+        }
+        assertTrue(ImportNirgescom.messageEchec(echecs[0], odoo = true).contains("connexion Odoo a expiré"))
+    }
 }
+

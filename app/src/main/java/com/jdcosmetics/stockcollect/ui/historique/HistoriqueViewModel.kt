@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
+import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -30,7 +31,8 @@ data class EtatSessions(
 
 @HiltViewModel
 class HistoriqueViewModel @Inject constructor(
-    private val sessionDao: SessionDao
+    private val sessionDao: SessionDao,
+    private val parametres: ParametresSync,
 ) : ViewModel() {
 
     /** La liste filtrée seule (historique de l'API, lue par les tests). */
@@ -47,10 +49,17 @@ class HistoriqueViewModel @Inject constructor(
     private var aEnvoyerSeulement = false
     private var abandonneesSeulement = false
     private var touteSessions: List<SessionEntity>? = null
+    private var modeOdoo = false
 
     init { charger() }
 
     private fun charger() {
+        viewModelScope.launch {
+            parametres.modeOdooFlux.collect {
+                modeOdoo = it
+                appliquerFiltre()
+            }
+        }
         viewModelScope.launch {
             sessionDao.getAllSessions().collect { liste ->
                 touteSessions = liste
@@ -97,7 +106,7 @@ class HistoriqueViewModel @Inject constructor(
             aEnvoyerSeulement = aEnvoyerSeulement,
             abandonneesSeulement = abandonneesSeulement,
             nbAbandonnees = toutes.count(PresentationSessions::estAbandonnee),
-            typesFiltrables = PresentationSessions.typesFiltrables(toutes),
+            typesFiltrables = PresentationSessions.typesFiltrables(toutes, modeOdoo),
             nbTotal = toutes.size,
             nbAEnvoyer = toutes.count(PresentationSessions::estAEnvoyer),
         )

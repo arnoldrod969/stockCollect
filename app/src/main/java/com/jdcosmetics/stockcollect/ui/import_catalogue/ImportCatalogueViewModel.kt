@@ -101,6 +101,10 @@ class ImportCatalogueViewModel @Inject constructor(
     private val _nbArticlesOdoo = MutableLiveData<Int>(0)
     val nbArticlesOdoo: LiveData<Int> = _nbArticlesOdoo
 
+    /** « Lu dans Odoo le 30/11 12:20 · WH/MAGASIN CENTRAL PF » (TASK-33.4), `null` si inconnu. */
+    private val _provenanceOdoo = MutableLiveData<String?>(null)
+    val provenanceOdoo: LiveData<String?> = _provenanceOdoo
+
     init {
         chargerStatsCatalogue()
     }
@@ -108,6 +112,9 @@ class ImportCatalogueViewModel @Inject constructor(
     fun chargerStatsCatalogue() {
         viewModelScope.launch {
             _nbArticlesOdoo.value = importOdoo.nombreArticles()
+            _provenanceOdoo.value = RapportImport.provenanceCatalogueOdoo(
+                parametres.catalogueOdooLuLe, parametres.catalogueOdooEmplacement
+            )
             _nbArticles.value = articleDao.count()
             _nbCorrespondances.value = artCodebarreDao.count()
             _dernierImport.value = articleDao.getLastImportDate()

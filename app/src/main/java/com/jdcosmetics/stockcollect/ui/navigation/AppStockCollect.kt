@@ -93,13 +93,20 @@ internal data class DestinationPrincipale(
     val icone: ImageVector,
 )
 
-/** Les quatre onglets, dans l'ordre de [Routes.PRINCIPALES]. */
+/**
+ * Les quatre onglets, dans l'ordre de [Routes.PRINCIPALES]. En mode Odoo, l'onglet Stock (le stock
+ * Nirgescom, en copie et en ligne) disparaît : voir [destinationsPrincipales].
+ */
 internal val DESTINATIONS_PRINCIPALES = listOf(
     DestinationPrincipale(Routes.ACCUEIL, "Accueil", Icons.Filled.Home, Icons.Outlined.Home),
     DestinationPrincipale(Routes.SESSIONS, "Sessions", Icons.Filled.DateRange, Icons.Outlined.DateRange),
     DestinationPrincipale(Routes.STOCK, "Stock", Icons.AutoMirrored.Filled.List, Icons.AutoMirrored.Outlined.List),
     DestinationPrincipale(Routes.REGLAGES, "Réglages", Icons.Filled.Settings, Icons.Outlined.Settings),
 )
+
+/** Les onglets affichés : sans Stock en mode Odoo (TASK-33.3), le code Nirgescom reste. */
+internal fun destinationsPrincipales(modeOdoo: Boolean): List<DestinationPrincipale> =
+    if (modeOdoo) DESTINATIONS_PRINCIPALES.filter { it.route != Routes.STOCK } else DESTINATIONS_PRINCIPALES
 
 /** Tag de test d'un onglet : `nav_accueil`, `nav_sessions`… */
 fun tagOngletNavigation(route: String): String = "nav_$route"
@@ -139,6 +146,8 @@ fun AppStockCollect(
     val porte: ConnexionOdooViewModel = hiltViewModel()
     val etape by porte.etape.collectAsStateWithLifecycle()
     val porteAffichee = etape != EtapeConnexion.PRETE
+    val modeOdoo by porte.modeOdoo.collectAsStateWithLifecycle()
+    val onglets = remember(modeOdoo) { destinationsPrincipales(modeOdoo) }
 
     val entree by nav.currentBackStackEntryAsState()
     val destination = entree?.destination
@@ -169,7 +178,7 @@ fun AppStockCollect(
                         // bandeau des écrans : le haut de l'écran reste d'une seule teinte (et
                         // l'heure, à gauche, lisible). Le rail ne pose donc plus lui-même la marge
                         // haute ; il garde celles du début (encoche, barre à gauche) et du bas.
-                        RailNavigation(destination, nav)
+                        RailNavigation(onglets, destination, nav)
                     }
                     Column(Modifier.weight(1f)) {
                         NavHost(
@@ -190,7 +199,7 @@ fun AppStockCollect(
                         }
                         if (!rail && afficherNavigation) {
                             NavigationBar {
-                                DESTINATIONS_PRINCIPALES.forEach { d ->
+                                onglets.forEach { d ->
                                     val choisie = destination.estDans(d.route)
                                     NavigationBarItem(
                                         selected = choisie,
@@ -213,7 +222,11 @@ fun AppStockCollect(
 
 /** Rail de navigation (tablette), coiffé de la bande de barre d'état teintée comme le bandeau. */
 @Composable
-private fun RailNavigation(destination: NavDestination?, nav: NavHostController) {
+private fun RailNavigation(
+    onglets: List<DestinationPrincipale>,
+    destination: NavDestination?,
+    nav: NavHostController,
+) {
     Column(
         Modifier
             .fillMaxHeight()
@@ -232,7 +245,7 @@ private fun RailNavigation(destination: NavDestination?, nav: NavHostController)
             modifier = Modifier.weight(1f),
         ) {
             Spacer(Modifier.height(8.dp))
-            DESTINATIONS_PRINCIPALES.forEach { d ->
+            onglets.forEach { d ->
                 val choisie = destination.estDans(d.route)
                 NavigationRailItem(
                     selected = choisie,

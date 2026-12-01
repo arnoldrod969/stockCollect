@@ -45,7 +45,8 @@ class SessionRepository @Inject constructor(
         lieu: String?,
         observations: String?,
         catalogue: String = Catalogue.NIRGESCOM,
-        emplacementId: Long? = null
+        emplacementId: Long? = null,
+        modeInventaire: String? = null
     ): Long {
         val session = SessionEntity(
             typeOperation = typeOperation,
@@ -55,7 +56,8 @@ class SessionRepository @Inject constructor(
             observations = observations,
             uuidSession = UUID.randomUUID().toString(),
             catalogue = catalogue,
-            emplacementId = emplacementId
+            emplacementId = emplacementId,
+            modeInventaire = modeInventaire
         )
         return sessionDao.insert(session)
     }
@@ -264,9 +266,14 @@ class SessionRepository @Inject constructor(
         articleDao.searchAllSync(query)
 
     /** Recherche dans le catalogue de la session : Nirgescom ou Odoo (TASK-32). */
-    suspend fun rechercherArticles(query: String, catalogue: String): List<ArticleSaisie> =
+    suspend fun rechercherArticles(
+        query: String,
+        catalogue: String,
+        enStockSeulement: Boolean = false,
+    ): List<ArticleSaisie> =
         if (catalogue == Catalogue.ODOO) {
-            articleOdooDao.rechercher(query).map { it.versSaisie() }
+            (if (enStockSeulement) articleOdooDao.rechercherEnStock(query) else articleOdooDao.rechercher(query))
+                .map { it.versSaisie() }
         } else {
             articleDao.searchAllSync(query).map { it.versSaisie() }
         }
@@ -276,6 +283,12 @@ class SessionRepository @Inject constructor(
      * Odoo), sinon le code produit s'il ne désigne qu'**un** article. Un code porté par deux
      * produits n'est pas tranché au hasard : `null`, le magasinier passe par la recherche.
      */
+    /** Résultats que le filtre « en stock ici » écarte pour [query] (TASK-33.4). */
+    suspend fun compterHorsStockOdoo(query: String): Int = articleOdooDao.compterHorsStock(query)
+
+    /** Le catalogue Odoo de la tablette connaît le stock de l'emplacement. */
+    suspend fun stockOdooConnu(): Boolean = articleOdooDao.stockConnu()
+
     suspend fun resoudreCodeOdoo(code: String): ArticleSaisie? {
         articleOdooDao.parCodeBarre(code)?.let { return it.versSaisie() }
         val parCode = articleOdooDao.rechercher(code).filter { it.codeProduit == code }

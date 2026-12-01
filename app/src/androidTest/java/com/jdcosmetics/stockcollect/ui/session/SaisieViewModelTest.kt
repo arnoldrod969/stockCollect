@@ -17,6 +17,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.db.entity.StockEntity
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
+import com.jdcosmetics.stockcollect.data.prefs.PreferencesSaisie
 import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
 import com.jdcosmetics.stockcollect.domain.service.BarcodeScanService
@@ -64,7 +65,8 @@ class SaisieViewModelTest {
                     initializer {
                         SaisieViewModel(
                             repository, parametres, stockService,
-                            BarcodeScanService(db.articleDao(), db.artCodebarreDao())
+                            BarcodeScanService(db.articleDao(), db.artCodebarreDao()),
+                            PreferencesSaisie(context)
                         )
                     }
                 }

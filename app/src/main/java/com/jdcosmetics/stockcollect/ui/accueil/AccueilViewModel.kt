@@ -55,6 +55,11 @@ data class EtatAccueil(
     val magasinLibelle: String = "",
     /** Le compte Odoo connecté, `""` hors mode Odoo (TASK-33.2). */
     val utilisateur: String = "",
+    /**
+     * Mode Odoo (TASK-33.3) : ni recettes, ni consultation d'article (catalogue et stock
+     * Nirgescom), et « Odoo » à la place de « Nirgescom » dans les libellés.
+     */
+    val modeOdoo: Boolean = false,
     val envoiConfigure: Boolean = false,
     /**
      * Adresse et clé d'API réglées : les consultations en ligne (recettes des caisses) sont
@@ -114,8 +119,10 @@ class AccueilViewModel @Inject constructor(
             it.copy(
                 magasinLibelle = parametres.magasinLibelle,
                 utilisateur = if (parametres.modeOdoo) parametres.utilisateurOdooNom else "",
+                modeOdoo = parametres.modeOdoo,
                 envoiConfigure = parametres.estConfigure,
-                consultationConfiguree = parametres.urlApi.isNotBlank() && parametres.cleApi.isNotBlank(),
+                consultationConfiguree = !parametres.modeOdoo &&
+                    parametres.urlApi.isNotBlank() && parametres.cleApi.isNotBlank(),
             )
         }
         viewModelScope.launch {
@@ -128,9 +135,9 @@ class AccueilViewModel @Inject constructor(
                 )
             }
             // Le catalogue qu'utilisera une nouvelle session : celui du serveur réglé (TASK-32).
-            val nbArticles = if (parametres.systemeServeur == Catalogue.ODOO) articleOdooDao.count()
-            else articleDao.count()
-            val dernierImport = articleDao.getLastImportDate()
+            val odoo = parametres.systemeServeur == Catalogue.ODOO
+            val nbArticles = if (odoo) articleOdooDao.count() else articleDao.count()
+            val dernierImport = if (odoo) articleOdooDao.derniereDateImport() else articleDao.getLastImportDate()
             _etat.update {
                 it.copy(
                     charge = true,
@@ -164,7 +171,7 @@ class AccueilViewModel @Inject constructor(
                 majEnvoi(
                     id,
                     if (resultat is ResultatSync.Ok) EtatEnvoiSession.Envoyee
-                    else EtatEnvoiSession.Echec(ResumeAccueil.messageDe(resultat)),
+                    else EtatEnvoiSession.Echec(ResumeAccueil.messageDe(resultat, Catalogue.label(parametres.systemeServeur))),
                     faits = resultats.size,
                 )
                 if (!ResumeAccueil.continuerApres(resultat)) break
@@ -177,7 +184,7 @@ class AccueilViewModel @Inject constructor(
                     e.copy(envoi = envoi.copy(enCours = false, etats = etats))
                 } ?: e
             }
-            _message.value = ResumeAccueil.bilanEnvoi(resultats, nonTentees)
+            _message.value = ResumeAccueil.bilanEnvoi(resultats, nonTentees, Catalogue.label(parametres.systemeServeur))
         }
     }
 

@@ -184,8 +184,8 @@ internal fun ContenuReglages(
                     onClick = onConnexion,
                 )
                 SectionReglage(
-                    titre = "Import du catalogue",
-                    resume = resumeImport(resume),
+                    titre = if (resume.modeOdoo) "Catalogue Odoo" else "Import du catalogue",
+                    resume = if (resume.modeOdoo) resumeCatalogueOdoo(resume) else resumeImport(resume),
                     icone = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
                     onClick = onImport,
                 )
@@ -206,15 +206,18 @@ internal fun ContenuReglages(
                     },
                     onClick = onApparence,
                 )
-                SectionReglage(
-                    titre = "Recettes",
-                    resume = resumeRecettes(resume.dureeMaxRecettes),
-                    icone = { Icon(Icons.Filled.DateRange, contentDescription = null) },
-                    onClick = { choixDuree = true },
-                    // Un dialogue s'ouvre sur place : pas de chevron, réservé aux écrans.
-                    chevron = false,
-                    modifier = Modifier.testTag(TagsReglages.SECTION_RECETTES),
-                )
+                // Les recettes des caisses sont propres à Nirgescom (TASK-33.3).
+                if (!resume.modeOdoo) {
+                    SectionReglage(
+                        titre = "Recettes",
+                        resume = resumeRecettes(resume.dureeMaxRecettes),
+                        icone = { Icon(Icons.Filled.DateRange, contentDescription = null) },
+                        onClick = { choixDuree = true },
+                        // Un dialogue s'ouvre sur place : pas de chevron, réservé aux écrans.
+                        chevron = false,
+                        modifier = Modifier.testTag(TagsReglages.SECTION_RECETTES),
+                    )
+                }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 ListItem(
                     headlineContent = { Text("À propos") },
@@ -361,6 +364,17 @@ internal fun resumeImport(r: ResumeReglages): String =
         buildString {
             append("${r.nbArticles} articles · ${r.nbCodesBarres} codes-barres secondaires")
             r.dernierImport?.let { append(" · importé le ${DateUtils.toDisplayDate(it)}") }
+        }
+    }
+
+/** « 6325 articles · téléchargé le 16/11/2026 » : le catalogue Odoo de l'emplacement. */
+internal fun resumeCatalogueOdoo(r: ResumeReglages): String =
+    if (r.nbArticlesOdoo == 0) {
+        "Aucun article : téléchargez le catalogue avant de compter"
+    } else {
+        buildString {
+            append("${r.nbArticlesOdoo} articles")
+            r.dernierImportOdoo?.let { append(" · téléchargé le ${DateUtils.toDisplayDate(it)}") }
         }
     }
 

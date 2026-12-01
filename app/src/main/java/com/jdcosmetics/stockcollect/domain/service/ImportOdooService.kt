@@ -62,6 +62,7 @@ object ImportOdoo {
                 unite = distant.unite,
                 suiviLot = distant.suiviLot,
                 prix = distant.prixDetail ?: 0.0,
+                stock = distant.stock,
                 dateImport = dateImport
             )
             distant.lots.map { it.trim() }.filter { it.isNotEmpty() }.forEach {
@@ -98,17 +99,21 @@ class ImportOdooService @Inject constructor(
         val etag = if (articleOdooDao.count() > 0) parametres.etagCatalogueOdoo.orEmpty() else ""
         return when (val resultat = client.recupererCatalogueOdoo(etag, emplacementId)) {
             is ResultatReferentiel.Ok -> {
-                val prepare = ImportOdoo.preparer(resultat.donnees, DateUtils.nowIso())
+                val catalogue = resultat.donnees
+                val prepare = ImportOdoo.preparer(catalogue.articles, DateUtils.nowIso())
                 if (prepare.articles.isEmpty()) {
                     return ImportCatalogueOdoo.Echec(ImportOdoo.MESSAGE_CATALOGUE_VIDE)
                 }
                 parametres.etagCatalogueOdoo = null
                 articleOdooDao.remplacerTout(prepare.articles, prepare.lots)
+                // D'où viennent lots et stock, pour le dire au magasinier (TASK-33.4).
+                parametres.catalogueOdooLuLe = catalogue.luLe
+                parametres.catalogueOdooEmplacement = catalogue.emplacementNom
                 parametres.etagCatalogueOdoo = resultat.etag
                 ImportCatalogueOdoo.Importe(prepare.articles.size, prepare.lots.size, prepare.ecartes)
             }
             ResultatReferentiel.Inchange -> ImportCatalogueOdoo.DejaAJour
-            else -> ImportCatalogueOdoo.Echec(ImportNirgescom.messageEchec(resultat))
+            else -> ImportCatalogueOdoo.Echec(ImportNirgescom.messageEchec(resultat, odoo = true))
         }
     }
 

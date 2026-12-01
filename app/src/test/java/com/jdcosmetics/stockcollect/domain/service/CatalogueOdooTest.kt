@@ -21,6 +21,16 @@ class CatalogueOdooTest {
         ArticleOdooDistant(id, code, null, nom, "Pièce(s)", lots.isNotEmpty(), lots, 1500.0)
 
     @Test
+    fun `preparer - le stock de l'emplacement est garde tel quel, inconnu reste inconnu`() {
+        // TASK-33.4 : null (catalogue sans emplacement) ne devient jamais 0.
+        val prepare = ImportOdoo.preparer(
+            listOf(distant(1).copy(stock = 12.0), distant(2).copy(stock = 0.0), distant(3)),
+            "2026-11-30T10:00:00"
+        )
+        assertEquals(listOf(12.0, 0.0, null), prepare.articles.map { it.stock })
+    }
+
+    @Test
     fun `preparer - deux articles de meme code coexistent, identifies par leur id`() {
         val prepare = ImportOdoo.preparer(listOf(distant(1, nom = "CREME A"), distant(2, nom = "CREME B")), "2026-11-16T10:00:00")
         assertEquals(listOf(1L, 2L), prepare.articles.map { it.idProduitOdoo })

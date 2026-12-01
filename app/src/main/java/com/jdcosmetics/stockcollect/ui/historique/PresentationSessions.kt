@@ -37,10 +37,19 @@ object PresentationSessions {
     fun estEnvoyable(session: SessionEntity): Boolean =
         session.typeOperation in ValidationEnvoi.TYPES_ENVOYABLES && !session.lieu.isNullOrBlank()
 
-    /** Puces de type à proposer : les deux types courants, plus les anciens présents. */
-    fun typesFiltrables(sessions: List<SessionEntity>): List<String> {
+    /**
+     * Puces de type à proposer : les deux types courants, plus les anciens présents. En mode Odoo
+     * (TASK-33.3), la pré-commande n'est pas créable : sa puce suit la règle des anciens types,
+     * montrée seulement si la tablette en porte encore une.
+     */
+    fun typesFiltrables(sessions: List<SessionEntity>, modeOdoo: Boolean = false): List<String> {
         val presents = sessions.mapTo(HashSet()) { it.typeOperation }
-        return TYPES_COURANTS + TYPES_ANCIENS.filter { it in presents }
+        val courants = if (modeOdoo) {
+            TYPES_COURANTS.filter { it != TypeOperation.COMMANDE || it in presents }
+        } else {
+            TYPES_COURANTS
+        }
+        return courants + TYPES_ANCIENS.filter { it in presents }
     }
 
     /** Brouillon abandonné (TASK-31) : gardé pour trace, en lecture seule. */
@@ -99,7 +108,7 @@ object PresentationSessions {
     ): MessageVide = when {
         aucuneSession -> MessageVide(
             titre = "Aucune session",
-            message = "Les inventaires et pré-commandes apparaîtront ici dès la première collecte.",
+            message = "Vos sessions apparaîtront ici dès la première collecte.",
             proposerTout = false,
         )
         abandonneesSeulement -> MessageVide(
@@ -110,7 +119,7 @@ object PresentationSessions {
         )
         aEnvoyerSeulement && type == null -> MessageVide(
             titre = "Rien à envoyer",
-            message = "Toutes les sessions clôturées sont arrivées chez Nirgescom.",
+            message = "Toutes les sessions clôturées ont été reçues par le serveur.",
             proposerTout = true,
         )
         aEnvoyerSeulement -> MessageVide(

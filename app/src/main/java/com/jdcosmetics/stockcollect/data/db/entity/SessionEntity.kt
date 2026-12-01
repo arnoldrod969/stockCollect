@@ -109,8 +109,44 @@ data class SessionEntity(
      * connexion par compte.
      */
     @ColumnInfo(name = "emplacement_id")
-    val emplacementId: Long? = null
+    val emplacementId: Long? = null,
+
+    /**
+     * Inventaire Odoo partiel ou complet ([ModeInventaire], TASK-33.4), choisi et figé à la
+     * création, envoyé dans `mode`. Null pour toute session Nirgescom et pour une session Odoo
+     * d'avant ce choix : odoo-api la traite alors en partiel, son défaut.
+     */
+    @ColumnInfo(name = "mode_inventaire")
+    val modeInventaire: String? = null
 )
+
+/**
+ * Inventaire Odoo partiel ou complet (TASK-33.4), tel qu'odoo-api l'attend dans `mode`.
+ *
+ * - [PARTIEL] : seuls les articles comptés entrent dans le document ; rien d'autre ne bouge à la
+ *   validation.
+ * - [COMPLET] : odoo-api pose d'abord une ligne à 0 pour tout ce qui est en stock dans
+ *   l'emplacement ; à la validation, un article non compté passe à 0.
+ */
+/**
+ * Le nom d'une session à l'écran : « Inventaire partiel » / « Inventaire complet » pour un
+ * inventaire Odoo qui a un mode (TASK-33.4), sinon le libellé du type (« Inventaire »,
+ * « Pré-commande »…).
+ */
+fun libelleSession(session: SessionEntity): String =
+    ModeInventaire.label(session.modeInventaire) ?: TypeOperation.label(session.typeOperation)
+
+object ModeInventaire {
+    const val PARTIEL = "PARTIEL"
+    const val COMPLET = "COMPLET"
+
+    /** « Inventaire partiel », « Inventaire complet » ; `null` pour une session sans mode. */
+    fun label(mode: String?): String? = when (mode) {
+        PARTIEL -> "Inventaire partiel"
+        COMPLET -> "Inventaire complet"
+        else -> null
+    }
+}
 
 /**
  * Le système dont une session tient son catalogue, et auquel elle s'envoie. Constantes chaîne,

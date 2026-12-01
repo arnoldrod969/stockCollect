@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Warning
@@ -51,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.jdcosmetics.stockcollect.data.db.entity.ModeInventaire
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.domain.service.ValidationEnvoi
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
@@ -73,6 +76,12 @@ import com.jdcosmetics.stockcollect.ui.composants.animationsReduites
  * en brouillon se reprend en silence, une pré-commande en cours ou un brouillon d'un autre type se
  * présentent dans un dialogue, et l'utilisateur tranche.
  */
+/** Tags de test de Nouvelle session. */
+object TagsNouvelleSession {
+    const val PARTIEL = "nouvelle_session_partiel"
+    const val COMPLET = "nouvelle_session_complet"
+}
+
 @Composable
 fun EcranNouvelleSession(
     vm: SaisieViewModel,
@@ -81,16 +90,23 @@ fun EcranNouvelleSession(
 ) {
     val etat by vm.uiState.observeAsState(SaisieUiState.Idle)
     var type by rememberSaveable { mutableStateOf(TypeOperation.INVENTAIRE) }
+    // Inventaire Odoo partiel ou complet (TASK-33.4), partiel par défaut : le complet remet à 0
+    // ce qui n'est pas compté, il se choisit exprès.
+    var modeInventaire by rememberSaveable { mutableStateOf(ModeInventaire.PARTIEL) }
     var client by rememberSaveable { mutableStateOf("") }
     var observations by rememberSaveable { mutableStateOf("") }
     var erreurClient by rememberSaveable { mutableStateOf<String?>(null) }
     // Relus à chaque retour au premier plan : le responsable a pu régler le dépôt ou
     // l'identifiant de tablette dans Réglages entre-temps.
     var depot by remember { mutableStateOf(vm.magasinConfigure) }
+    // En mode Odoo, pas de pré-commande (propre à Nirgescom, TASK-33.3) : l'inventaire seul.
+    var modeOdoo by remember { mutableStateOf(vm.modeOdoo) }
     var refusCommande by remember { mutableStateOf(vm.refusReglagesCommande()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         depot = vm.magasinConfigure
         refusCommande = vm.refusReglagesCommande()
+        modeOdoo = vm.modeOdoo
+        if (modeOdoo) type = TypeOperation.INVENTAIRE
     }
     val focusClient = remember { FocusRequester() }
     val commande = type == TypeOperation.COMMANDE
@@ -116,7 +132,7 @@ fun EcranNouvelleSession(
             }
             vm.creerSession(TypeOperation.COMMANDE, obs, client.trim())
         } else {
-            vm.creerSession(TypeOperation.INVENTAIRE, obs)
+            vm.creerSession(TypeOperation.INVENTAIRE, obs, modeInventaire = modeInventaire.takeIf { modeOdoo })
         }
     }
 
@@ -124,7 +140,7 @@ fun EcranNouvelleSession(
         topBar = {
             BandeauEntete(
                 titre = "Nouvelle session",
-                sousTitre = depot.ifBlank { "Aucun dépôt réglé" },
+                sousTitre = depot.ifBlank { if (modeOdoo) "Aucun emplacement choisi" else "Aucun dépôt réglé" },
                 onRetour = onRetour,
             )
         },
@@ -149,23 +165,51 @@ fun EcranNouvelleSession(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.selectableGroup(),
                 ) {
-                    CarteChoixType(
-                        icone = Icons.AutoMirrored.Filled.List,
-                        titre = "Inventaire",
-                        description = "Compter le stock réel du dépôt. Chaque scan ajoute 1 ; la " +
-                            "quantité se corrige sur la ligne.",
-                        choisie = !commande,
-                        onChoisir = { type = TypeOperation.INVENTAIRE },
-                    )
-                    CarteChoixType(
-                        icone = Icons.Filled.ShoppingCart,
-                        titre = "Pré-commande",
-                        description = "Saisir la commande d'un client en rayon, au prix rayon " +
-                            "figé. La caisse la retrouve dans Nirgescom par son numéro.",
-                        choisie = commande,
-                        onChoisir = { type = TypeOperation.COMMANDE },
-                        avertissement = refusCommande,
-                    )
+                    if (modeOdoo) {
+                        CarteChoixType(
+                            icone = Icons.AutoMirrored.Filled.List,
+                            titre = "Inventaire partiel",
+                            description = "Compter quelques articles. Seuls les articles comptés " +
+                                "entrent dans l'inventaire Odoo ; le stock des autres ne bouge pas.",
+                            choisie = modeInventaire == ModeInventaire.PARTIEL,
+                            onChoisir = { modeInventaire = ModeInventaire.PARTIEL },
+                            modifier = Modifier.testTag(TagsNouvelleSession.PARTIEL),
+                        )
+                        CarteChoixType(
+                            icone = Icons.Filled.CheckCircle,
+                            titre = "Inventaire complet",
+                            description = "Compter tout l'emplacement. À la validation dans Odoo, " +
+                                "un article en stock qui n'a pas été compté passe à 0.",
+                            choisie = modeInventaire == ModeInventaire.COMPLET,
+                            onChoisir = { modeInventaire = ModeInventaire.COMPLET },
+                            avertissement = if (modeInventaire == ModeInventaire.COMPLET) {
+                                "Ne choisissez le complet que si tout l'emplacement sera compté."
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.testTag(TagsNouvelleSession.COMPLET),
+                        )
+                    } else {
+                        CarteChoixType(
+                            icone = Icons.AutoMirrored.Filled.List,
+                            titre = "Inventaire",
+                            description = "Compter le stock réel du dépôt. Chaque scan ajoute 1 ; la " +
+                                "quantité se corrige sur la ligne.",
+                            choisie = !commande,
+                            onChoisir = { type = TypeOperation.INVENTAIRE },
+                        )
+                    }
+                    if (!modeOdoo) {
+                        CarteChoixType(
+                            icone = Icons.Filled.ShoppingCart,
+                            titre = "Pré-commande",
+                            description = "Saisir la commande d'un client en rayon, au prix rayon " +
+                                "figé. La caisse la retrouve dans Nirgescom par son numéro.",
+                            choisie = commande,
+                            onChoisir = { type = TypeOperation.COMMANDE },
+                            avertissement = refusCommande,
+                        )
+                    }
                 }
 
                 val reduites = animationsReduites
@@ -201,7 +245,7 @@ fun EcranNouvelleSession(
                     )
                 }
 
-                BlocDepot(depot)
+                BlocDepot(depot, modeOdoo)
 
                 OutlinedTextField(
                     value = observations,
@@ -225,7 +269,14 @@ fun EcranNouvelleSession(
                         Spacer(Modifier.size(12.dp))
                         Text("Démarrage…")
                     } else {
-                        Text(if (commande) "Commencer la pré-commande" else "Commencer l'inventaire")
+                        Text(
+                            when {
+                                commande -> "Commencer la pré-commande"
+                                !modeOdoo -> "Commencer l'inventaire"
+                                modeInventaire == ModeInventaire.COMPLET -> "Commencer l'inventaire complet"
+                                else -> "Commencer l'inventaire partiel"
+                            },
+                        )
                     }
                 }
             }
@@ -246,6 +297,23 @@ fun EcranNouvelleSession(
             },
             confirmButton = {
                 TextButton(onClick = { vm.reprendreBrouillon(e.idSession) }) { Text("Reprendre le brouillon") }
+            },
+            dismissButton = { TextButton(onClick = vm::resetState) { Text("Ne rien faire") } },
+        )
+        is SaisieUiState.BrouillonAutreMode -> AlertDialog(
+            onDismissRequest = vm::resetState,
+            title = { Text("Un inventaire est déjà en cours") },
+            text = {
+                Text(
+                    "Un « ${ModeInventaire.label(e.modeBrouillon)?.lowercase()} » n'est pas " +
+                        "terminé, alors que vous démarrez un " +
+                        "« ${ModeInventaire.label(e.modeDemande)?.lowercase()} ».\n\n" +
+                        "Le mode d'un inventaire ne change pas une fois commencé : reprenez celui " +
+                        "en cours et clôturez-le d'abord."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.reprendreBrouillon(e.idSession) }) { Text("Reprendre l'inventaire en cours") }
             },
             dismissButton = { TextButton(onClick = vm::resetState) { Text("Ne rien faire") } },
         )
@@ -293,6 +361,7 @@ private fun CarteChoixType(
     choisie: Boolean,
     onChoisir: () -> Unit,
     avertissement: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     val couleurs = MaterialTheme.colorScheme
     Card(
@@ -301,7 +370,7 @@ private fun CarteChoixType(
             contentColor = if (choisie) couleurs.onSecondaryContainer else couleurs.onSurface,
         ),
         border = BorderStroke(if (choisie) 2.dp else 1.dp, if (choisie) couleurs.primary else couleurs.outlineVariant),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .selectable(selected = choisie, onClick = onChoisir, role = Role.RadioButton),
     ) {
@@ -338,7 +407,7 @@ private fun CarteChoixType(
  * CSV), mais l'écran le dit.
  */
 @Composable
-private fun BlocDepot(depot: String) {
+private fun BlocDepot(depot: String, modeOdoo: Boolean) {
     val couleurs = MaterialTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -354,11 +423,20 @@ private fun BlocDepot(depot: String) {
             tint = if (depot.isBlank()) couleurs.error else couleurs.onSurfaceVariant,
         )
         Column(Modifier.weight(1f)) {
-            Text("Dépôt", style = MaterialTheme.typography.labelLarge, color = couleurs.onSurfaceVariant)
+            Text(
+                if (modeOdoo) "Emplacement" else "Dépôt",
+                style = MaterialTheme.typography.labelLarge,
+                color = couleurs.onSurfaceVariant,
+            )
             if (depot.isBlank()) {
                 Text(
-                    "Aucun dépôt réglé. La session ne pourra pas être envoyée à Nirgescom, " +
-                        "seulement exportée en CSV. Réglez le dépôt dans Réglages.",
+                    if (modeOdoo) {
+                        "Aucun emplacement choisi. La session ne pourra pas être envoyée à Odoo, " +
+                            "seulement exportée en CSV. Choisissez l'emplacement dans Réglages."
+                    } else {
+                        "Aucun dépôt réglé. La session ne pourra pas être envoyée à Nirgescom, " +
+                            "seulement exportée en CSV. Réglez le dépôt dans Réglages."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = couleurs.error,
                 )

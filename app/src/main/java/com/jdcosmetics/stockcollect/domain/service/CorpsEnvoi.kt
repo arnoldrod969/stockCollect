@@ -63,6 +63,9 @@ object CorpsEnvoi {
             // Session Odoo comptée avec un compte Odoo (TASK-33.2) : l'emplacement choisi alors.
             // Absent d'une session Nirgescom, dont le corps ne change pas.
             session.emplacementId?.let { put("emplacement_id", it) }
+            // Inventaire Odoo partiel ou complet (TASK-33.4), figé à la création. Sans mode
+            // (Nirgescom, Odoo d'avant ce choix), la clé est absente : odoo-api prend PARTIEL.
+            session.modeInventaire?.let { put("mode", it) }
         }
     }
 

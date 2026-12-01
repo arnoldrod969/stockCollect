@@ -15,6 +15,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
+import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
 import com.jdcosmetics.stockcollect.domain.service.CsvExportService
 import com.jdcosmetics.stockcollect.domain.service.ExportResult
@@ -80,7 +81,7 @@ class SessionsAnciensTypesTest {
     @Test
     fun puces_retrouventLesSessionsEntreeEtSortie() {
         val vm = surThreadPrincipal {
-            ViewModelProvider(store, viewModelFactory { initializer { HistoriqueViewModel(db.sessionDao()) } })[HistoriqueViewModel::class.java]
+            ViewModelProvider(store, viewModelFactory { initializer { HistoriqueViewModel(db.sessionDao(), ParametresSync(InstrumentationRegistry.getInstrumentation().targetContext)) } })[HistoriqueViewModel::class.java]
         }
 
         // « Tous » : les quatre, les plus récentes d'abord.

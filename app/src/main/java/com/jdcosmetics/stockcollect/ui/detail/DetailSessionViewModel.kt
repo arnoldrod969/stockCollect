@@ -120,7 +120,7 @@ class DetailSessionViewModel @Inject constructor(
     /** L'accord au singulier compte : une session d'une seule ligne n'est pas un cas rare ici. */
     private fun lignes(nb: Int) = "$nb ligne${if (nb > 1) "s" else ""}"
 
-    /** Interroge Nirgescom sur le sort des lignes déjà envoyées (contrat §4.3). */
+    /** Interroge le serveur de la session (Nirgescom ou Odoo) sur le sort des lignes déjà envoyées (contrat §4.3). */
     fun consulterEtat() {
         if (_syncState.value is SyncUiState.Loading) return
         val uuid = _session.value?.uuidSession
@@ -130,46 +130,53 @@ class DetailSessionViewModel @Inject constructor(
             )
             return
         }
+        val systeme = Catalogue.label(_session.value?.catalogue ?: Catalogue.NIRGESCOM)
+        val odoo = _session.value?.catalogue == Catalogue.ODOO
         _syncState.value = SyncUiState.Loading
         viewModelScope.launch {
             _syncState.value = when (val r = client.consulterDocument(uuid)) {
                 is ResultatEtat.Ok -> {
                     val e = r.etat
-                    val base = "Chez Nirgescom : ${e.traite} lignes traitées, ${e.enAttente} en " +
+                    val base = "Chez $systeme : ${e.traite} lignes traitées, ${e.enAttente} en " +
                         "attente, ${e.erreur} en erreur (sur ${e.total})."
                     if (e.erreurs.isEmpty()) SyncUiState.Succes(base)
                     // Des lignes en erreur ne sont pas un échec d'envoi : la session est bien
-                    // arrivée, c'est Nirgescom qui bute sur des produits. D'où le rouge, mais pas
+                    // arrivée, c'est le serveur qui bute sur des produits. D'où le rouge, mais pas
                     // de changement de statut_sync.
                     else SyncUiState.Echec(
-                        "$base\n\nCes lignes sont à corriger dans Nirgescom :\n" +
+                        "$base\n\nCes lignes sont à corriger dans $systeme :\n" +
                             e.erreurs.joinToString("\n")
                     )
                 }
                 is ResultatEtat.Inconnue ->
                     SyncUiState.Echec(
-                        "Nirgescom n'a aucune ligne pour cette session. Renvoyez-la."
+                        "$systeme n'a aucune ligne pour cette session. Renvoyez-la."
                     )
                 is ResultatEtat.CleRefusee -> SyncUiState.Echec(
-                    "Clé d'API refusée par Nirgescom. Vérifiez la clé dans Paramètres ; si elle " +
-                        "est correcte, appelez le service informatique.\n\n${r.detail}"
+                    if (odoo) {
+                        "Votre connexion Odoo a expiré. Reconnectez-vous avec votre compte Odoo, " +
+                            "puis réessayez.\n\n${r.detail}"
+                    } else {
+                        "Clé d'API refusée par Nirgescom. Vérifiez la clé dans Paramètres ; si elle " +
+                            "est correcte, appelez le service informatique.\n\n${r.detail}"
+                    }
                 )
                 is ResultatEtat.NonAutorisee -> SyncUiState.Echec(
-                    "Nirgescom a rangé cette session sous un autre dépôt que celui de la clé " +
+                    "$systeme a rangé cette session sous un autre dépôt que celui de la clé " +
                         "d'API réglée sur la tablette : elle n'est pas consultable avec cette " +
                         "clé. Appelez le service informatique si c'est inattendu.\n\n${r.detail}"
                 )
                 is ResultatEtat.IdentifiantInvalide -> SyncUiState.Echec(
-                    "Nirgescom ne reconnaît pas l'identifiant de cette session. Prévenez le " +
+                    "$systeme ne reconnaît pas l'identifiant de cette session. Prévenez le " +
                         "service informatique.\n\n${r.detail}"
                 )
                 is ResultatEtat.ConfigurationServeur -> SyncUiState.Echec(
-                    "Le serveur Nirgescom est mal configuré (clé d'API ou base de données côté " +
+                    "Le serveur $systeme est mal configuré (${if (odoo) "réglages" else "clé d'API ou base de données"} côté " +
                         "serveur). Ni le WiFi ni la tablette ne sont en cause : prévenez le " +
                         "service informatique.\n\n${r.detail}"
                 )
                 is ResultatEtat.Indisponible -> SyncUiState.Echec(
-                    "Nirgescom ne répond pas pour le moment. Réessayez dans quelques minutes." +
+                    "$systeme ne répond pas pour le moment. Réessayez dans quelques minutes." +
                         "\n\n${r.detail}"
                 )
                 is ResultatEtat.Injoignable ->

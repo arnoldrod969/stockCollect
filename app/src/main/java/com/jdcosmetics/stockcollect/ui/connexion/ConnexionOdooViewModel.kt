@@ -76,6 +76,9 @@ class ConnexionOdooViewModel @Inject constructor(
 
     val etape: StateFlow<EtapeConnexion> = service.etape
 
+    /** Mode Odoo (TASK-33.3) : la racine retire l'onglet Stock, propre à Nirgescom. */
+    val modeOdoo: StateFlow<Boolean> = service.modeOdoo
+
     private val _formulaire = MutableStateFlow(formulaireInitial())
     val formulaire: StateFlow<EtatFormulaireConnexion> = _formulaire.asStateFlow()
 

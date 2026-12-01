@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jdcosmetics.stockcollect.data.db.dao.ArtCodebarreDao
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleDao
+import com.jdcosmetics.stockcollect.data.db.dao.ArticleOdooDao
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
 import com.jdcosmetics.stockcollect.data.prefs.PreferencesRecettes
 import com.jdcosmetics.stockcollect.domain.service.ConnexionOdooService
@@ -23,7 +24,8 @@ import javax.inject.Inject
  * @property dernierImport date ISO du dernier import du catalogue, `null` si jamais.
  * @property dureeMaxRecettes durée maximale d'une consultation des recettes (TASK-28).
  * @property modeOdoo connexion par compte Odoo (TASK-33.2) : les sections Compte Odoo et
- *   Emplacement remplacent la connexion à Nirgescom.
+ *   Emplacement remplacent la connexion à Nirgescom ; l'import devient « Catalogue Odoo » et la
+ *   section Recettes disparaît (TASK-33.3).
  */
 data class ResumeReglages(
     val connexionReglee: Boolean = false,
@@ -38,6 +40,8 @@ data class ResumeReglages(
     val utilisateurOdoo: String = "",
     val loginOdoo: String = "",
     val entrepotOdoo: String = "",
+    val nbArticlesOdoo: Int = 0,
+    val dernierImportOdoo: String? = null,
 )
 
 /**
@@ -50,6 +54,7 @@ class ReglagesViewModel @Inject constructor(
     private val parametres: ParametresSync,
     private val articleDao: ArticleDao,
     private val artCodebarreDao: ArtCodebarreDao,
+    private val articleOdooDao: ArticleOdooDao,
     private val preferencesRecettes: PreferencesRecettes,
     private val connexionOdoo: ConnexionOdooService,
 ) : ViewModel() {
@@ -81,6 +86,8 @@ class ReglagesViewModel @Inject constructor(
                 utilisateurOdoo = parametres.utilisateurOdooNom,
                 loginOdoo = parametres.utilisateurOdooLogin,
                 entrepotOdoo = parametres.entrepotOdooNom,
+                nbArticlesOdoo = articleOdooDao.count(),
+                dernierImportOdoo = articleOdooDao.derniereDateImport(),
             )
         }
     }

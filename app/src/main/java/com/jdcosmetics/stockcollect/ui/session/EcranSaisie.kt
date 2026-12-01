@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -30,6 +31,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.domain.ArticleSaisie
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
@@ -282,7 +287,7 @@ fun EcranSaisie(
     Scaffold(
         topBar = {
             BandeauEntete(
-                titre = sessionCourante?.let { TypeOperation.label(it.typeOperation) } ?: "Saisie",
+                titre = sessionCourante?.let { libelleSession(it) } ?: "Saisie",
                 sousTitre = sessionCourante?.let(::contexteSession),
                 sousTitreLignes = 1,
                 onRetour = onRetour,
@@ -642,17 +647,79 @@ private fun ListeResultats(
     onChoisir: (ArticleSaisie) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (resultats.isEmpty()) {
-        Box(modifier.fillMaxWidth()) {
+    val filtre by vm.filtreEnStock.observeAsState()
+    Column(modifier.fillMaxWidth()) {
+        // « En stock ici » (TASK-33.4) : Odoo, catalogue avec stock. Les articles écartés sont
+        // comptés et un geste les rend : un article à stock nul reste trouvable et comptable.
+        filtre?.let { f ->
+            FiltreStockRecherche(f, onBasculer = vm::basculerFiltreEnStock)
+        }
+        if (resultats.isEmpty()) {
+            val masques = filtre?.takeIf { it.actif }?.masques ?: 0
             EtatVide(
                 icone = Icons.Filled.Search,
-                titre = "Aucun article trouvé",
-                message = "Vérifiez l'orthographe ou cherchez par code produit. Un article absent " +
-                    "du catalogue se crée dans Nirgescom, puis mettez à jour le catalogue.",
+                titre = if (masques > 0) "Aucun article en stock ici" else "Aucun article trouvé",
+                message = if (masques > 0) {
+                    "${pluriel(masques, "article")} sans stock dans l'emplacement " +
+                        "${if (masques > 1) "correspondent" else "correspond"} : touchez « Tout afficher » " +
+                        "pour ${if (masques > 1) "les" else "le"} compter."
+                } else {
+                    "Vérifiez l'orthographe ou cherchez par code produit. Un article absent " +
+                        "du catalogue se crée dans ${if (vm.sessionOdoo) "Odoo" else "Nirgescom"}, puis " +
+                        "mettez à jour le catalogue."
+                },
             )
+        } else {
+            ListeResultatsTrouves(resultats, vm, commande, onChoisir, Modifier.weight(1f))
         }
-        return
     }
+}
+
+/** Puce « En stock ici » et, filtre actif, le nombre d'articles écartés avec « Tout afficher ». */
+@Composable
+private fun FiltreStockRecherche(filtre: FiltreEnStock, onBasculer: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 8.dp),
+    ) {
+        FilterChip(
+            selected = filtre.actif,
+            onClick = { onBasculer(!filtre.actif) },
+            label = { Text("En stock ici") },
+            leadingIcon = if (filtre.actif) {
+                { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            } else {
+                null
+            },
+            modifier = Modifier.testTag(TagsSaisie.FILTRE_EN_STOCK),
+        )
+        if (filtre.actif && filtre.masques > 0) {
+            Text(
+                "+ ${filtre.masques} sans stock",
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = { onBasculer(false) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag(TagsSaisie.TOUT_AFFICHER),
+            ) { Text("Tout afficher") }
+        }
+    }
+}
+
+@Composable
+private fun ListeResultatsTrouves(
+    resultats: List<ArticleSaisie>,
+    vm: SaisieViewModel,
+    commande: Boolean,
+    onChoisir: (ArticleSaisie) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
@@ -663,7 +730,8 @@ private fun ListeResultats(
         items(resultats, key = { it.cle }) { article ->
             ResultatRecherche(
                 article = article,
-                libelleStock = if (article.idProduitOdoo == null) vm.libelleStockRecherche(article.codeProduit) else null,
+                libelleStock = if (article.idProduitOdoo == null) vm.libelleStockRecherche(article.codeProduit)
+                else libelleStockOdoo(article.stock),
                 commande = commande,
                 onChoisir = { onChoisir(article) },
             )

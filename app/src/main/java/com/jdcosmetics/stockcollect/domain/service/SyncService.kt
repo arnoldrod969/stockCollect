@@ -56,11 +56,15 @@ class SyncService @Inject constructor(
 
         // L'export CSV reste possible sur une session clôturée quoi qu'il arrive (contrat §5) ;
         // c'est l'envoi qui exige une clôture, parce que le contenu ne doit plus bouger après coup.
+        // Le serveur que vise la session, nommé dans les messages (TASK-33.3) : « Nirgescom »
+        // ou « Odoo ». Une session Odoo ne parle jamais de Nirgescom, et inversement.
+        val systeme = Catalogue.label(session.catalogue)
+
         if (session.statut == StatutSession.BROUILLON) {
             return ResultatSync.Impossible("Clôturez la session avant de la synchroniser.")
         }
         if (session.statut == StatutSession.ABANDONNEE) {
-            return ResultatSync.Impossible("Ce brouillon a été abandonné : il ne s'envoie pas à Nirgescom.")
+            return ResultatSync.Impossible("Ce brouillon a été abandonné : il ne s'envoie pas à $systeme.")
         }
         if (!parametres.estConfigure) {
             return ResultatSync.Impossible(
@@ -89,7 +93,7 @@ class SyncService @Inject constructor(
         // inventer le dépôt courant rangerait la collecte là où elle n'a pas eu lieu.
         if (session.lieu.isNullOrBlank()) {
             return ResultatSync.Impossible(
-                "Cette session a été collectée avant qu'un dépôt soit réglé : Nirgescom ne " +
+                "Cette session a été collectée avant qu'un dépôt soit réglé : $systeme ne " +
                     "saurait pas où la ranger. Exportez-la en CSV."
             )
         }
@@ -98,7 +102,7 @@ class SyncService @Inject constructor(
         // contrat n'accepte que INVENTAIRE et COMMANDE : l'envoi finirait en 422.
         if (session.typeOperation !in ValidationEnvoi.TYPES_ENVOYABLES) {
             return ResultatSync.Impossible(
-                "Nirgescom n'accepte que les inventaires et les pré-commandes : une session " +
+                "$systeme n'accepte que les inventaires et les pré-commandes : une session " +
                     "« ${TypeOperation.label(session.typeOperation)} » ne peut pas lui être " +
                     "envoyée. Exportez-la en CSV."
             )
@@ -112,7 +116,7 @@ class SyncService @Inject constructor(
         }
         if (lignes.size > ValidationEnvoi.LIGNES_MAX) {
             return ResultatSync.Impossible(
-                "Cette session compte ${lignes.size} articles, et Nirgescom en accepte " +
+                "Cette session compte ${lignes.size} articles, et $systeme en accepte " +
                     "${ValidationEnvoi.LIGNES_MAX} au plus par envoi. Exportez-la en CSV."
             )
         }
@@ -145,7 +149,7 @@ class SyncService @Inject constructor(
             nomClient = session.nomClient
         )
         if (problemes.isNotEmpty()) {
-            return ResultatSync.Impossible(ValidationEnvoi.message(problemes))
+            return ResultatSync.Impossible(ValidationEnvoi.message(problemes, systeme))
         }
 
         // Les sessions créées avant la migration 1→2 n'ont pas d'UUID : SQLite ne savait pas en
@@ -179,7 +183,7 @@ class SyncService @Inject constructor(
             ) { ResultatSync.Refuse(it) }
             is ResultatEnvoi.SessionAutreMagasin -> echec(
                 idSession, maintenant,
-                "Nirgescom a déjà reçu cette session sous un autre dépôt : elle a été envoyée " +
+                "$systeme a déjà reçu cette session sous un autre dépôt : elle a été envoyée " +
                     "une première fois avec la clé d'API d'un autre dépôt. Elle ne peut pas être " +
                     "rangée sous « ${session.lieu.orEmpty()} », et réessayer n'y changera rien. " +
                     "Appelez le service informatique ; l'export CSV reste possible." +
@@ -187,7 +191,7 @@ class SyncService @Inject constructor(
             ) { ResultatSync.Refuse(it) }
             is ResultatEnvoi.ConfigurationServeur -> echec(
                 idSession, maintenant,
-                "Le serveur Nirgescom est mal configuré (clé d'API ou base de données côté " +
+                "Le serveur $systeme est mal configuré (${if (session.catalogue == Catalogue.ODOO) "réglages" else "clé d'API ou base de données"} côté " +
                     "serveur). Ni le WiFi ni la tablette ne sont en cause, et réessayer ne " +
                     "servira à rien tant que le serveur n'est pas corrigé : prévenez le service " +
                     "informatique. L'export CSV reste possible.\n\n${resultat.detail}"
@@ -214,7 +218,7 @@ class SyncService @Inject constructor(
             ) { ResultatSync.Refuse(it) }
             is ResultatEnvoi.Invalide -> echec(
                 idSession, maintenant,
-                "Nirgescom a refusé le contenu de cette session. Réessayer n'y changera rien : " +
+                "$systeme a refusé le contenu de cette session. Réessayer n'y changera rien : " +
                     "signalez-le au service informatique. L'export CSV reste possible." +
                     "\n\n${resultat.detail}"
             ) { ResultatSync.Refuse(it) }
@@ -223,7 +227,7 @@ class SyncService @Inject constructor(
             ) { ResultatSync.Refuse(it) }
             is ResultatEnvoi.Indisponible -> echec(
                 idSession, maintenant,
-                "Nirgescom ne peut pas enregistrer pour le moment. Réessayez dans quelques " +
+                "$systeme ne peut pas enregistrer pour le moment. Réessayez dans quelques " +
                     "minutes ; l'export CSV reste possible.\n\n${resultat.detail}"
             ) { ResultatSync.Reessayable(it) }
             is ResultatEnvoi.Injoignable -> echec(
@@ -399,11 +403,11 @@ object ValidationEnvoi {
     }
 
     /** Le message à montrer au magasinier quand [verifier] a trouvé quelque chose. */
-    fun message(problemes: List<String>): String {
+    fun message(problemes: List<String>, systeme: String = "Nirgescom"): String {
         val affiches = problemes.take(PROBLEMES_AFFICHES).joinToString("\n") { "• $it" }
         val reste = problemes.size - PROBLEMES_AFFICHES
         val suite = if (reste > 0) "\n… et $reste autre${if (reste > 1) "s" else ""}." else ""
-        return "Envoi bloqué : Nirgescom refuserait cette session, et la tablette ne modifie pas " +
+        return "Envoi bloqué : $systeme refuserait cette session, et la tablette ne modifie pas " +
             "ce qui a été compté. Rien n'a été envoyé. Signalez-le au service informatique ; " +
             "l'export CSV reste possible.\n\n$affiches$suite"
     }

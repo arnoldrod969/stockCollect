@@ -10,6 +10,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
+import com.jdcosmetics.stockcollect.data.prefs.PreferencesSaisie
 import com.jdcosmetics.stockcollect.data.repository.SessionRepository
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.domain.ArticleSaisie
@@ -49,6 +50,17 @@ sealed class SaisieUiState {
         val idSession: Long,
         val typeBrouillon: String,
         val typeDemande: String
+    ) : SaisieUiState()
+
+    /**
+     * Un inventaire Odoo est en cours dans l'autre mode (partiel / complet, TASK-33.4). Le
+     * reprendre en silence l'enverrait dans un mode que l'utilisateur n'a pas choisi — un complet
+     * remet à 0 tout ce qui n'est pas compté.
+     */
+    data class BrouillonAutreMode(
+        val idSession: Long,
+        val modeBrouillon: String,
+        val modeDemande: String
     ) : SaisieUiState()
 
     /**
@@ -114,19 +126,39 @@ data class ArticleALot(
     val codeBarre: String?,
     val lots: List<String>,
     val lotPropose: String?,
+    /** D'où viennent les lots proposés : « Lots en stock dans …, selon Odoo, lus le … » (TASK-33.4). */
+    val provenance: String? = null,
 )
+
+/**
+ * Filtre « En stock ici » de la recherche Odoo (TASK-33.4). Absent (`null`) quand il n'a pas de
+ * sens : session Nirgescom, ou catalogue Odoo sans stock connu.
+ *
+ * @property masques articles correspondant à la saisie mais écartés (sans stock ici), à dire
+ *   pour qu'un article à stock nul reste trouvable.
+ */
+data class FiltreEnStock(val actif: Boolean, val masques: Int = 0)
 
 @HiltViewModel
 class SaisieViewModel @Inject constructor(
     private val repository: SessionRepository,
     private val parametres: ParametresSync,
     private val stockService: StockNirgescomService,
-    private val scanService: BarcodeScanService
+    private val scanService: BarcodeScanService,
+    private val preferencesSaisie: PreferencesSaisie
 ) : ViewModel() {
 
     /** Le dépôt réglé, tel qu'il sera inscrit dans la session. Vide si rien n'est configuré. */
     val magasinConfigure: String
         get() = parametres.magasinLibelle
+
+    /** La session ouverte se compte sur le catalogue Odoo (sinon, celui du serveur réglé). */
+    val sessionOdoo: Boolean
+        get() = (_sessionCourante.value?.catalogue ?: parametres.systemeServeur) == Catalogue.ODOO
+
+    /** Mode Odoo (TASK-33.3) : pas de pré-commande, l'emplacement au lieu du dépôt. */
+    val modeOdoo: Boolean
+        get() = parametres.modeOdoo
 
     private val _uiState = MutableLiveData<SaisieUiState>(SaisieUiState.Idle)
     val uiState: LiveData<SaisieUiState> = _uiState
@@ -175,6 +207,12 @@ class SaisieViewModel @Inject constructor(
     private val _searchResults = MutableLiveData<List<ArticleSaisie>>(emptyList())
     val searchResults: LiveData<List<ArticleSaisie>> = _searchResults
 
+    private val _filtreEnStock = MutableLiveData<FiltreEnStock?>(null)
+    val filtreEnStock: LiveData<FiltreEnStock?> = _filtreEnStock
+
+    /** La dernière saisie cherchée, relancée quand le filtre change. */
+    private var derniereRecherche = ""
+
     /**
      * Le dépôt n'est plus saisi ici : la session hérite du magasin réglé dans les Paramètres, dont
      * elle garde un **instantané** dans `lieu`, sur le même principe que `nom_produit_snap`.
@@ -187,11 +225,18 @@ class SaisieViewModel @Inject constructor(
      * pré-commande exige en plus le dépôt et l'identifiant de tablette : ils entrent dans son
      * `num_document`, que l'API compare à la clé d'API.
      */
-    fun creerSession(typeOperation: String, observations: String?, nomClient: String? = null) {
+    fun creerSession(
+        typeOperation: String,
+        observations: String?,
+        nomClient: String? = null,
+        modeInventaire: String? = null,
+    ) {
         val lieu = parametres.magasinLibelle.takeIf { it.isNotBlank() }
         val estCommande = typeOperation == TypeOperation.COMMANDE
         // Le catalogue suit le serveur réglé, et la session le garde (TASK-32).
         val catalogue = parametres.systemeServeur
+        // Partiel ou complet : un inventaire Odoo seulement (TASK-33.4), partiel par défaut.
+        val mode = modeSession(typeOperation, catalogue, modeInventaire)
         _uiState.value = SaisieUiState.Loading
         viewModelScope.launch {
             try {
@@ -209,7 +254,18 @@ class SaisieViewModel @Inject constructor(
                             numDocument = brouillonDuType.numDocument
                         )
                     } else {
-                        reprendre(brouillonDuType.idSession)
+                        val modeBrouillon = modeSession(
+                            brouillonDuType.typeOperation, brouillonDuType.catalogue, brouillonDuType.modeInventaire
+                        )
+                        if (modeBrouillon != null && mode != null && modeBrouillon != mode) {
+                            _uiState.value = SaisieUiState.BrouillonAutreMode(
+                                idSession = brouillonDuType.idSession,
+                                modeBrouillon = modeBrouillon,
+                                modeDemande = mode
+                            )
+                        } else {
+                            reprendre(brouillonDuType.idSession)
+                        }
                     }
                     return@launch
                 }
@@ -241,7 +297,7 @@ class SaisieViewModel @Inject constructor(
                 } else {
                     // L'emplacement Odoo choisi, figé avec la session (TASK-33.2).
                     val emplacementId = if (catalogue == Catalogue.ODOO) parametres.emplacementOdooId else null
-                    repository.creerSession(typeOperation, lieu, observations, catalogue, emplacementId)
+                    repository.creerSession(typeOperation, lieu, observations, catalogue, emplacementId, mode)
                 }
                 reprendre(id)
             } catch (e: Exception) {
@@ -527,7 +583,8 @@ class SaisieViewModel @Inject constructor(
                 article = article,
                 codeBarre = codeBarre,
                 lots = article.idProduitOdoo?.let { repository.lotsOdoo(it) }.orEmpty(),
-                lotPropose = derniersLots[article.cle]
+                lotPropose = derniersLots[article.cle],
+                provenance = provenanceLots(parametres.catalogueOdooLuLe, parametres.catalogueOdooEmplacement)
             )
             publier { RetourSaisie.Reconnu(it) }
         } else {
@@ -666,17 +723,34 @@ class SaisieViewModel @Inject constructor(
     }
 
     fun rechercherArticles(query: String) {
+        derniereRecherche = query
         if (query.length < 2) {
             _searchResults.value = emptyList()
+            _filtreEnStock.value = _filtreEnStock.value?.copy(masques = 0)
             return
         }
         viewModelScope.launch {
             val catalogue = _sessionCourante.value?.catalogue ?: Catalogue.NIRGESCOM
-            val articles = repository.rechercherArticles(query, catalogue)
+            // « En stock ici » (TASK-33.4) : Odoo seulement, et seulement si le catalogue porte
+            // le stock de l'emplacement ; sinon il cacherait tout.
+            val filtrable = catalogue == Catalogue.ODOO && repository.stockOdooConnu()
+            val actif = filtrable && preferencesSaisie.filtreEnStock
+            val articles = repository.rechercherArticles(query, catalogue, enStockSeulement = actif)
+            val masques = if (actif) repository.compterHorsStockOdoo(query) else 0
             stocksRecherche = if (catalogue == Catalogue.ODOO) emptyMap()
             else stockService.infos(articles.map { it.codeProduit })
+            // Une saisie plus récente a pu partir pendant la lecture : ne pas l'écraser.
+            if (query != derniereRecherche) return@launch
+            _filtreEnStock.value = if (filtrable) FiltreEnStock(actif, masques) else null
             _searchResults.value = articles
         }
+    }
+
+    /** Active ou retire « En stock ici », gardé pour les prochaines saisies, et relance la recherche. */
+    fun basculerFiltreEnStock(actif: Boolean) {
+        preferencesSaisie.filtreEnStock = actif
+        _filtreEnStock.value = _filtreEnStock.value?.copy(actif = actif)
+        rechercherArticles(derniereRecherche)
     }
 
     fun cloturer() {
@@ -713,7 +787,7 @@ class SaisieViewModel @Inject constructor(
                 // était déjà clôturée, pas qu'il y a eu une panne.
                 _uiState.value = SaisieUiState.Erreur(
                     "Cette session est déjà clôturée. Retrouvez-la dans l'Historique pour " +
-                        "l'exporter ou l'envoyer à Nirgescom."
+                        "l'exporter ou l'envoyer à ${Catalogue.label(session?.catalogue ?: parametres.systemeServeur)}."
                 )
             }
         }

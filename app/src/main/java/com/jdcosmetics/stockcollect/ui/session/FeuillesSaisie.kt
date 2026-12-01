@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -226,6 +227,15 @@ internal fun FeuilleLot(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // Provenance (TASK-33.4) : ces lots sont ceux qu'Odoo avait au téléchargement.
+            enAttente.provenance?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(TagsSaisie.PROVENANCE_LOTS),
+                )
+            }
             OutlinedTextField(
                 value = lot,
                 onValueChange = { lot = it },
@@ -328,6 +338,19 @@ internal fun FeuilleCloture(
                             "correction. Vous pourrez ensuite l'envoyer à ${Catalogue.label(session?.catalogue ?: Catalogue.NIRGESCOM)} ou l'exporter en CSV.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                }
+            }
+            avertissementInventaireComplet(session)?.let { texte ->
+                Surface(
+                    color = StockCollectTheme.couleursStatut.brouillon.conteneur,
+                    contentColor = StockCollectTheme.couleursStatut.brouillon.surConteneur,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.testTag(TagsSaisie.AVERTISSEMENT_COMPLET),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(12.dp)) {
+                        Icon(Icons.Filled.Warning, contentDescription = null)
+                        Text(texte, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }

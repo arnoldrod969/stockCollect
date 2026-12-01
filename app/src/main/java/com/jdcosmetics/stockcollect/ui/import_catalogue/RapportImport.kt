@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.import_catalogue
 
+import com.jdcosmetics.stockcollect.domain.service.StockNirgescom
 import com.jdcosmetics.stockcollect.domain.service.ImportResult
 
 /** Les deux étapes de l'écran d'import, chacune avec son propre état et son propre rapport. */
@@ -81,6 +82,18 @@ data class RapportImport(
                 ecartes = etat.ecartes,
             )
             ImportUiState.Idle, ImportUiState.Loading, is ImportUiState.ConflitsDetectes -> null
+        }
+
+        /**
+         * D'où viennent les articles, lots et stock du catalogue Odoo (TASK-33.4) : « Lu dans Odoo
+         * le 30/11 12:20 · emplacement WH/MAGASIN CENTRAL PF ». `null` sans date de lecture.
+         */
+        fun provenanceCatalogueOdoo(luLe: String?, emplacement: String?): String? {
+            if (luLe.isNullOrBlank()) return null
+            return buildString {
+                append("Lu dans Odoo le ${StockNirgescom.formatDate(luLe)}")
+                emplacement?.takeIf { it.isNotBlank() }?.let { append(" · emplacement $it") }
+            }
         }
 
         private fun titreSucces(etape: EtapeImport, depuisNirgescom: Boolean): String = when (etape) {

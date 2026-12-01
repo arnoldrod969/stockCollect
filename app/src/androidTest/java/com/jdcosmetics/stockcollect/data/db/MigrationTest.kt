@@ -345,8 +345,55 @@ class MigrationTest {
         }
     }
 
+    /**
+     * 6 → 7 (TASK-33.4) : `sessions.mode_inventaire` et `articles_odoo.stock`, nullables. Une
+     * session Odoo d'avant garde tout, sans mode (odoo-api la traitera en partiel) ; un article
+     * Odoo garde ses lots, son stock devient inconnu — jamais 0 — jusqu'au prochain téléchargement.
+     */
     @Test
-    fun migration1vers6_enchainee() {
+    fun migration6vers7_sansModeNiStockInvente() {
+        helper.createDatabase(nomBase, 6).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, statut, lieu, nb_lignes,
+                     uuid_session, statut_sync, nb_tentatives, catalogue, emplacement_id)
+                VALUES (1, 'INVENTAIRE', '2026-11-16T09:00:00', 'BROUILLON', 'WH/STOCK', 0,
+                        '6d0b6a52-4f8e-4a3c-9a35-0d9b8d1f2c11', 'NON_SYNCHRONISEE', 0, 'ODOO', 8)
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO articles_odoo (id_produit_odoo, code_produit, code_barre, nom_produit,
+                                           unite, suivi_lot, prix, date_import)
+                VALUES (4512, 'P01', '6001234567890', 'ARTICLE UN', 'Pièce(s)', 1, 1500.0,
+                        '2026-11-16T08:00:00')
+                """.trimIndent()
+            )
+            db.execSQL("INSERT INTO lots_odoo (id_produit_odoo, nom_lot) VALUES (4512, 'L2026-11')")
+        }
+
+        val db = helper.runMigrationsAndValidate(nomBase, 7, true, MIGRATION_6_7)
+
+        db.query("SELECT emplacement_id, mode_inventaire, catalogue FROM sessions").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(8L, c.getLong(0))
+            assertTrue(c.isNull(1))
+            assertEquals("ODOO", c.getString(2))
+        }
+        db.query("SELECT stock, nom_produit FROM articles_odoo WHERE id_produit_odoo = 4512").use { c ->
+            assertTrue(c.moveToFirst())
+            assertTrue(c.isNull(0))
+            assertEquals("ARTICLE UN", c.getString(1))
+        }
+        db.query("SELECT COUNT(*) FROM lots_odoo").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(1, c.getInt(0))
+        }
+    }
+
+    @Test
+    fun migration1vers7_enchainee() {
         helper.createDatabase(nomBase, 1).use { db ->
             db.execSQL(
                 """
@@ -356,7 +403,7 @@ class MigrationTest {
                 """.trimIndent()
             )
         }
-        val db = helper.runMigrationsAndValidate(nomBase, 6, true, *MIGRATIONS)
+        val db = helper.runMigrationsAndValidate(nomBase, 7, true, *MIGRATIONS)
         db.query("SELECT catalogue FROM sessions WHERE id_session = 1").use { c ->
             assertTrue(c.moveToFirst())
             assertEquals("NIRGESCOM", c.getString(0))

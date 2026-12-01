@@ -93,6 +93,10 @@ object TagsSaisie {
     const val MENU = "saisie_menu"
     const val ABANDONNER = "saisie_abandonner"
     const val CONFIRMER_ABANDON = "saisie_confirmer_abandon"
+    const val FILTRE_EN_STOCK = "saisie_filtre_en_stock"
+    const val TOUT_AFFICHER = "saisie_tout_afficher"
+    const val PROVENANCE_LOTS = "saisie_provenance_lots"
+    const val AVERTISSEMENT_COMPLET = "saisie_avertissement_complet"
 }
 
 /** Durée de la mise en évidence d'une ligne après un ajout (contrat de direction : ~1,2 s). */

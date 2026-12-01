@@ -24,6 +24,18 @@ class PresentationSessionsTest {
     )
 
     @Test
+    fun `mode Odoo - la puce pre-commande n'apparait que s'il en reste une`() {
+        assertEquals(
+            listOf(TypeOperation.INVENTAIRE),
+            PresentationSessions.typesFiltrables(listOf(session(1)), modeOdoo = true),
+        )
+        assertEquals(
+            listOf(TypeOperation.INVENTAIRE, TypeOperation.COMMANDE),
+            PresentationSessions.typesFiltrables(listOf(session(1, TypeOperation.COMMANDE)), modeOdoo = true),
+        )
+    }
+
+    @Test
     fun `les puces Entree et Sortie n'apparaissent que si de telles sessions existent`() {
         assertEquals(
             listOf(TypeOperation.INVENTAIRE, TypeOperation.COMMANDE),

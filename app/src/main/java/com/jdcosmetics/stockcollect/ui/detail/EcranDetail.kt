@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.detail
 
+import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -250,7 +251,7 @@ fun DetailSession(
         modifier = Modifier.nestedScroll(repli.nestedScrollConnection),
         topBar = {
             BandeauEntete(
-                titre = session?.let { TypeOperation.label(it.typeOperation) } ?: "Session",
+                titre = session?.let { libelleSession(it) } ?: "Session",
                 sousTitre = session?.let {
                     "${DateUtils.toDisplay(it.dateHeureDebut)} · ${libelleStatutSession(it.statut)}"
                 },
@@ -379,7 +380,7 @@ private fun EnTetePanneau(session: SessionEntity) {
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                TypeOperation.label(session.typeOperation),
+                libelleSession(session),
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.weight(1f, fill = false).semantics { heading() },
             )
@@ -438,7 +439,7 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
     ) {
         LigneInfo(
-            "Dépôt",
+            if (session.catalogue == Catalogue.ODOO) "Emplacement" else "Dépôt",
             session.lieu?.takeIf { it.isNotBlank() } ?: "Non renseigné (session d'avant le réglage du dépôt)",
         )
         if (PresentationDetail.estCommande(session)) {
@@ -655,10 +656,10 @@ private fun ZoneActions(
                     )
                     Text(
                         if (action == ActionEnvoi.TypeNonAccepte)
-                            "Nirgescom n'accepte que les inventaires et les pré-commandes : cette " +
+                            "${Catalogue.label(session.catalogue)} n'accepte que les inventaires et les pré-commandes : cette " +
                                 "session « ${TypeOperation.label(session.typeOperation)} » se transmet en CSV."
                         else "Collectée avant le réglage du dépôt, cette session ne peut pas aller " +
-                            "chez Nirgescom : elle se transmet en CSV.",
+                            "chez ${Catalogue.label(session.catalogue)} : elle se transmet en CSV.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -692,7 +693,7 @@ private fun ZoneActions(
                         enabled = !envoiEnCours,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(TagsDetail.ETAT_NIRGESCOM),
                     ) {
-                        Text("État côté Nirgescom", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("État côté ${Catalogue.label(session.catalogue)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     boutonExport(Modifier.fillMaxWidth())

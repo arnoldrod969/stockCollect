@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -112,7 +113,7 @@ fun EcranFinSession(
                 titre = "Session clôturée",
                 sousTitre = session?.let { s ->
                     listOfNotNull(
-                        TypeOperation.label(s.typeOperation),
+                        libelleSession(s),
                         if (commande) s.nomClient else s.lieu?.takeIf { it.isNotBlank() },
                     ).joinToString(" · ")
                 },
@@ -237,9 +238,14 @@ private fun CarteNirgescom(
                 !apiConfiguree -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Filled.Info, contentDescription = null)
                     Text(
-                        "La tablette n'est pas encore reliée à Nirgescom : réglez l'adresse du " +
-                            "serveur, la clé d'API et le dépôt dans Réglages. En attendant, " +
-                            "exportez la session en CSV.",
+                        if (session.catalogue == Catalogue.ODOO) {
+                            "La tablette n'est pas connectée à Odoo : connectez-vous avec votre " +
+                                "compte Odoo. En attendant, exportez la session en CSV."
+                        } else {
+                            "La tablette n'est pas encore reliée à Nirgescom : réglez l'adresse du " +
+                                "serveur, la clé d'API et le dépôt dans Réglages. En attendant, " +
+                                "exportez la session en CSV."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -267,7 +273,7 @@ private fun CarteNirgescom(
                     MessageSucces(
                         "Cette session a déjà été envoyée" +
                             (session.dateDerniereTentative?.let { " (le ${DateUtils.toDisplay(it)})" } ?: "") +
-                            ". Un renvoi ne crée pas de doublon : Nirgescom ignore les lignes déjà reçues."
+                            ". Un renvoi ne crée pas de doublon : ${Catalogue.label(session.catalogue)} ignore les lignes déjà reçues."
                     )
                     BoutonRenvoyer(onEnvoyer)
                 }
