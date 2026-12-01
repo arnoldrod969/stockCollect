@@ -1,0 +1,16 @@
+---
+id: TASK-34
+title: 'Inventaire Odoo partage et synchronise : l''app suit l''etat du document Odoo'
+status: To Do
+assignee: []
+created_date: '2026-12-01 03:18'
+labels: []
+dependencies: []
+ordinal: 39000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Decisions utilisateur (01/12) apres la recette de TASK-33 :
+<!-- SECTION:DESCRIPTION:END -->
