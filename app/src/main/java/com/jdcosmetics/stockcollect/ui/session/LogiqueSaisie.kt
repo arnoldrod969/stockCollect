@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.data.db.entity.EtatOdoo
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
 import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
@@ -164,6 +166,34 @@ fun modeSession(typeOperation: String, catalogue: String, demande: String?): Str
  * Rappel à la clôture d'un inventaire complet (TASK-33.4) : ce que la liste ne contient pas
  * passera à 0 dans Odoo. `null` pour tout autre mode : rien à rappeler.
  */
+/**
+ * Ce que dit une ligne d'inventaire partagé sur son envoi (TASK-34.2) : « Pas encore envoyé »,
+ * « Envoyé », ou « Envoyé : 5 » quand la quantité a changé depuis — ce 5 est ce qu'Odoo a reçu.
+ * `null` hors inventaire partagé.
+ */
+fun mentionEnvoi(ligne: LigneCollecteEntity, partage: Boolean): String? {
+    if (!partage) return null
+    val envoyee = ligne.quantiteEnvoyee ?: return "Pas encore envoyé"
+    return if (envoyee == ligne.quantite) "Envoyé" else "Envoyé : ${FormatUtils.formatQuantiteAffichage(envoyee)}"
+}
+
+/**
+ * Le bandeau d'un inventaire partagé : « En cours dans Odoo · 3 à envoyer · Emplacement ». L'état
+ * et le reste à envoyer d'abord : le bandeau tient sur une ligne, et un nom d'emplacement long
+ * (« WH/MAGASIN CENTRAL PF ») les aurait coupés — l'emplacement est aussi dans Détail.
+ */
+fun contextePartage(session: SessionEntity, nonTransmises: Int): String =
+    listOfNotNull(
+        InventairePartage.libelleEtat(session),
+        when {
+            // Fermé dans Odoo : plus rien ne part, ce qui reste n'est plus « à envoyer ».
+            EtatOdoo.estClos(session.etatOdoo) -> if (nonTransmises > 0) "$nonTransmises non transmis" else null
+            nonTransmises > 0 -> "$nonTransmises à envoyer"
+            else -> "tout est envoyé".takeIf { session.inventaireOdooId != null }
+        },
+        session.lieu?.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+
 fun avertissementInventaireComplet(session: SessionEntity?): String? {
     if (session?.modeInventaire != ModeInventaire.COMPLET) return null
     val ou = session.lieu?.takeIf { it.isNotBlank() }?.let { "dans $it " }.orEmpty()

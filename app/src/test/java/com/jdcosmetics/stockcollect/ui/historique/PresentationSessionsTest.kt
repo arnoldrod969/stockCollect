@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.historique
 
+import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
@@ -115,5 +116,36 @@ class PresentationSessionsTest {
         assertEquals("12 lignes", PresentationSessions.pluriel(12, "ligne"))
         assertEquals("Entrée", PresentationSessions.libellePuce(TypeOperation.ENTREE))
         assertEquals("Pré-commande", PresentationSessions.libellePuce(TypeOperation.COMMANDE))
+    }
+
+    // ---- Inventaire Odoo partagé (TASK-34.2) ----
+
+    private fun partage(id: Long, statut: String = StatutSession.BROUILLON, inventaireOdooId: Long? = null) =
+        SessionEntity(
+            idSession = id, typeOperation = TypeOperation.INVENTAIRE, dateHeureDebut = "2026-12-01T09:00:00",
+            statut = statut, lieu = "WH/MAGASIN CENTRAL PF", catalogue = Catalogue.ODOO, emplacementId = 8,
+            inventaireOdooId = inventaireOdooId,
+        )
+
+    @Test
+    fun `inventaire partage - a envoyer s'il reste des comptages non transmis`() {
+        assertTrue(PresentationSessions.estAEnvoyer(partage(1), partagesNonEnvoyes = setOf(1L)))
+        assertFalse(PresentationSessions.estAEnvoyer(partage(1), partagesNonEnvoyes = emptySet()))
+    }
+
+    @Test
+    fun `inventaire partage ferme dans Odoo - plus rien a envoyer`() {
+        val ferme = partage(1, statut = StatutSession.CLOTUREE, inventaireOdooId = 4792)
+        assertFalse(PresentationSessions.estAEnvoyer(ferme, partagesNonEnvoyes = setOf(1L)))
+    }
+
+    @Test
+    fun `filtre a envoyer - partage ouvert avec comptages, cloturee Nirgescom`() {
+        val sessions = listOf(partage(1), partage(2), session(3))
+        assertEquals(
+            listOf(1L, 3L),
+            PresentationSessions.filtrer(sessions, null, aEnvoyerSeulement = true, partagesNonEnvoyes = setOf(1L))
+                .map { it.idSession },
+        )
     }
 }

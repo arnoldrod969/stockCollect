@@ -196,7 +196,22 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+/**
+ * 7 → 8 : inventaire Odoo partagé (TASK-34.2). Le document Odoo rattaché, son état et quand il a
+ * été lu ; par ligne, la quantité reçue au dernier envoi. Tout nullable : aucune session existante
+ * n'est rattachée, aucune ligne n'a été envoyée par cette voie — rien n'est inventé.
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN inventaire_odoo_id INTEGER")
+        db.execSQL("ALTER TABLE sessions ADD COLUMN etat_odoo TEXT")
+        db.execSQL("ALTER TABLE sessions ADD COLUMN etat_odoo_lu_le TEXT")
+        db.execSQL("ALTER TABLE lignes_collecte ADD COLUMN quantite_envoyee REAL")
+    }
+}
+
 /** Toutes les migrations, dans l'ordre. À passer à `Room.databaseBuilder().addMigrations(...)`. */
 val MIGRATIONS = arrayOf(
     MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+    MIGRATION_7_8,
 )

@@ -144,4 +144,35 @@ class LogiqueSaisieTest {
         assertEquals("Pharmacie du Grand Marc…", couperTexte("Pharmacie du Grand Marché Central", 24))
         assertEquals(24, couperTexte("Pharmacie du Grand Marché Central", 24).length)
     }
+
+    // ---- Inventaire Odoo partagé (TASK-34.2) ----
+
+    private fun ligneEnvoi(quantite: Double, envoyee: Double?) = LigneCollecteEntity(
+        idSession = 1, codeProduit = "00104", nomProduitSnap = "ARTICLE", quantite = quantite,
+        dateSaisie = "2026-12-01T09:00:00", idProduitOdoo = 32139, quantiteEnvoyee = envoyee,
+    )
+
+    @Test
+    fun mentionEnvoi_ditCeQueOdooARecu() {
+        assertEquals("Pas encore envoyé", mentionEnvoi(ligneEnvoi(3.0, null), partage = true))
+        assertEquals("Envoyé", mentionEnvoi(ligneEnvoi(3.0, 3.0), partage = true))
+        assertEquals("Envoyé : 2", mentionEnvoi(ligneEnvoi(3.0, 2.0), partage = true))
+        assertEquals("Envoyé : 1,5", mentionEnvoi(ligneEnvoi(3.0, 1.5), partage = true))
+        assertEquals(null, mentionEnvoi(ligneEnvoi(3.0, null), partage = false))
+    }
+
+    @Test
+    fun contextePartage_emplacementEtatEtResteAEnvoyer() {
+        val s = com.jdcosmetics.stockcollect.data.db.entity.SessionEntity(
+            idSession = 1, typeOperation = "INVENTAIRE", dateHeureDebut = "2026-12-01T09:00:00",
+            lieu = "WH/MAGASIN CENTRAL PF", catalogue = "ODOO", emplacementId = 8,
+        )
+        assertEquals("Pas encore envoyé · 2 à envoyer · WH/MAGASIN CENTRAL PF", contextePartage(s, 2))
+        val envoyee = s.copy(inventaireOdooId = 4792, etatOdoo = "EN_COURS")
+        assertEquals("En cours dans Odoo · tout est envoyé · WH/MAGASIN CENTRAL PF", contextePartage(envoyee, 0))
+        // Fermé dans Odoo : ce qui reste n'est plus « à envoyer », il n'a pas été transmis.
+        val annulee = envoyee.copy(etatOdoo = "ANNULE", statut = "CLOTUREE")
+        assertEquals("Annulé dans Odoo · 1 non transmis · WH/MAGASIN CENTRAL PF", contextePartage(annulee, 1))
+        assertEquals("Annulé dans Odoo · WH/MAGASIN CENTRAL PF", contextePartage(annulee, 0))
+    }
 }

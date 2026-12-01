@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.historique
 
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSync
@@ -28,10 +29,16 @@ object PresentationSessions {
      * sinon « à envoyer » pour toujours sans qu'aucun envoi puisse aboutir (SyncService les
      * refuse et renvoie vers l'export CSV). Un brouillon abandonné n'est jamais à envoyer.
      */
-    fun estAEnvoyer(session: SessionEntity): Boolean =
-        (session.statut == StatutSession.CLOTUREE || session.statut == StatutSession.EXPORTEE) &&
-            session.statutSync != StatutSync.SYNCHRONISEE &&
-            estEnvoyable(session)
+    fun estAEnvoyer(session: SessionEntity, partagesNonEnvoyes: Set<Long> = emptySet()): Boolean =
+        if (InventairePartage.concerne(session)) {
+            // Inventaire Odoo partagé (TASK-34.2) : ouvert, avec des comptages pas encore transmis.
+            // Fermé dans Odoo, il n'a plus rien à envoyer.
+            session.statut == StatutSession.BROUILLON && session.idSession in partagesNonEnvoyes
+        } else {
+            (session.statut == StatutSession.CLOTUREE || session.statut == StatutSession.EXPORTEE) &&
+                session.statutSync != StatutSync.SYNCHRONISEE &&
+                estEnvoyable(session)
+        }
 
     /** Le type et le dépôt permettent l'envoi à Nirgescom (indépendamment du statut). */
     fun estEnvoyable(session: SessionEntity): Boolean =
@@ -70,10 +77,11 @@ object PresentationSessions {
         type: String?,
         aEnvoyerSeulement: Boolean,
         abandonneesSeulement: Boolean = false,
+        partagesNonEnvoyes: Set<Long> = emptySet(),
     ): List<SessionEntity> =
         sessions.filter { s ->
             (type == null || s.typeOperation == type) &&
-                (!aEnvoyerSeulement || estAEnvoyer(s)) &&
+                (!aEnvoyerSeulement || estAEnvoyer(s, partagesNonEnvoyes)) &&
                 (!abandonneesSeulement || estAbandonnee(s))
         }
 

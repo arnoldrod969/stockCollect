@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.accueil
 
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
 import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
@@ -25,14 +26,22 @@ object ResumeAccueil {
      * pourront jamais partir (`SyncService` les refuse sans rien tenter) : les compter ici laisserait
      * un « à envoyer » que rien ne peut vider. Elles restent dans Sessions, exportables en CSV.
      */
-    fun estAEnvoyer(session: SessionEntity): Boolean =
-        (session.statut == StatutSession.CLOTUREE || session.statut == StatutSession.EXPORTEE) &&
-            session.statutSync != StatutSync.SYNCHRONISEE &&
-            session.typeOperation in ValidationEnvoi.TYPES_ENVOYABLES &&
-            !session.lieu.isNullOrBlank()
+    fun estAEnvoyer(session: SessionEntity, partagesNonEnvoyes: Set<Long> = emptySet()): Boolean =
+        if (InventairePartage.concerne(session)) {
+            // Inventaire Odoo partagé (TASK-34.2) : ouvert, avec des comptages pas encore transmis.
+            session.statut == StatutSession.BROUILLON && session.idSession in partagesNonEnvoyes
+        } else {
+            (session.statut == StatutSession.CLOTUREE || session.statut == StatutSession.EXPORTEE) &&
+                session.statutSync != StatutSync.SYNCHRONISEE &&
+                session.typeOperation in ValidationEnvoi.TYPES_ENVOYABLES &&
+                !session.lieu.isNullOrBlank()
+        }
 
     /** Les sessions à envoyer, dans l'ordre reçu (la requête trie de la plus ancienne à la plus récente). */
-    fun sessionsAEnvoyer(sessions: List<SessionEntity>): List<SessionEntity> = sessions.filter(::estAEnvoyer)
+    fun sessionsAEnvoyer(
+        sessions: List<SessionEntity>,
+        partagesNonEnvoyes: Set<Long> = emptySet(),
+    ): List<SessionEntity> = sessions.filter { estAEnvoyer(it, partagesNonEnvoyes) }
 
     /** Libellé du chiffre clé du bandeau : « session à envoyer » (0 ou 1), « sessions à envoyer ». */
     fun libelleChiffreCle(nombre: Int): String = if (nombre < 2) "session à envoyer" else "sessions à envoyer"
@@ -64,7 +73,11 @@ object ResumeAccueil {
     fun detailSession(session: SessionEntity): String {
         val numero = session.numDocument?.takeIf { it.isNotBlank() }
         if (numero != null) return numero
-        val statut = if (session.statut == StatutSession.EXPORTEE) "Exportée" else "Clôturée"
+        val statut = when {
+            InventairePartage.concerne(session) -> InventairePartage.libelleEtat(session)
+            session.statut == StatutSession.EXPORTEE -> "Exportée"
+            else -> "Clôturée"
+        }
         return "$statut · ${pluriel(session.nbLignes, "ligne", "lignes")}"
     }
 

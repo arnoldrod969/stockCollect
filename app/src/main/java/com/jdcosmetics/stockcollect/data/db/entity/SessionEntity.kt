@@ -117,8 +117,50 @@ data class SessionEntity(
      * d'avant ce choix : odoo-api la traite alors en partiel, son défaut.
      */
     @ColumnInfo(name = "mode_inventaire")
-    val modeInventaire: String? = null
+    val modeInventaire: String? = null,
+
+    // ---- Inventaire Odoo partagé (ajouté en version 8, TASK-34.2) ----
+
+    /**
+     * L'id du document Odoo (`stock.inventory`) que la session alimente, avec les autres tablettes
+     * de l'emplacement : posé quand la session crée ou rejoint l'inventaire en cours, figé ensuite.
+     * Null pour une session Nirgescom, une session Odoo d'avant le partage, ou un inventaire
+     * partagé pas encore rattaché.
+     */
+    @ColumnInfo(name = "inventaire_odoo_id")
+    val inventaireOdooId: Long? = null,
+
+    /**
+     * L'état du document Odoo tel que lu la dernière fois ([EtatOdoo]) : c'est lui, et non la
+     * tablette, qui dit si l'inventaire est fini. Null tant qu'il n'a jamais été lu.
+     */
+    @ColumnInfo(name = "etat_odoo")
+    val etatOdoo: String? = null,
+
+    /** Quand [etatOdoo] a été lu (heure de la tablette) : dit l'âge de ce qu'on affiche. */
+    @ColumnInfo(name = "etat_odoo_lu_le")
+    val etatOdooLuLe: String? = null
 )
+
+/**
+ * État d'un document d'inventaire Odoo, tel qu'odoo-api le rend (TASK-34) : `EN_COURS` (brouillon
+ * ou démarré dans Odoo), `VALIDE` (validé : le stock a bougé), `ANNULE` (annulé ou supprimé).
+ */
+object EtatOdoo {
+    const val EN_COURS = "EN_COURS"
+    const val VALIDE = "VALIDE"
+    const val ANNULE = "ANNULE"
+
+    fun label(etat: String?): String? = when (etat) {
+        EN_COURS -> "En cours dans Odoo"
+        VALIDE -> "Validé dans Odoo"
+        ANNULE -> "Annulé dans Odoo"
+        else -> null
+    }
+
+    /** Un document validé ou annulé ne reçoit plus de comptage. */
+    fun estClos(etat: String?): Boolean = etat == VALIDE || etat == ANNULE
+}
 
 /**
  * Inventaire Odoo partiel ou complet (TASK-33.4), tel qu'odoo-api l'attend dans `mode`.

@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
@@ -73,6 +75,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
 import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
 import com.jdcosmetics.stockcollect.ui.composants.ChampRecherche
@@ -115,6 +118,7 @@ fun EcranSaisie(
     onCloturee: (idSession: Long) -> Unit,
     cameraDisponible: Boolean = true,
     onAbandonnee: () -> Unit = {},
+    onFermeeDansOdoo: (idSession: Long) -> Unit = onCloturee,
 ) {
     val session by vm.sessionCourante.observeAsState()
     val lignes by vm.lignes.observeAsState(emptyList())
@@ -126,6 +130,8 @@ fun EcranSaisie(
     val aLot by vm.articleALot.observeAsState()
     val ajoutRefuse by vm.ajoutRefuse.observeAsState()
     val etat by vm.uiState.observeAsState(SaisieUiState.Idle)
+    val envoiPartage by vm.envoiPartage.observeAsState()
+    val refusLigne by vm.refusLigne.observeAsState()
 
     val retourScan = rememberRetourScan()
     val snackbar = remember { SnackbarHostState() }
@@ -167,6 +173,11 @@ fun EcranSaisie(
 
     val sessionCourante = session?.takeIf { it.idSession == idSession }
     val commande = sessionCourante?.typeOperation == TypeOperation.COMMANDE
+    // Inventaire Odoo partagé (TASK-34.2) : pas de clôture, « Envoyer » se répète, l'état est
+    // celui du document Odoo.
+    val partage = sessionCourante?.let(InventairePartage::concerne) == true
+    val nonTransmises = if (partage) InventairePartage.nombreNonTransmises(lignes) else 0
+    val abandonnable = sessionCourante?.let { InventairePartage.abandonnable(it, lignes) } ?: true
 
     fun partirVersFin() {
         if (parti) return
@@ -180,13 +191,25 @@ fun EcranSaisie(
         onAbandonnee()
     }
 
+    fun partirVersDetail() {
+        if (parti) return
+        parti = true
+        onFermeeDansOdoo(idSession)
+    }
+
     // Une session déjà clôturée ne se saisit plus : direction la fin de clôture. Un brouillon
     // abandonné (ouvert par un lien périmé) ne mène pas à la fin de clôture, mais à l'Accueil.
-    LaunchedEffect(sessionCourante?.statut) {
+    // Un inventaire partagé fermé dans Odoo va au Détail — après le dialogue qui le dit, si c'est
+    // un envoi ou une relecture d'ici qui l'a appris.
+    LaunchedEffect(sessionCourante?.statut, envoiPartage) {
         when (sessionCourante?.statut) {
             null, StatutSession.BROUILLON -> Unit
             StatutSession.ABANDONNEE -> partirVersAccueil()
-            else -> partirVersFin()
+            else -> when {
+                !partage -> partirVersFin()
+                envoiPartage is EnvoiPartage.Clos || envoiPartage is EnvoiPartage.EnCours -> Unit
+                else -> partirVersDetail()
+            }
         }
     }
 
@@ -288,11 +311,29 @@ fun EcranSaisie(
         topBar = {
             BandeauEntete(
                 titre = sessionCourante?.let { libelleSession(it) } ?: "Saisie",
-                sousTitre = sessionCourante?.let(::contexteSession),
-                sousTitreLignes = 1,
+                sousTitre = sessionCourante?.let { if (partage) contextePartage(it, nonTransmises) else contexteSession(it) },
+                sousTitreLignes = if (partage) 2 else 1, // état + reste à envoyer + emplacement
                 onRetour = onRetour,
                 actions = {
-                    TextButton(
+                    if (partage) {
+                        val enCours = envoiPartage is EnvoiPartage.EnCours
+                        TextButton(
+                            onClick = {
+                                focus.clearFocus()
+                                focusSurRacine()
+                                vm.envoyerPartage()
+                            },
+                            enabled = sessionCourante?.statut == StatutSession.BROUILLON && !enCours,
+                            colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag(TagsSaisie.ENVOYER),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text(if (enCours) "Envoi…" else "Envoyer")
+                        }
+                    } else TextButton(
                         onClick = {
                             // Une quantité tapée sans « Entrée » s'écrit à la perte du focus.
                             focus.clearFocus()
@@ -310,7 +351,7 @@ fun EcranSaisie(
                         Text("Clôturer")
                     }
                     // Abandonner reste caché derrière le menu : c'est l'exception, pas l'acte suivant.
-                    Box {
+                    if (!partage || abandonnable || sessionCourante?.inventaireOdooId != null) Box {
                         IconButton(
                             onClick = { menuOuvert = true },
                             enabled = sessionCourante?.statut == StatutSession.BROUILLON,
@@ -319,7 +360,20 @@ fun EcranSaisie(
                             Icon(Icons.Filled.MoreVert, contentDescription = "Plus d'actions")
                         }
                         DropdownMenu(expanded = menuOuvert, onDismissRequest = { menuOuvert = false }) {
-                            DropdownMenuItem(
+                            if (partage && sessionCourante?.inventaireOdooId != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Rafraîchir l'état Odoo") },
+                                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                                    onClick = {
+                                        menuOuvert = false
+                                        vm.rafraichirEtatOdoo()
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag(TagsSaisie.RAFRAICHIR),
+                                )
+                            }
+                            if (abandonnable) DropdownMenuItem(
                                 text = { Text("Abandonner le brouillon") },
                                 leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                                 onClick = {
@@ -355,7 +409,8 @@ fun EcranSaisie(
         // Caméra en pause derrière toute feuille ou tout dialogue : un code lu à travers ne doit
         // rien compter que le magasinier ne voie.
         val cameraActive = aQuantifier == null && aLot == null && !feuilleCloture && ajoutRefuse == null && !sessionVide &&
-            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert
+            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert && refusLigne == null &&
+            (envoiPartage == null || envoiPartage is EnvoiPartage.EnCours)
 
         val panneauScan: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -394,6 +449,7 @@ fun EcranSaisie(
                 dateStock = dateStock,
                 evidence = evidence,
                 commande = commande,
+                partage = partage,
                 listState = listState,
                 onQuantite = { ligne, q -> vm.mettreAJourQuantite(ligne, q) },
                 onSupprimer = { ligne ->
@@ -482,6 +538,53 @@ fun EcranSaisie(
         )
     }
 
+    refusLigne?.let { message ->
+        AlertDialog(
+            onDismissRequest = vm::refusLigneTraite,
+            title = { Text("Article non retiré") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = vm::refusLigneTraite) { Text("Fermer") } },
+        )
+    }
+
+    // Envoi ou relecture d'un inventaire partagé : un succès simple passe par la Snackbar (on
+    // renvoie souvent), le reste — articles non reconnus, échec, document fermé — par un dialogue.
+    LaunchedEffect(envoiPartage) {
+        val r = envoiPartage
+        if (r is EnvoiPartage.Reussi && !r.message.contains("\n\n")) {
+            montrerSnackbar(r.message, null) {}
+            vm.envoiPartageTraite()
+        }
+    }
+    when (val r = envoiPartage) {
+        is EnvoiPartage.Reussi -> if (r.message.contains("\n\n")) {
+            AlertDialog(
+                onDismissRequest = vm::envoiPartageTraite,
+                title = { Text("Comptages envoyés") },
+                text = { Text(r.message) },
+                confirmButton = { TextButton(onClick = vm::envoiPartageTraite) { Text("Fermer") } },
+            )
+        }
+        is EnvoiPartage.Echec -> AlertDialog(
+            onDismissRequest = vm::envoiPartageTraite,
+            title = { Text("L'envoi n'a pas eu lieu") },
+            text = { Text(r.message) },
+            confirmButton = { TextButton(onClick = vm::envoiPartageTraite) { Text("Fermer") } },
+        )
+        is EnvoiPartage.Clos -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Inventaire fermé dans Odoo") },
+            text = { Text(r.message) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.envoiPartageTraite()
+                    partirVersDetail()
+                }) { Text("Voir la session") }
+            },
+        )
+        else -> Unit
+    }
+
     ajoutRefuse?.let { message ->
         AlertDialog(
             onDismissRequest = vm::resetAjoutRefuse,
@@ -559,6 +662,7 @@ private fun ListeLignes(
     dateStock: String?,
     evidence: Triple<String, String, Long>?,
     commande: Boolean,
+    partage: Boolean,
     listState: LazyListState,
     onQuantite: (LigneCollecteEntity, Double) -> Unit,
     onSupprimer: (LigneCollecteEntity) -> Unit,
@@ -593,7 +697,7 @@ private fun ListeLignes(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
             )
         }
-        LignesAnimees(lignes, stock, evidence, reduites, listState, onQuantite, onSupprimer, Modifier.weight(1f))
+        LignesAnimees(lignes, stock, evidence, reduites, partage, listState, onQuantite, onSupprimer, Modifier.weight(1f))
     }
 }
 
@@ -603,6 +707,7 @@ private fun LignesAnimees(
     stock: Map<String, String>,
     evidence: Triple<String, String, Long>?,
     reduites: Boolean,
+    partage: Boolean,
     listState: LazyListState,
     onQuantite: (LigneCollecteEntity, Double) -> Unit,
     onSupprimer: (LigneCollecteEntity) -> Unit,
@@ -626,13 +731,21 @@ private fun LignesAnimees(
                         fadeOutSpec = tween(MouvementStockCollect.FONDU_COURT_MS),
                     ),
             ) {
-                LigneSaisieBalayable(
-                    ligne = ligne,
-                    libelleStock = if (ligne.idProduitOdoo == null) stock[ligne.codeProduit] else null,
-                    ajoutAffiche = evidence?.takeIf { misEnEvidence }?.second,
-                    onQuantite = { q -> onQuantite(ligne, q) },
-                    onSupprimer = { onSupprimer(ligne) },
-                )
+                val libelleStock = if (ligne.idProduitOdoo == null) stock[ligne.codeProduit] else null
+                val ajoutAffiche = evidence?.takeIf { misEnEvidence }?.second
+                val mention = mentionEnvoi(ligne, partage)
+                if (partage && !InventairePartage.retirable(ligne)) {
+                    LigneSaisieEnvoyee(ligne, libelleStock, ajoutAffiche, { q -> onQuantite(ligne, q) }, mention)
+                } else {
+                    LigneSaisieBalayable(
+                        ligne = ligne,
+                        libelleStock = libelleStock,
+                        ajoutAffiche = ajoutAffiche,
+                        onQuantite = { q -> onQuantite(ligne, q) },
+                        onSupprimer = { onSupprimer(ligne) },
+                        mentionEnvoi = mention,
+                    )
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }

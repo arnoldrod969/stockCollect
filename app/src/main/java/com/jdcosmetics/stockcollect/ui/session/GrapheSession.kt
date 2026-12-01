@@ -53,6 +53,11 @@ fun NavGraphBuilder.grapheSession(nav: NavHostController) {
                     }
                 },
                 onAbandonnee = { nav.revenirAccueil() },
+                onFermeeDansOdoo = { id ->
+                    nav.navigate(Routes.detail(id)) {
+                        popUpTo(Routes.SAISIE) { inclusive = true }
+                    }
+                },
             )
         }
         composable(Routes.FIN_SESSION, arguments = argumentIdSession) { entree ->

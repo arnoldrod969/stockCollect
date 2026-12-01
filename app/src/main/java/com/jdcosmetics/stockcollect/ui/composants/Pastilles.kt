@@ -1,5 +1,8 @@
 package com.jdcosmetics.stockcollect.ui.composants
 
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
+import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
+import com.jdcosmetics.stockcollect.data.db.entity.EtatOdoo
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -68,6 +71,34 @@ fun PastilleStatut(statut: String, modifier: Modifier = Modifier) {
         modifier = modifier,
     )
 }
+
+/**
+ * La pastille d'une session : son statut, sauf pour un inventaire Odoo partagé (TASK-34.2), dont
+ * l'état est celui du document Odoo — « En cours dans Odoo » (ambre, comme un brouillon : on y
+ * compte encore), « Validé dans Odoo » (vert : c'est arrivé), « Annulé dans Odoo » (gris).
+ */
+@Composable
+fun PastilleSession(session: SessionEntity, modifier: Modifier = Modifier) {
+    if (!InventairePartage.concerne(session)) {
+        PastilleStatut(session.statut, modifier)
+        return
+    }
+    val couleurs = StockCollectTheme.couleursStatut
+    Pastille(
+        libelle = libelleStatut(session),
+        couleur = when (session.etatOdoo) {
+            EtatOdoo.VALIDE -> couleurs.synchronisee
+            EtatOdoo.ANNULE -> couleurs.pourStatutSession(StatutSession.ABANDONNEE)
+            else -> couleurs.pourStatutSession(StatutSession.BROUILLON)
+        },
+        modifier = modifier,
+    )
+}
+
+/** Le libellé de statut d'une session, l'état Odoo pour un inventaire partagé. */
+fun libelleStatut(session: SessionEntity): String =
+    if (InventairePartage.concerne(session)) InventairePartage.libelleEtat(session)
+    else libelleStatutSession(session.statut)
 
 /**
  * Statut d'envoi à Nirgescom (`StatutSync.*`), colonne distincte du statut de session : une

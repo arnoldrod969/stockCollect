@@ -948,57 +948,13 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         null
     }
 
-    /**
-     * L'en-tête d'authentification : le jeton du compte Odoo connecté (`Authorization: Bearer`),
-     * sinon la clé d'API, comme avant la connexion par compte.
-     */
-    private fun HttpURLConnection.authentifier() {
-        val jeton = parametres.jetonActif
-        if (jeton != null) {
-            setRequestProperty(EN_TETE_JETON, PREFIXE_JETON + jeton)
-        } else {
-            setRequestProperty(EN_TETE_CLE, parametres.cleApi)
-        }
-    }
+    private fun HttpURLConnection.authentifier() = authentifierAupres(parametres)
 
-    /**
-     * Un `401` sur une requête faite avec le jeton veut dire qu'il a expiré ou été révoqué : la
-     * tablette l'oublie, et la racine de l'interface redemande la connexion. Les sessions, elles,
-     * restent sur la tablette.
-     */
-    private fun signalerRefus(code: Int) {
-        if (code == HttpURLConnection.HTTP_UNAUTHORIZED && parametres.jetonActif != null) {
-            parametres.oublierJeton(expiree = true)
-        }
-    }
+    private fun signalerRefus(code: Int) = signalerRefusJeton(parametres, code)
 
-    /** Les erreurs (≥ 400) arrivent par `errorStream`, pas par `inputStream`. */
-    private fun lireCorps(connexion: HttpURLConnection, code: Int): String =
-        if (code < HttpURLConnection.HTTP_BAD_REQUEST) {
-            connexion.inputStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        } else {
-            connexion.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        }
+    private fun lireCorps(connexion: HttpURLConnection, code: Int): String = lireCorpsApi(connexion, code)
 
-    /**
-     * Décode `{"detail": ...}` (SPEC §4) : chaîne, ou liste de `{champ, message}` en `422`.
-     * `null` pour un corps vide, non JSON ou sans `detail` exploitable ; `message` et `erreur`
-     * sont gardés en repli pour un intermédiaire (proxy) qui répondrait autrement.
-     */
-    private fun lireDetail(corps: String): DetailApi? = runCatching {
-        val objet = JSONObject(corps)
-        objet.optJSONArray("detail")?.let { tableau ->
-            return@runCatching DetailApi.Champs(
-                (0 until tableau.length()).map { i ->
-                    val e = tableau.optJSONObject(i)
-                    ErreurChamp(e?.optString("champ").orEmpty(), e?.optString("message").orEmpty())
-                }
-            )
-        }
-        listOf("detail", "message", "erreur")
-            .firstNotNullOfOrNull { cle -> objet.optString(cle).takeIf { it.isNotBlank() } }
-            ?.let { DetailApi.Texte(it) }
-    }.getOrNull()
+    private fun lireDetail(corps: String): DetailApi? = lireDetailApi(corps)
 
     private companion object {
         /** Pas de numéro de version dans l'URL, et c'est délibéré côté API (SPEC §4). */
@@ -1007,12 +963,9 @@ class NirgescomClient @Inject constructor(private val parametres: ParametresSync
         const val CHEMIN_DOCUMENTS = "/api/documents"
         const val CHEMIN_CATALOGUE = "/api/catalog"
         const val CHEMIN_CODES_BARRES = "/api/codes-barres"
-        const val EN_TETE_CLE = "X-Api-Key"
         const val CHEMIN_CONNEXION = "/api/connexion"
         const val CHEMIN_DECONNEXION = "/api/deconnexion"
         const val CHEMIN_ENTREPOTS = "/api/entrepots"
-        const val EN_TETE_JETON = "Authorization"
-        const val PREFIXE_JETON = "Bearer "
 
         /** Connexion : Odoo vérifie le mot de passe, odoo-api relit le compte et ses entrepôts. */
         const val DELAI_CONNEXION_MS = 30_000

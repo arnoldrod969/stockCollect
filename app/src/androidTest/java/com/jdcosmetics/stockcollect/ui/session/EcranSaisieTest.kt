@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.domain.service.SyncService
+import com.jdcosmetics.stockcollect.data.remote.InventairesOdooClient
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -76,6 +78,10 @@ class EcranSaisieTest {
                             repository, parametres, stockService,
                             BarcodeScanService(db.articleDao(), db.artCodebarreDao()),
                             PreferencesSaisie(context),
+                            SyncService(
+                                db.sessionDao(), db.ligneCollecteDao(), NirgescomClient(parametres), parametres,
+                                InventairesOdooClient(parametres),
+                            ),
                         )
                     }
                 },

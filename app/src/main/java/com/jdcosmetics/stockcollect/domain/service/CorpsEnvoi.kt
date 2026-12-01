@@ -45,20 +45,7 @@ object CorpsEnvoi {
             // Les valeurs figées à la création, jamais recalculées : le client a reçu ce numéro.
             "num_document" to if (commande) session.numDocument else null,
             "nom_client" to if (commande) session.nomClient else null,
-            "lignes" to lignes.map { ligne ->
-                linkedMapOf<String, Any?>(
-                    "code_barre" to ligne.codeBarreScanne,
-                    "code_produit" to ligne.codeProduit,
-                    "nom_produit" to ligne.nomProduitSnap,
-                    "quantite" to ligne.quantite,
-                    "prix_vente" to if (commande) ligne.prixVenteSnap else null
-                ).apply {
-                    // Ligne Odoo seulement (TASK-32) : une ligne Nirgescom garde son corps à
-                    // l'octet près, sans ces clés, que nirgescom-api ne connaît pas.
-                    ligne.idProduitOdoo?.let { put("id_produit_odoo", it) }
-                    ligne.lot?.let { put("lot", it) }
-                }
-            }
+            "lignes" to lignes.map { ligne(it, commande) }
         ).apply {
             // Session Odoo comptée avec un compte Odoo (TASK-33.2) : l'emplacement choisi alors.
             // Absent d'une session Nirgescom, dont le corps ne change pas.
@@ -68,6 +55,24 @@ object CorpsEnvoi {
             session.modeInventaire?.let { put("mode", it) }
         }
     }
+
+    /**
+     * Une ligne, au format de `POST /documents` — que reprend aussi l'envoi d'un inventaire
+     * partagé (`PUT /inventaires/<id>/sessions/<uuid>`, TASK-34.2).
+     */
+    fun ligne(ligne: LigneCollecteEntity, commande: Boolean = false): Map<String, Any?> =
+        linkedMapOf<String, Any?>(
+            "code_barre" to ligne.codeBarreScanne,
+            "code_produit" to ligne.codeProduit,
+            "nom_produit" to ligne.nomProduitSnap,
+            "quantite" to ligne.quantite,
+            "prix_vente" to if (commande) ligne.prixVenteSnap else null
+        ).apply {
+            // Ligne Odoo seulement (TASK-32) : une ligne Nirgescom garde son corps à
+            // l'octet près, sans ces clés, que nirgescom-api ne connaît pas.
+            ligne.idProduitOdoo?.let { put("id_produit_odoo", it) }
+            ligne.lot?.let { put("lot", it) }
+        }
 
     /**
      * `put(String, null)` retirerait la clé ; `JSONObject.NULL` écrit bien `null`, ce que la

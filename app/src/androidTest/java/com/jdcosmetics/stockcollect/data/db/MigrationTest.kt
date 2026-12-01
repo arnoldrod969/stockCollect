@@ -392,6 +392,72 @@ class MigrationTest {
         }
     }
 
+    /**
+     * 7 → 8 (TASK-34.2) : un brouillon Odoo et ses lignes passent tels quels, sans document Odoo
+     * rattaché ni état inventé ; aucune ligne n'est réputée envoyée (toutes restent retirables).
+     */
+    @Test
+    fun migration7vers8_rienNEstRattacheNiEnvoye() {
+        helper.createDatabase(nomBase, 7).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, statut, lieu, nb_lignes,
+                     uuid_session, statut_sync, nb_tentatives, catalogue, emplacement_id, mode_inventaire)
+                VALUES (1, 'INVENTAIRE', '2026-12-01T09:00:00', 'BROUILLON', 'WH/MAGASIN CENTRAL PF', 1,
+                        '6d0b6a52-4f8e-4a3c-9a35-0d9b8d1f2c11', 'NON_SYNCHRONISEE', 0, 'ODOO', 8, 'COMPLET')
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                INSERT INTO lignes_collecte
+                    (id_ligne, id_session, code_produit, nom_produit_snap, quantite, date_saisie,
+                     id_produit_odoo, lot)
+                VALUES (7, 1, '00104', 'ARTICLE', 3.0, '2026-12-01T09:05:00', 32139, '001')
+                """.trimIndent()
+            )
+        }
+
+        val db = helper.runMigrationsAndValidate(nomBase, 8, true, MIGRATION_7_8)
+
+        db.query(
+            "SELECT inventaire_odoo_id, etat_odoo, etat_odoo_lu_le, mode_inventaire, statut FROM sessions"
+        ).use { c ->
+            assertTrue(c.moveToFirst())
+            assertTrue(c.isNull(0))
+            assertTrue(c.isNull(1))
+            assertTrue(c.isNull(2))
+            assertEquals("COMPLET", c.getString(3))
+            assertEquals("BROUILLON", c.getString(4))
+        }
+        db.query("SELECT id_ligne, quantite, quantite_envoyee, lot FROM lignes_collecte").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(7L, c.getLong(0))
+            assertEquals(3.0, c.getDouble(1), 0.0)
+            assertTrue(c.isNull(2))
+            assertEquals("001", c.getString(3))
+        }
+    }
+
+    @Test
+    fun migration1vers8_enchainee() {
+        helper.createDatabase(nomBase, 1).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO sessions
+                    (id_session, type_operation, date_heure_debut, statut, lieu, nb_lignes)
+                VALUES (1, 'INVENTAIRE', '2026-01-10T09:00:00', 'CLOTUREE', 'DEPOT A', 0)
+                """.trimIndent()
+            )
+        }
+        val db = helper.runMigrationsAndValidate(nomBase, 8, true, *MIGRATIONS)
+        db.query("SELECT catalogue, inventaire_odoo_id FROM sessions WHERE id_session = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals("NIRGESCOM", c.getString(0))
+            assertTrue(c.isNull(1))
+        }
+    }
+
     @Test
     fun migration1vers7_enchainee() {
         helper.createDatabase(nomBase, 1).use { db ->

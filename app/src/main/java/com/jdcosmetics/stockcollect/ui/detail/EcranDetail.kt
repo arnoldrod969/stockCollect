@@ -1,5 +1,9 @@
 package com.jdcosmetics.stockcollect.ui.detail
 
+import com.jdcosmetics.stockcollect.ui.composants.libelleStatut
+import com.jdcosmetics.stockcollect.ui.composants.PastilleSession
+import com.jdcosmetics.stockcollect.ui.session.mentionEnvoi
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
 import com.jdcosmetics.stockcollect.data.db.entity.libelleSession
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import android.net.Uri
@@ -108,6 +112,7 @@ object TagsDetail {
     const val ETAT_NIRGESCOM = "detail_etat_nirgescom"
     const val MESSAGE = "detail_message"
     const val ABANDON = "detail_abandon"
+    const val INVENTAIRE_FERME = "detail_inventaire_ferme"
 }
 
 /**
@@ -253,7 +258,7 @@ fun DetailSession(
             BandeauEntete(
                 titre = session?.let { libelleSession(it) } ?: "Session",
                 sousTitre = session?.let {
-                    "${DateUtils.toDisplay(it.dateHeureDebut)} · ${libelleStatutSession(it.statut)}"
+                    "${DateUtils.toDisplay(it.dateHeureDebut)} · ${libelleStatut(it)}"
                 },
                 onRetour = onRetour,
                 chiffreCle = if (session != null && session.statut != StatutSession.BROUILLON) {
@@ -320,10 +325,16 @@ private fun CorpsEtActions(
                 CircularProgressIndicator()
             }
             session.statut == StatutSession.BROUILLON -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                val partage = InventairePartage.concerne(session)
                 EtatVide(
                     icone = Icons.Filled.Edit,
-                    titre = "Session en cours",
-                    message = "Ce brouillon n'est pas clôturé : il se poursuit dans la saisie.",
+                    titre = if (partage) "Inventaire en cours" else "Session en cours",
+                    message = if (partage) {
+                        "${InventairePartage.libelleEtat(session)} : l'inventaire se poursuit dans la " +
+                            "saisie, d'où vous envoyez vos comptages autant de fois que nécessaire."
+                    } else {
+                        "Ce brouillon n'est pas clôturé : il se poursuit dans la saisie."
+                    },
                     action = { Button(onClick = onReprendreSaisie) { Text("Reprendre la saisie") } },
                     modifier = Modifier.align(Alignment.Center),
                 )
@@ -367,6 +378,7 @@ private fun CorpsEtActions(
                     onExporter = onExporter,
                     onFermerErreurExport = onFermerErreurExport,
                     insets = insetsActions,
+                    nonTransmises = InventairePartage.nombreNonTransmises(etat.lignes),
                 )
             }
         }
@@ -384,7 +396,7 @@ private fun EnTetePanneau(session: SessionEntity) {
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.weight(1f, fill = false).semantics { heading() },
             )
-            PastilleStatut(session.statut)
+            PastilleSession(session)
         }
         Text(
             DateUtils.toDisplay(session.dateHeureDebut),
@@ -425,8 +437,9 @@ private fun ListeDetail(
                 )
             }
         }
+        val partage = InventairePartage.concerne(session)
         items(lignes, key = { it.idLigne }) { ligne ->
-            LigneDetail(ligne, commande)
+            LigneDetail(ligne, commande, mentionEnvoi(ligne, partage))
             HorizontalDivider(Modifier.padding(start = 16.dp))
         }
     }
@@ -459,7 +472,10 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
             )
         }
         HorizontalDivider(Modifier.padding(vertical = 6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (InventairePartage.concerne(session)) {
+            // Inventaire partagé : l'état du document Odoo, aligné comme les autres informations.
+            LigneInfo(Catalogue.label(session.catalogue), InventairePartage.libelleEtat(session))
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 Catalogue.label(session.catalogue),
                 style = MaterialTheme.typography.bodyMedium,
@@ -474,6 +490,13 @@ private fun BlocInfos(session: SessionEntity, lignes: List<LigneCollecteEntity>)
             } else {
                 Text("Ne s'envoie pas", style = MaterialTheme.typography.bodyLarge)
             }
+        }
+        if (InventairePartage.concerne(session)) {
+            val nonTransmises = InventairePartage.nombreNonTransmises(lignes)
+            if (nonTransmises > 0) {
+                LigneInfo("Non transmis", pluriel(nonTransmises, "comptage"), chiffres = true)
+            }
+            session.etatOdooLuLe?.let { LigneInfo("État lu le", DateUtils.toDisplay(it), chiffres = true) }
         }
         session.dateDerniereTentative?.let { date ->
             LigneInfo(
@@ -516,12 +539,14 @@ private fun LigneInfo(
 }
 
 @Composable
-private fun LigneDetail(ligne: LigneCollecteEntity, commande: Boolean) {
+private fun LigneDetail(ligne: LigneCollecteEntity, commande: Boolean, mentionEnvoi: String? = null) {
     val sousTitre = buildString {
         append(ligne.codeProduit)
+        ligne.lot?.let { append(" · lot $it") }
         append(" · ")
         append(ligne.codeBarreScanne ?: "ajouté par recherche")
         if (commande) ligne.prixVenteSnap?.let { append(" · ${FormatUtils.formatPrix(it)} l'unité") }
+        mentionEnvoi?.let { append(" · $it") }
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -576,6 +601,7 @@ private fun ZoneActions(
     onExporter: () -> Unit,
     onFermerErreurExport: () -> Unit,
     insets: WindowInsets,
+    nonTransmises: Int = 0,
 ) {
     val action = PresentationDetail.actionEnvoi(session)
     val envoiEnCours = syncState is SyncUiState.Loading
@@ -644,6 +670,22 @@ private fun ZoneActions(
                         Button(onClick = onEnvoyer, enabled = !envoiEnCours, modifier = modif) { contenu() }
                     }
                 }
+                ActionEnvoi.InventaireFerme -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(vertical = 4.dp).testTag(TagsDetail.INVENTAIRE_FERME),
+                ) {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        PresentationDetail.messageInventaireFerme(session, nonTransmises),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 ActionEnvoi.TypeNonAccepte, ActionEnvoi.SansDepot -> Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(vertical = 4.dp),
@@ -680,7 +722,7 @@ private fun ZoneActions(
                     val modif = m.heightIn(min = 48.dp).testTag(TagsDetail.EXPORTER)
                     val actif = PresentationDetail.peutExporter(session) && !exportEnCours
                     // Sans envoi possible, l'export devient l'action principale de l'écran.
-                    if (action == ActionEnvoi.TypeNonAccepte || action == ActionEnvoi.SansDepot) {
+                    if (action == ActionEnvoi.TypeNonAccepte || action == ActionEnvoi.SansDepot || action == ActionEnvoi.InventaireFerme) {
                         Button(onClick = onExporter, enabled = actif, modifier = modif) { contenu() }
                     } else {
                         OutlinedButton(onClick = onExporter, enabled = actif, modifier = modif) { contenu() }

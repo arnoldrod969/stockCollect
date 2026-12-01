@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.accueil
 
+import kotlinx.coroutines.flow.combine
 import com.jdcosmetics.stockcollect.data.db.dao.ArticleOdooDao
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
 import androidx.lifecycle.ViewModel
@@ -97,8 +98,16 @@ class AccueilViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            sessionDao.observerSessionsNonEnvoyees().collect { sessions ->
-                _etat.update { it.copy(aEnvoyer = ResumeAccueil.sessionsAEnvoyer(sessions)) }
+            // Clôturées non envoyées, plus les inventaires Odoo partagés ouverts (TASK-34.2) qui ont
+            // des comptages pas encore transmis.
+            combine(
+                sessionDao.observerSessionsNonEnvoyees(),
+                sessionDao.observerInventairesPartagesOuverts(),
+                ligneDao.observerSessionsAvecComptagesNonEnvoyes(),
+            ) { cloturees, partages, nonEnvoyes ->
+                ResumeAccueil.sessionsAEnvoyer(partages + cloturees, nonEnvoyes.toSet())
+            }.collect { aEnvoyer ->
+                _etat.update { it.copy(aEnvoyer = aEnvoyer) }
             }
         }
         // Relu aussi quand la porte de connexion Odoo se ferme (TASK-33.2) : l'emplacement et

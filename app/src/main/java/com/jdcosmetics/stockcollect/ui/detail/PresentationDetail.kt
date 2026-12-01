@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.ui.detail
 
+import com.jdcosmetics.stockcollect.data.db.entity.EtatOdoo
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
@@ -35,6 +37,8 @@ object PresentationDetail {
      *   que d'offrir un bouton qui échouerait à coup sûr.
      */
     fun actionEnvoi(session: SessionEntity): ActionEnvoi = when {
+        // Inventaire partagé fermé dans Odoo (TASK-34.2) : le document ne reçoit plus rien.
+        estInventaireFerme(session) -> ActionEnvoi.InventaireFerme
         session.typeOperation !in ValidationEnvoi.TYPES_ENVOYABLES -> ActionEnvoi.TypeNonAccepte
         session.lieu.isNullOrBlank() -> ActionEnvoi.SansDepot
         session.statutSync == StatutSync.SYNCHRONISEE -> ActionEnvoi.Renvoyer
@@ -43,7 +47,18 @@ object PresentationDetail {
 
     /** « État côté Nirgescom » n'a de sens qu'une fois la session arrivée. */
     fun peutConsulterEtat(session: SessionEntity): Boolean =
-        session.statutSync == StatutSync.SYNCHRONISEE && !session.uuidSession.isNullOrBlank()
+        !InventairePartage.concerne(session) &&
+            session.statutSync == StatutSync.SYNCHRONISEE && !session.uuidSession.isNullOrBlank()
+
+    /** Inventaire Odoo partagé que le document Odoo a fermé (validé ou annulé) : lecture seule. */
+    fun estInventaireFerme(session: SessionEntity): Boolean =
+        InventairePartage.concerne(session) && session.statut != StatutSession.BROUILLON
+
+    /** Ce que dit le bloc d'actions d'un inventaire partagé fermé, comptages non transmis compris. */
+    fun messageInventaireFerme(session: SessionEntity, nonTransmises: Int): String {
+        val etat = session.etatOdoo ?: EtatOdoo.VALIDE
+        return InventairePartage.messageClos(etat, nonTransmises)
+    }
 
     /** L'export CSV : toute session clôturée ou exportée, y compris ENTREE / SORTIE. */
     fun peutExporter(session: SessionEntity): Boolean = estExportable(session.statut)
@@ -64,8 +79,11 @@ object PresentationDetail {
     fun estAbandonnee(session: SessionEntity): Boolean = session.statut == StatutSession.ABANDONNEE
 
     /** `date_heure_cloture` porte la date de clôture, ou celle de l'abandon. */
-    fun libelleDateFin(session: SessionEntity): String =
-        if (estAbandonnee(session)) "Abandonnée le" else "Clôturée le"
+    fun libelleDateFin(session: SessionEntity): String = when {
+        estAbandonnee(session) -> "Abandonnée le"
+        estInventaireFerme(session) -> "Fermée le"
+        else -> "Clôturée le"
+    }
 
     /** Ce que dit la liste vide : une session clôturée sans article, ou un brouillon abandonné vide. */
     fun messageAucunArticle(session: SessionEntity): String =
@@ -75,5 +93,5 @@ object PresentationDetail {
     const val MESSAGE_ABANDON =
         "Brouillon abandonné, gardé pour trace : il ne peut plus être modifié, envoyé ni exporté."
 
-    enum class ActionEnvoi { Envoyer, Renvoyer, TypeNonAccepte, SansDepot }
+    enum class ActionEnvoi { Envoyer, Renvoyer, TypeNonAccepte, SansDepot, InventaireFerme }
 }

@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.ui.session
 
+import com.jdcosmetics.stockcollect.domain.service.SyncService
+import com.jdcosmetics.stockcollect.data.remote.InventairesOdooClient
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
@@ -66,7 +68,11 @@ class SaisieViewModelTest {
                         SaisieViewModel(
                             repository, parametres, stockService,
                             BarcodeScanService(db.articleDao(), db.artCodebarreDao()),
-                            PreferencesSaisie(context)
+                            PreferencesSaisie(context),
+                            SyncService(
+                                db.sessionDao(), db.ligneCollecteDao(), NirgescomClient(parametres), parametres,
+                                InventairesOdooClient(parametres),
+                            ),
                         )
                     }
                 }

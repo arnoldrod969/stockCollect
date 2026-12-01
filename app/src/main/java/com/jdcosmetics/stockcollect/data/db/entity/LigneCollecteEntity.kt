@@ -78,7 +78,17 @@ data class LigneCollecteEntity(
 
     /** Le lot compté, pour un article Odoo suivi par lot ; null sinon (version 5). */
     @ColumnInfo(name = "lot")
-    val lot: String? = null
+    val lot: String? = null,
+
+    /**
+     * La quantité qu'odoo-api a reçue pour cette ligne au dernier envoi réussi d'un inventaire
+     * partagé (version 8, TASK-34.2) ; null si elle n'a jamais été envoyée. Une ligne envoyée ne
+     * se retire plus (décision utilisateur : on perdrait la trace de ce qui a été compté), sa
+     * quantité reste corrigeable jusqu'à 0. Différente de [quantite] : comptage pas encore transmis.
+     * Toujours null hors inventaire partagé.
+     */
+    @ColumnInfo(name = "quantite_envoyee")
+    val quantiteEnvoyee: Double? = null
 ) {
     /**
      * Ce qui distingue une ligne d'une autre dans sa session : le code pour une ligne Nirgescom

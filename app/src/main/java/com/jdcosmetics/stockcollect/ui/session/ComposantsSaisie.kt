@@ -90,6 +90,8 @@ object TagsSaisie {
     fun lot(nom: String) = "saisie_lot_$nom"
     const val CONFIRMER_CLOTURE = "saisie_confirmer_cloture"
     const val CLOTURER = "saisie_cloturer"
+    const val ENVOYER = "saisie_envoyer"
+    const val RAFRAICHIR = "saisie_rafraichir"
     const val MENU = "saisie_menu"
     const val ABANDONNER = "saisie_abandonner"
     const val CONFIRMER_ABANDON = "saisie_confirmer_abandon"
@@ -190,6 +192,7 @@ internal fun LigneSaisie(
     onQuantite: (Double) -> Unit,
     modifier: Modifier = Modifier,
     onRetirer: (() -> Unit)? = null,
+    mentionEnvoi: String? = null,
 ) {
     val couleurs = MaterialTheme.colorScheme
     var menuOuvert by remember { mutableStateOf(false) }
@@ -234,7 +237,9 @@ internal fun LigneSaisie(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    listOfNotNull(ligne.codeProduit, ligne.lot?.let { "lot $it" }, libelleStock).joinToString(" · "),
+                    listOfNotNull(
+                        ligne.codeProduit.takeIf { it.isNotBlank() }, ligne.lot?.let { "lot $it" }, libelleStock, mentionEnvoi,
+                    ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = secondaire,
                     maxLines = 1,
@@ -308,6 +313,7 @@ internal fun LigneSaisieBalayable(
     onQuantite: (Double) -> Unit,
     onSupprimer: () -> Unit,
     modifier: Modifier = Modifier,
+    mentionEnvoi: String? = null,
 ) {
     val onSupprimerCourant by rememberUpdatedState(onSupprimer)
     val etat = rememberSwipeToDismissBoxState()
@@ -342,8 +348,29 @@ internal fun LigneSaisieBalayable(
                 )
             },
     ) {
-        LigneSaisie(ligne, libelleStock, ajoutAffiche, onQuantite, onRetirer = { onSupprimerCourant() })
+        LigneSaisie(ligne, libelleStock, ajoutAffiche, onQuantite, onRetirer = { onSupprimerCourant() }, mentionEnvoi = mentionEnvoi)
     }
+}
+
+/**
+ * Ligne déjà reçue par l'inventaire Odoo partagé (TASK-34.2) : ni balayage, ni corbeille, ni
+ * appui long — elle ne se retire plus. Le « − » descend jusqu'à 0, qui reste un comptage.
+ */
+@Composable
+internal fun LigneSaisieEnvoyee(
+    ligne: LigneCollecteEntity,
+    libelleStock: String?,
+    ajoutAffiche: String?,
+    onQuantite: (Double) -> Unit,
+    mentionEnvoi: String?,
+    modifier: Modifier = Modifier,
+) {
+    LigneSaisie(
+        ligne, libelleStock, ajoutAffiche, onQuantite,
+        modifier = modifier.testTag(TagsSaisie.ligne(ligne.cle)),
+        onRetirer = null,
+        mentionEnvoi = mentionEnvoi,
+    )
 }
 
 /**

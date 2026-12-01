@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.detail
 
+import com.jdcosmetics.stockcollect.data.remote.InventairesOdooClient
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
@@ -69,7 +70,7 @@ class DetailSessionViewModelTest {
         }
         val parametres = ParametresSync(context)
         val client = NirgescomClient(parametres)   // jamais appelé ici : aucun réseau
-        val sync = SyncService(db.sessionDao(), compteur, client, parametres)
+        val sync = SyncService(db.sessionDao(), compteur, client, parametres, InventairesOdooClient(parametres))
         store = ViewModelStore()
         vm = surThreadPrincipal {
             ViewModelProvider(

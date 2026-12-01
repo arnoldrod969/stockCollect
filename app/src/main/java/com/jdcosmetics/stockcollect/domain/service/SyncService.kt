@@ -3,12 +3,16 @@ package com.jdcosmetics.stockcollect.domain.service
 import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
 import com.jdcosmetics.stockcollect.data.db.dao.SessionDao
 import com.jdcosmetics.stockcollect.data.db.entity.Catalogue
+import com.jdcosmetics.stockcollect.data.db.entity.EtatOdoo
+import com.jdcosmetics.stockcollect.data.db.entity.ModeInventaire
 import com.jdcosmetics.stockcollect.data.db.entity.LigneCollecteEntity
 import com.jdcosmetics.stockcollect.data.db.entity.SessionEntity
 import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.data.prefs.ParametresSync
+import com.jdcosmetics.stockcollect.data.remote.InventairesOdooClient
 import com.jdcosmetics.stockcollect.data.remote.NirgescomClient
+import com.jdcosmetics.stockcollect.data.remote.ResultatInventaire
 import com.jdcosmetics.stockcollect.data.remote.ResultatEnvoi
 import com.jdcosmetics.stockcollect.data.remote.ResultatSante
 import com.jdcosmetics.stockcollect.util.DateUtils
@@ -27,7 +31,8 @@ import javax.inject.Singleton
  * synchro, et l'envoi reste proposé : c'est le message qui dit s'il a une chance d'aboutir.
  */
 sealed class ResultatSync {
-    data class Ok(val inserees: Int, val ignorees: Int) : ResultatSync()
+    /** [message] : ce que l'écran doit dire tel quel (inventaire partagé), sinon il le compose. */
+    data class Ok(val inserees: Int, val ignorees: Int, val message: String? = null) : ResultatSync()
     data class Refuse(val message: String) : ResultatSync()
     data class Reessayable(val message: String) : ResultatSync()
 
@@ -42,17 +47,29 @@ sealed class ResultatSync {
  * comme [CsvExportService] compose DAO et SAF. `SessionRepository` ne connaît pas le réseau et il
  * n'y a pas de raison de l'y faire entrer.
  */
+/** Ce qu'a donné la relecture de l'état d'un inventaire partagé (TASK-34.2). */
+sealed class ResultatEtatOdoo {
+    /** [clos] : la session vient de passer en lecture seule ; [message] le dit. */
+    data class Lu(val etat: String, val clos: Boolean, val message: String) : ResultatEtatOdoo()
+    data class Echec(val message: String) : ResultatEtatOdoo()
+}
+
 @Singleton
 class SyncService @Inject constructor(
     private val sessionDao: SessionDao,
     private val ligneDao: LigneCollecteDao,
     private val client: NirgescomClient,
-    private val parametres: ParametresSync
+    private val parametres: ParametresSync,
+    private val inventaires: InventairesOdooClient,
 ) {
 
     suspend fun synchroniser(idSession: Long): ResultatSync {
         val session = sessionDao.getById(idSession)
             ?: return ResultatSync.Impossible("Cette session n'existe plus sur la tablette.")
+
+        // Inventaire Odoo partagé (TASK-34.2) : pas de clôture, envoi répétable, l'état est
+        // celui du document Odoo. Les autres sessions gardent le chemin ci-dessous, inchangé.
+        if (InventairePartage.concerne(session)) return envoyerInventairePartage(session)
 
         // L'export CSV reste possible sur une session clôturée quoi qu'il arrive (contrat §5) ;
         // c'est l'envoi qui exige une clôture, parce que le contenu ne doit plus bouger après coup.
@@ -241,6 +258,191 @@ class SyncService @Inject constructor(
                     "service informatique.\n\nCode ${resultat.code}. ${resultat.detail}"
             ) { ResultatSync.Reessayable(it) }
         }
+    }
+
+    /**
+     * Envoi d'un inventaire partagé : les totaux de la session remplacent sa part dans le document
+     * Odoo de l'emplacement (créé ou rejoint au premier envoi). La session reste un brouillon ; elle
+     * ne se ferme que lorsque le document est validé ou annulé dans Odoo.
+     */
+    private suspend fun envoyerInventairePartage(session: SessionEntity): ResultatSync {
+        val idSession = session.idSession
+        if (session.statut == StatutSession.ABANDONNEE) {
+            return ResultatSync.Impossible("Ce brouillon a été abandonné : il ne s'envoie pas à Odoo.")
+        }
+        if (session.statut != StatutSession.BROUILLON) {
+            return ResultatSync.Impossible(
+                "Cet inventaire est ${InventairePartage.libelleEtat(session).lowercase()} : il ne reçoit " +
+                    "plus de comptage. L'export CSV reste possible."
+            )
+        }
+        if (!parametres.estConfigure) {
+            return ResultatSync.Impossible(
+                "La tablette n'est pas connectée à Odoo. Connectez-vous avec votre compte Odoo ; la " +
+                    "session reste sur la tablette en attendant."
+            )
+        }
+        val emplacementId = session.emplacementId
+            ?: return ResultatSync.Impossible("Cette session ne dit pas dans quel emplacement elle compte.")
+
+        val lignes = ligneDao.getLignesBySessionSync(idSession)
+        if (lignes.isEmpty()) {
+            return ResultatSync.Impossible("Cette session ne contient aucun article : il n'y a rien à envoyer.")
+        }
+        if (lignes.size > ValidationEnvoi.LIGNES_MAX) {
+            return ResultatSync.Impossible(
+                "Cette session compte ${lignes.size} articles, et Odoo en accepte " +
+                    "${ValidationEnvoi.LIGNES_MAX} au plus par envoi. Exportez-la en CSV."
+            )
+        }
+
+        val sante = client.tester(parametres.urlApi)
+        if (sante is ResultatSante.Ok) {
+            parametres.memoriserSysteme(parametres.urlApi, sante.systeme)
+            if (sante.systeme != session.catalogue) {
+                return ResultatSync.Impossible(
+                    "Cette session a été comptée sur le catalogue Odoo, mais le serveur réglé est " +
+                        "${Catalogue.label(sante.systeme)}. Réglez la connexion Odoo pour l'envoyer ; " +
+                        "l'export CSV reste possible."
+                )
+            }
+        }
+
+        val problemes = ValidationEnvoi.verifier(
+            magasin = session.lieu.orEmpty(),
+            utilisateur = parametres.utilisateurEnvoi,
+            lignes = lignes,
+        )
+        if (problemes.isNotEmpty()) {
+            return ResultatSync.Impossible(ValidationEnvoi.message(problemes, "Odoo"))
+        }
+
+        val uuid = session.uuidSession ?: UUID.randomUUID().toString().also {
+            sessionDao.poserUuidSiAbsent(idSession, it)
+        }
+        val maintenant = DateUtils.nowIso()
+
+        // Premier envoi : l'inventaire de l'emplacement est créé, ou rejoint s'il est déjà en
+        // cours (une seule part par session, un seul document par emplacement).
+        val inventaireId = session.inventaireOdooId ?: when (
+            val r = inventaires.creerOuRejoindre(emplacementId, session.modeInventaire ?: ModeInventaire.PARTIEL)
+        ) {
+            is ResultatInventaire.Ok -> {
+                sessionDao.rattacherInventaireOdoo(idSession, r.inventaire.id, r.inventaire.mode)
+                sessionDao.noterEtatOdoo(idSession, r.inventaire.etat, maintenant)
+                sessionDao.getById(idSession)?.inventaireOdooId ?: r.inventaire.id
+            }
+            else -> return echecInventaire(session, r, maintenant)
+        }
+
+        val corps = CorpsEnvoi.versJson(InventairePartage.corps(lignes, parametres.utilisateurEnvoi))
+        return when (val r = inventaires.envoyerComptages(inventaireId, uuid, corps)) {
+            is ResultatInventaire.Ok -> {
+                // La quantité envoyée, celle de l'instantané : une ligne changée pendant l'envoi
+                // reste « non transmise », comme il se doit.
+                val recues = InventairePartage.lignesRecues(lignes, r.erreurs)
+                recues.forEach { ligneDao.marquerEnvoyee(it.idLigne, it.quantite) }
+                sessionDao.noterEtatOdoo(idSession, r.inventaire.etat, maintenant)
+                sessionDao.marquerSynchronisee(idSession, maintenant)
+                ResultatSync.Ok(
+                    inserees = recues.size,
+                    ignorees = 0,
+                    message = InventairePartage.messageEnvoi(recues.size, r.erreurs, r.inventaire.etat),
+                )
+            }
+            else -> echecInventaire(session, r, maintenant)
+        }
+    }
+
+    /**
+     * Relit l'état du document Odoo d'un inventaire partagé (action « Rafraîchir », TASK-34.2) ;
+     * un document validé ou annulé ferme la session.
+     */
+    suspend fun rafraichirEtatOdoo(idSession: Long): ResultatEtatOdoo {
+        val session = sessionDao.getById(idSession)
+            ?: return ResultatEtatOdoo.Echec("Cette session n'existe plus sur la tablette.")
+        val inventaireId = session.inventaireOdooId
+        if (!InventairePartage.concerne(session) || inventaireId == null) {
+            return ResultatEtatOdoo.Echec(
+                "Cette session n'a pas encore été envoyée : elle n'est rattachée à aucun inventaire Odoo."
+            )
+        }
+        if (!parametres.estConfigure) {
+            return ResultatEtatOdoo.Echec("La tablette n'est pas connectée à Odoo.")
+        }
+        val maintenant = DateUtils.nowIso()
+        val etat = when (val r = inventaires.consulter(inventaireId, session.uuidSession)) {
+            is ResultatInventaire.Ok -> r.inventaire.etat
+            is ResultatInventaire.Clos -> r.etat
+            else -> return ResultatEtatOdoo.Echec(messageInventaire(r))
+        }
+        if (EtatOdoo.estClos(etat)) {
+            val nonTransmises = InventairePartage.nombreNonTransmises(ligneDao.getLignesBySessionSync(idSession))
+            if (session.statut == StatutSession.BROUILLON) {
+                sessionDao.fermerDepuisOdoo(idSession, etat, maintenant)
+            } else {
+                sessionDao.noterEtatOdoo(idSession, etat, maintenant)
+            }
+            return ResultatEtatOdoo.Lu(etat, clos = true, message = InventairePartage.messageClos(etat, nonTransmises))
+        }
+        sessionDao.noterEtatOdoo(idSession, etat, maintenant)
+        return ResultatEtatOdoo.Lu(etat, clos = false, message = "L'inventaire est toujours en cours dans Odoo.")
+    }
+
+    private suspend fun echecInventaire(
+        session: SessionEntity,
+        resultat: ResultatInventaire,
+        date: String,
+    ): ResultatSync {
+        val idSession = session.idSession
+        if (resultat is ResultatInventaire.Clos) {
+            val nonTransmises = InventairePartage.nombreNonTransmises(ligneDao.getLignesBySessionSync(idSession))
+            sessionDao.fermerDepuisOdoo(idSession, resultat.etat, date)
+            return ResultatSync.Refuse(InventairePartage.messageClos(resultat.etat, nonTransmises))
+        }
+        val message = messageInventaire(resultat)
+        sessionDao.marquerEchecSync(idSession, date, message)
+        return when (resultat) {
+            is ResultatInventaire.Indisponible,
+            is ResultatInventaire.Injoignable,
+            is ResultatInventaire.ReponseInattendue -> ResultatSync.Reessayable(message)
+            else -> ResultatSync.Refuse(message)
+        }
+    }
+
+    /** Le message d'un échec des routes d'inventaire partagé : qui peut agir, et quoi faire. */
+    private fun messageInventaire(resultat: ResultatInventaire): String = when (resultat) {
+        is ResultatInventaire.Ok -> ""
+        is ResultatInventaire.Clos -> InventairePartage.messageClos(resultat.etat, 0)
+        is ResultatInventaire.Conflit ->
+            "Odoo refuse de ranger cette session dans l'inventaire en cours : elle appartient déjà à " +
+                "un autre inventaire. Appelez le service informatique ; l'export CSV reste possible." +
+                "\n\n${resultat.detail}"
+        is ResultatInventaire.NonAutorise ->
+            "Votre compte Odoo n'a pas accès à cet emplacement. Faites-le ajouter dans Odoo, ou " +
+                "choisissez un autre emplacement.\n\n${resultat.detail}"
+        is ResultatInventaire.Inconnu ->
+            "Le serveur ne connaît plus cet inventaire (sa base a peut-être été remise à zéro). " +
+                "Appelez le service informatique ; l'export CSV reste possible.\n\n${resultat.detail}"
+        is ResultatInventaire.Invalide ->
+            "Odoo a refusé ces comptages. Réessayer n'y changera rien : signalez-le au service " +
+                "informatique. L'export CSV reste possible.\n\n${resultat.detail}"
+        is ResultatInventaire.CleRefusee ->
+            "Votre connexion Odoo a expiré. Reconnectez-vous avec votre compte Odoo, puis renvoyez " +
+                "la session : elle reste sur la tablette.\n\n${resultat.detail}"
+        is ResultatInventaire.ConfigurationServeur ->
+            "Le serveur Odoo est mal configuré. Ni le WiFi ni la tablette ne sont en cause : " +
+                "prévenez le service informatique.\n\n${resultat.detail}"
+        is ResultatInventaire.UrlInvalide -> resultat.detail
+        is ResultatInventaire.Indisponible ->
+            "Odoo ne répond pas au serveur pour le moment. Réessayez dans quelques minutes ; vos " +
+                "comptages restent sur la tablette.\n\n${resultat.detail}"
+        is ResultatInventaire.Injoignable ->
+            "Serveur injoignable. Vérifiez que la tablette est sur le WiFi de l'entrepôt, puis " +
+                "réessayez : vos comptages restent sur la tablette.\n\n${resultat.detail}"
+        is ResultatInventaire.ReponseInattendue ->
+            "Réponse inattendue du serveur. Réessayez ; si cela se reproduit, prévenez le service " +
+                "informatique.\n\nCode ${resultat.code}. ${resultat.detail}"
     }
 
     private suspend fun echec(

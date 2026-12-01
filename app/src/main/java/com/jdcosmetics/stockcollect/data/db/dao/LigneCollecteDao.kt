@@ -41,6 +41,37 @@ interface LigneCollecteDao {
     @Query("DELETE FROM lignes_collecte WHERE id_ligne = :idLigne")
     suspend fun deleteById(idLigne: Long)
 
+    // ---- Inventaire Odoo partagé (TASK-34.2) ----
+
+    /**
+     * Change la quantité **seule**. Un `@Update` d'une copie lue plus tôt réécrirait aussi
+     * `quantite_envoyee` avec sa valeur d'alors, et un envoi terminé entre-temps serait oublié :
+     * la ligne redeviendrait retirable alors qu'odoo-api l'a reçue.
+     */
+    @Query("UPDATE lignes_collecte SET quantite = :quantite WHERE id_ligne = :idLigne")
+    suspend fun changerQuantite(idLigne: Long, quantite: Double)
+
+    /**
+     * Retire une ligne **jamais envoyée** ; 0 si elle l'a été (elle reste, décision utilisateur :
+     * un article envoyé ne disparaît plus de la session, sa quantité se corrige jusqu'à 0).
+     */
+    @Query("DELETE FROM lignes_collecte WHERE id_ligne = :idLigne AND quantite_envoyee IS NULL")
+    suspend fun supprimerSiJamaisEnvoyee(idLigne: Long): Int
+
+    /** La quantité qu'odoo-api a reçue pour cette ligne à l'envoi qui vient de réussir. */
+    @Query("UPDATE lignes_collecte SET quantite_envoyee = :quantite WHERE id_ligne = :idLigne")
+    suspend fun marquerEnvoyee(idLigne: Long, quantite: Double)
+
+    /**
+     * Les sessions dont au moins une ligne n'a pas été transmise telle quelle (jamais envoyée, ou
+     * changée depuis) : ce qui reste « à envoyer » d'un inventaire partagé.
+     */
+    @Query(
+        "SELECT DISTINCT id_session FROM lignes_collecte " +
+            "WHERE quantite_envoyee IS NULL OR quantite_envoyee != quantite"
+    )
+    fun observerSessionsAvecComptagesNonEnvoyes(): Flow<List<Long>>
+
     @Query("DELETE FROM lignes_collecte WHERE id_session = :idSession")
     suspend fun deleteBySession(idSession: Long)
 

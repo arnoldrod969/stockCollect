@@ -1,0 +1,109 @@
+package com.jdcosmetics.stockcollect.data.remote
+
+import com.jdcosmetics.stockcollect.data.db.entity.EtatOdoo
+
+/** L'inventaire partagé d'un emplacement, tel qu'odoo-api le décrit (`inventaire`, TASK-34). */
+data class InventaireDistant(
+    /** L'id du document Odoo (`stock.inventory`). */
+    val id: Long,
+    val nom: String?,
+    val mode: String?,
+    /** [EtatOdoo] : `EN_COURS`, `VALIDE` ou `ANNULE`. */
+    val etat: String,
+    val emplacementId: Long?,
+    val emplacement: String?,
+    val ouvertPar: String?,
+    val ouvertLe: String?,
+)
+
+/** Un article qu'odoo-api n'a pas su rattacher à un produit (et un lot) d'Odoo : hors de la part. */
+data class ErreurComptage(
+    val idProduitOdoo: Long?,
+    val codeProduit: String?,
+    val lot: String?,
+    val message: String,
+)
+
+/**
+ * Ce que les routes `/api/inventaires` ont répondu, du point de vue de la tablette.
+ *
+ * [Clos] est à part : ce n'est pas une panne, c'est l'état du document — validé ou annulé dans
+ * Odoo, il ne reçoit plus rien, et la session doit suivre.
+ */
+sealed class ResultatInventaire {
+    /** `rejoint` : la création a trouvé un inventaire déjà en cours (409), qui est rendu. */
+    data class Ok(
+        val inventaire: InventaireDistant,
+        val erreurs: List<ErreurComptage> = emptyList(),
+        val rejoint: Boolean = false,
+    ) : ResultatInventaire()
+
+    data class Clos(val etat: String, val detail: String) : ResultatInventaire()
+
+    /** `409` sans état clos : la session appartient à un autre inventaire, ou a pris l'ancien envoi. */
+    data class Conflit(val detail: String) : ResultatInventaire()
+
+    /** `403` : l'emplacement n'est pas autorisé pour ce compte. */
+    data class NonAutorise(val detail: String) : ResultatInventaire()
+
+    /** `404` : odoo-api ne connaît pas cet inventaire (sa base a été remise à zéro). */
+    data class Inconnu(val detail: String) : ResultatInventaire()
+
+    data class Invalide(val detail: String) : ResultatInventaire()
+    data class CleRefusee(val detail: String) : ResultatInventaire()
+    data class ConfigurationServeur(val detail: String) : ResultatInventaire()
+    data class Indisponible(val detail: String) : ResultatInventaire()
+    data class Injoignable(val detail: String) : ResultatInventaire()
+    data class UrlInvalide(val detail: String) : ResultatInventaire()
+    data class ReponseInattendue(val code: Int, val detail: String) : ResultatInventaire()
+}
+
+/**
+ * Ce que veut dire chaque réponse des routes d'inventaire partagé (odoo-api, TASK-34.1) :
+ * fonctions pures, testées en JVM ; [InventairesOdooClient] ne fait que les E/S et le décodage.
+ */
+object ReponsesInventaires {
+
+    const val CHEMIN = "/api/inventaires"
+
+    fun cheminInventaire(id: Long, sessionId: String? = null): String =
+        "$CHEMIN/$id" + (sessionId?.let { "?session_id=$it" } ?: "")
+
+    fun cheminSession(id: Long, sessionId: String): String = "$CHEMIN/$id/sessions/$sessionId"
+
+    /**
+     * @param inventaire l'objet `inventaire` du corps, s'il y en a un et qu'il se lit.
+     * @param etatRefus le champ `etat` d'un `409` (document clos), `null` sinon.
+     */
+    fun resultat(
+        code: Int,
+        detail: DetailApi?,
+        inventaire: InventaireDistant?,
+        etatRefus: String?,
+        erreurs: List<ErreurComptage> = emptyList(),
+    ): ResultatInventaire {
+        val texte = ReponsesNirgescom.message(detail)
+        return when (code) {
+            200, 201 -> if (inventaire != null) {
+                ResultatInventaire.Ok(inventaire, erreurs)
+            } else {
+                ResultatInventaire.ReponseInattendue(code, "Réponse illisible du serveur.")
+            }
+            409 -> when {
+                EtatOdoo.estClos(etatRefus) ->
+                    ResultatInventaire.Clos(etatRefus!!, texte ?: "Inventaire clos dans Odoo.")
+                inventaire != null && EtatOdoo.estClos(inventaire.etat) ->
+                    ResultatInventaire.Clos(inventaire.etat, texte ?: "Inventaire clos dans Odoo.")
+                inventaire != null -> ResultatInventaire.Ok(inventaire, erreurs, rejoint = true)
+                else -> ResultatInventaire.Conflit(texte ?: "Conflit (409).")
+            }
+            401 -> ResultatInventaire.CleRefusee(texte ?: "Accès refusé (401).")
+            403 -> ResultatInventaire.NonAutorise(texte ?: "Emplacement non autorisé (403).")
+            404 -> ResultatInventaire.Inconnu(texte ?: "Inventaire inconnu du serveur (404).")
+            400, 422 -> ResultatInventaire.Invalide(texte ?: "Données refusées ($code).")
+            500 -> ResultatInventaire.ConfigurationServeur(texte ?: "Erreur du serveur (500).")
+            503 -> ResultatInventaire.Indisponible(texte ?: "Odoo injoignable depuis le serveur (503).")
+            else -> ResultatInventaire.ReponseInattendue(code, texte ?: "")
+        }
+    }
+}

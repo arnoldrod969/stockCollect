@@ -81,7 +81,7 @@ class SessionsAnciensTypesTest {
     @Test
     fun puces_retrouventLesSessionsEntreeEtSortie() {
         val vm = surThreadPrincipal {
-            ViewModelProvider(store, viewModelFactory { initializer { HistoriqueViewModel(db.sessionDao(), ParametresSync(InstrumentationRegistry.getInstrumentation().targetContext)) } })[HistoriqueViewModel::class.java]
+            ViewModelProvider(store, viewModelFactory { initializer { HistoriqueViewModel(db.sessionDao(), ParametresSync(InstrumentationRegistry.getInstrumentation().targetContext), db.ligneCollecteDao()) } })[HistoriqueViewModel::class.java]
         }
 
         // « Tous » : les quatre, les plus récentes d'abord.

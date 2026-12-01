@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.historique
 
+import com.jdcosmetics.stockcollect.data.db.dao.LigneCollecteDao
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
@@ -33,6 +34,7 @@ data class EtatSessions(
 class HistoriqueViewModel @Inject constructor(
     private val sessionDao: SessionDao,
     private val parametres: ParametresSync,
+    private val ligneDao: LigneCollecteDao,
 ) : ViewModel() {
 
     /** La liste filtrée seule (historique de l'API, lue par les tests). */
@@ -51,12 +53,21 @@ class HistoriqueViewModel @Inject constructor(
     private var touteSessions: List<SessionEntity>? = null
     private var modeOdoo = false
 
+    /** Inventaires partagés ayant des comptages pas encore transmis (TASK-34.2). */
+    private var partagesNonEnvoyes: Set<Long> = emptySet()
+
     init { charger() }
 
     private fun charger() {
         viewModelScope.launch {
             parametres.modeOdooFlux.collect {
                 modeOdoo = it
+                appliquerFiltre()
+            }
+        }
+        viewModelScope.launch {
+            ligneDao.observerSessionsAvecComptagesNonEnvoyes().collect { ids ->
+                partagesNonEnvoyes = ids.toSet()
                 appliquerFiltre()
             }
         }
@@ -98,7 +109,7 @@ class HistoriqueViewModel @Inject constructor(
         val toutes = touteSessions ?: return
         // Plus aucune abandonnée (base vidée) : la puce disparaît, son filtre aussi.
         if (!PresentationSessions.proposerAbandonnees(toutes)) abandonneesSeulement = false
-        val filtrees = PresentationSessions.filtrer(toutes, filtre, aEnvoyerSeulement, abandonneesSeulement)
+        val filtrees = PresentationSessions.filtrer(toutes, filtre, aEnvoyerSeulement, abandonneesSeulement, partagesNonEnvoyes)
         _sessions.value = filtrees
         _etat.value = EtatSessions(
             sessions = filtrees,
@@ -108,7 +119,7 @@ class HistoriqueViewModel @Inject constructor(
             nbAbandonnees = toutes.count(PresentationSessions::estAbandonnee),
             typesFiltrables = PresentationSessions.typesFiltrables(toutes, modeOdoo),
             nbTotal = toutes.size,
-            nbAEnvoyer = toutes.count(PresentationSessions::estAEnvoyer),
+            nbAEnvoyer = toutes.count { PresentationSessions.estAEnvoyer(it, partagesNonEnvoyes) },
         )
     }
 }

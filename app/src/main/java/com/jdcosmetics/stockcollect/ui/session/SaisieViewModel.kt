@@ -17,6 +17,10 @@ import com.jdcosmetics.stockcollect.domain.ArticleSaisie
 import com.jdcosmetics.stockcollect.domain.service.BarcodeScanService
 import com.jdcosmetics.stockcollect.domain.versSaisie
 import com.jdcosmetics.stockcollect.domain.service.InfoStock
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
+import com.jdcosmetics.stockcollect.domain.service.ResultatEtatOdoo
+import com.jdcosmetics.stockcollect.domain.service.ResultatSync
+import com.jdcosmetics.stockcollect.domain.service.SyncService
 import com.jdcosmetics.stockcollect.domain.service.ResolutionResult
 import com.jdcosmetics.stockcollect.domain.service.NumeroDocument
 import com.jdcosmetics.stockcollect.domain.service.StockNirgescom
@@ -139,14 +143,40 @@ data class ArticleALot(
  */
 data class FiltreEnStock(val actif: Boolean, val masques: Int = 0)
 
+/**
+ * Envoi ou relecture d'un inventaire Odoo partagé depuis la saisie (TASK-34.2). [Clos] : le
+ * document a été validé ou annulé dans Odoo, la session vient de passer en lecture seule.
+ */
+sealed class EnvoiPartage {
+    object EnCours : EnvoiPartage()
+    data class Reussi(val message: String) : EnvoiPartage()
+    data class Echec(val message: String) : EnvoiPartage()
+    data class Clos(val message: String) : EnvoiPartage()
+}
+
 @HiltViewModel
 class SaisieViewModel @Inject constructor(
     private val repository: SessionRepository,
     private val parametres: ParametresSync,
     private val stockService: StockNirgescomService,
     private val scanService: BarcodeScanService,
-    private val preferencesSaisie: PreferencesSaisie
+    private val preferencesSaisie: PreferencesSaisie,
+    private val syncService: SyncService,
 ) : ViewModel() {
+
+    /** Envoi ou relecture en cours ou terminé (inventaire partagé) ; null sinon. */
+    private val _envoiPartage = MutableLiveData<EnvoiPartage?>(null)
+    val envoiPartage: LiveData<EnvoiPartage?> = _envoiPartage
+
+    fun envoiPartageTraite() {
+        if (_envoiPartage.value !is EnvoiPartage.EnCours) _envoiPartage.value = null
+    }
+
+    /** Message d'un geste refusé sur une ligne (retrait d'un article déjà envoyé) ; null sinon. */
+    private val _refusLigne = MutableLiveData<String?>(null)
+    val refusLigne: LiveData<String?> = _refusLigne
+
+    fun refusLigneTraite() { _refusLigne.value = null }
 
     /** Le dépôt réglé, tel qu'il sera inscrit dans la session. Vide si rien n'est configuré. */
     val magasinConfigure: String
@@ -672,7 +702,11 @@ class SaisieViewModel @Inject constructor(
                     .firstOrNull { it.idLigne == annulation.idLigne }
                 when (val decision = decisionAnnulation(ligne?.quantite, annulation)) {
                     DecisionAnnulation.Rien -> Unit
-                    DecisionAnnulation.Supprimer -> repository.supprimerLigne(ligne!!)
+                    DecisionAnnulation.Supprimer -> {
+                        // Envoyée entre le scan et « Annuler » : elle ne se retire plus, on
+                        // retranche seulement ce +1 (TASK-34.2).
+                        if (!repository.supprimerLigne(ligne!!)) repository.mettreAJourQuantite(ligne, 0.0)
+                    }
                     is DecisionAnnulation.Remplacer ->
                         repository.mettreAJourQuantite(ligne!!, decision.quantite)
                 }
@@ -717,9 +751,53 @@ class SaisieViewModel @Inject constructor(
         val statut = sessionCourante.value?.statut
         if (statut != null && statut != StatutSession.BROUILLON) return
         viewModelScope.launch {
-            repository.supprimerLigne(ligne)
+            if (!repository.supprimerLigne(ligne)) {
+                _refusLigne.value = MESSAGE_LIGNE_ENVOYEE
+            }
             chargerSession(_idSessionCourante)
         }
+    }
+
+    /**
+     * Envoie les totaux de l'inventaire partagé (TASK-34.2) : la session reste ouverte, on peut
+     * continuer à compter et renvoyer. Un document clos dans Odoo la ferme.
+     */
+    fun envoyerPartage() {
+        val id = _idSessionCourante
+        if (id < 0 || _envoiPartage.value is EnvoiPartage.EnCours) return
+        _envoiPartage.value = EnvoiPartage.EnCours
+        viewModelScope.launch {
+            val resultat = syncService.synchroniser(id)
+            val session = repository.getById(id)
+            val ferme = session != null && session.statut != StatutSession.BROUILLON
+            _envoiPartage.value = when {
+                resultat is ResultatSync.Ok -> EnvoiPartage.Reussi(resultat.message ?: "Comptages envoyés à Odoo.")
+                ferme -> EnvoiPartage.Clos(messageDe(resultat))
+                else -> EnvoiPartage.Echec(messageDe(resultat))
+            }
+            chargerSession(id)
+        }
+    }
+
+    /** Relit l'état du document Odoo (« Rafraîchir ») ; un document clos ferme la session. */
+    fun rafraichirEtatOdoo() {
+        val id = _idSessionCourante
+        if (id < 0 || _envoiPartage.value is EnvoiPartage.EnCours) return
+        _envoiPartage.value = EnvoiPartage.EnCours
+        viewModelScope.launch {
+            _envoiPartage.value = when (val r = syncService.rafraichirEtatOdoo(id)) {
+                is ResultatEtatOdoo.Lu -> if (r.clos) EnvoiPartage.Clos(r.message) else EnvoiPartage.Reussi(r.message)
+                is ResultatEtatOdoo.Echec -> EnvoiPartage.Echec(r.message)
+            }
+            chargerSession(id)
+        }
+    }
+
+    private fun messageDe(resultat: ResultatSync): String = when (resultat) {
+        is ResultatSync.Ok -> resultat.message.orEmpty()
+        is ResultatSync.Refuse -> resultat.message
+        is ResultatSync.Reessayable -> resultat.message
+        is ResultatSync.Impossible -> resultat.message
     }
 
     fun rechercherArticles(query: String) {
@@ -803,6 +881,15 @@ class SaisieViewModel @Inject constructor(
         if (id < 0) return
         viewModelScope.launch {
             verrouScans.withLock {
+                val session = repository.getById(id)
+                if (session != null && !InventairePartage.abandonnable(session, repository.getLignesSync(id))) {
+                    _uiState.value = SaisieUiState.AbandonImpossible(
+                        "Cet inventaire a déjà été envoyé à Odoo : ses comptages sont dans le document " +
+                            "partagé, l'abandonner sur la tablette ne les en retirerait pas. Corrigez " +
+                            "les quantités et renvoyez, ou faites annuler l'inventaire dans Odoo."
+                    )
+                    return@withLock
+                }
                 if (repository.abandonner(id)) {
                     oublierSession()
                     _uiState.value = SaisieUiState.SessionAbandonnee
@@ -838,6 +925,11 @@ class SaisieViewModel @Inject constructor(
 
     fun resetState() { _uiState.value = SaisieUiState.Idle }
 }
+
+/** Retrait refusé d'une ligne déjà reçue par l'inventaire Odoo partagé (TASK-34.2). */
+const val MESSAGE_LIGNE_ENVOYEE =
+    "Cet article a déjà été envoyé à Odoo : il ne se retire plus de la session, pour garder la " +
+        "trace de ce qui a été compté. Corrigez sa quantité, au besoin à 0, puis renvoyez."
 
 /** La pré-commande est un document Nirgescom : odoo-api ne la reçoit pas (TASK-32). */
 const val REFUS_COMMANDE_ODOO =

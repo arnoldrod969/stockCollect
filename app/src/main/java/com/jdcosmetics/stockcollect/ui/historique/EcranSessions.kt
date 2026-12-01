@@ -1,5 +1,7 @@
 package com.jdcosmetics.stockcollect.ui.historique
 
+import com.jdcosmetics.stockcollect.domain.service.InventairePartage
+import com.jdcosmetics.stockcollect.ui.composants.PastilleSession
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -327,8 +329,9 @@ private fun Puce(libelle: String, choisie: Boolean, modifier: Modifier = Modifie
 private fun ElementSession(session: SessionEntity, selectionne: Boolean, onClick: () -> Unit) {
     val commande = session.typeOperation == TypeOperation.COMMANDE
     // Ni un brouillon ni un brouillon abandonné n'ont d'état d'envoi à montrer.
+    // Un inventaire partagé n'a pas d'état d'envoi unique : sa pastille dit l'état du document Odoo.
     val envoyable = (session.statut == StatutSession.CLOTUREE || session.statut == StatutSession.EXPORTEE) &&
-        PresentationSessions.estEnvoyable(session)
+        PresentationSessions.estEnvoyable(session) && !InventairePartage.concerne(session)
     val fond = if (selectionne) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -355,7 +358,7 @@ private fun ElementSession(session: SessionEntity, selectionne: Boolean, onClick
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            PastilleStatut(session.statut)
+            PastilleSession(session)
         }
         if (commande) {
             // Client puis numéro, chacun sur sa ligne (voir CarteSessionEnCours de l'accueil).

@@ -1,5 +1,6 @@
 package com.jdcosmetics.stockcollect.ui.accueil
 
+import com.jdcosmetics.stockcollect.ui.composants.PastilleSession
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -369,7 +370,7 @@ private fun CarteSessionEnCours(enCours: SessionEnCours, onReprendre: () -> Unit
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
-                PastilleStatut(session.statut)
+                PastilleSession(session)
             }
             val client = session.nomClient?.takeIf { it.isNotBlank() }
             if (session.typeOperation == TypeOperation.COMMANDE && client != null) {

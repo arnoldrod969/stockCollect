@@ -169,7 +169,7 @@ class SessionRepository @Inject constructor(
             // La somme de deux Double dérive (1.1 + 2.2 = 3.3000000000000003) : normalisée, sinon
             // la session deviendrait inenvoyable après sa clôture.
             val nouvelleQuantite = FormatUtils.normaliserQuantite(ligneExistante.quantite + quantite)
-            ligneDao.update(ligneExistante.copy(quantite = nouvelleQuantite))
+            ligneDao.changerQuantite(ligneExistante.idLigne, nouvelleQuantite)
             return ligneExistante.idLigne
         }
         val estCommande = sessionDao.getById(idSession)?.typeOperation == TypeOperation.COMMANDE
@@ -242,24 +242,32 @@ class SessionRepository @Inject constructor(
             ligneDao.getLigneBySessionAndProduit(ligne.idSession, ligne.codeProduit)
         }
         if (existante != null) {
-            ligneDao.update(
-                existante.copy(quantite = FormatUtils.normaliserQuantite(existante.quantite + ligne.quantite))
+            ligneDao.changerQuantite(
+                existante.idLigne, FormatUtils.normaliserQuantite(existante.quantite + ligne.quantite)
             )
             return
         }
-        ligneDao.insert(ligne.copy(quantite = FormatUtils.normaliserQuantite(ligne.quantite)))
+        // Seule une ligne jamais envoyée peut avoir été retirée : elle revient sans marque d'envoi.
+        ligneDao.insert(ligne.copy(quantite = FormatUtils.normaliserQuantite(ligne.quantite), quantiteEnvoyee = null))
         sessionDao.updateNbLignes(ligne.idSession, ligneDao.countBySession(ligne.idSession))
     }
 
     /** Saisie au clavier ou boutons ± de la liste : même normalisation que [ajouterLigne]. */
     suspend fun mettreAJourQuantite(ligne: LigneCollecteEntity, nouvelleQuantite: Double) {
-        ligneDao.update(ligne.copy(quantite = FormatUtils.normaliserQuantite(nouvelleQuantite)))
+        ligneDao.changerQuantite(ligne.idLigne, FormatUtils.normaliserQuantite(nouvelleQuantite))
     }
 
-    suspend fun supprimerLigne(ligne: LigneCollecteEntity) {
-        ligneDao.delete(ligne)
-        val nb = ligneDao.countBySession(ligne.idSession)
-        sessionDao.updateNbLignes(ligne.idSession, nb)
+    /**
+     * Retire la ligne, sauf si elle a déjà été envoyée à un inventaire Odoo partagé (TASK-34.2) :
+     * `false` alors, et elle reste. La garde est en SQL, pas sur l'objet reçu, qui peut dater
+     * d'avant un envoi.
+     */
+    suspend fun supprimerLigne(ligne: LigneCollecteEntity): Boolean {
+        val retiree = ligneDao.supprimerSiJamaisEnvoyee(ligne.idLigne) > 0
+        if (retiree) {
+            sessionDao.updateNbLignes(ligne.idSession, ligneDao.countBySession(ligne.idSession))
+        }
+        return retiree
     }
 
     suspend fun searchArticles(query: String): List<ArticleEntity> =
