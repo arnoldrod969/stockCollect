@@ -16,6 +16,19 @@ data class InventaireDistant(
     val ouvertLe: String?,
     /** Qui y compte déjà (`participants[].utilisateur`, ou la tablette à défaut), sans doublon. */
     val participants: List<String> = emptyList(),
+    /** Inventaire complet : où en est la pose des lignes du document (TASK-34.7) ; null sinon. */
+    val preparation: PreparationDocument? = null,
+)
+
+/**
+ * La préparation du document d'un inventaire complet (TASK-34.7) : odoo-api pose les lignes en
+ * stock à la création, puis toutes les autres (comme Odoo, ~6 400 sur MAGASIN CENTRAL PF) en
+ * arrière-plan, en ~2 min.
+ */
+data class PreparationDocument(
+    val lignesAttendues: Int?,
+    val lignesPosees: Int,
+    val finie: Boolean,
 )
 
 /**
@@ -29,6 +42,8 @@ data class LigneDocument(
     val lot: String?,
     val emplacementId: Long?,
     val theorique: Double?,
+    /** Le nom de l'emplacement de la ligne (un sous-emplacement possible, TASK-34.8). */
+    val emplacement: String? = null,
     val compte: Double?,
     val ecart: Double?,
     val compteTablettes: Double?,

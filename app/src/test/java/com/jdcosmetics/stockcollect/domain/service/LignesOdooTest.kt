@@ -93,13 +93,17 @@ class LignesOdooTest {
     }
 
     @Test
-    fun parCle_cleDeLaLigneEtEmplacementDeLaSessionSeulement() {
+    fun parCle_cleDeLaLigne_sousEmplacementSuffixe() {
         val parCle = LignesOdoo.parCle(
             session(),
-            listOf(odoo(lot = "L1"), odoo(idProduit = 7), odoo(idProduit = 9, emplacement = 99)),
+            listOf(odoo(lot = "L1"), odoo(idProduit = 7), odoo(idProduit = 9, lot = "L2", emplacement = 99)),
         )
-        assertEquals(setOf("odoo:32139|L1", "odoo:7"), parCle.keys)
+        // La clé d'une ligne de l'emplacement de la session n'a pas changé (TASK-34.8).
+        assertEquals(setOf("odoo:32139|L1", "odoo:7", "odoo:9|L2@99"), parCle.keys)
         assertEquals("odoo:32139|L1", ligne(lot = "L1").cle)
+        assertEquals("odoo:9|L2@99", ligne(idProduit = 9, lot = "L2").copy(emplacementId = 99).cle)
+        assertEquals(99L, LignesOdoo.sousEmplacement(session(), odoo(emplacement = 99)))
+        assertEquals(null, LignesOdoo.sousEmplacement(session(), odoo(emplacement = 8)))
     }
 
     @Test
@@ -115,11 +119,11 @@ class LignesOdooTest {
     @Test
     fun valeurs_lignesDuDocument_tellesQuelles() {
         assertEquals(
-            "En stock 12 · Compté 14 · Écart +2 · Ma part 3",
+            "En stock 12 · Compté 14 · Écart +2 · Vous 3",
             LignesOdoo.valeurs(ligne(envoyee = 3.0), odoo()),
         )
         assertEquals(
-            "En stock 10,5 · Compté 8,25 · Écart −2,25 · Ma part 8,25",
+            "En stock 10,5 · Compté 8,25 · Écart −2,25 · Vous 8,25",
             LignesOdoo.valeurs(ligne(envoyee = 3.0), odoo(theorique = 10.5, compte = 8.25, ecart = -2.25, part = 8.25)),
         )
         assertEquals(
@@ -131,7 +135,7 @@ class LignesOdooTest {
     @Test
     fun valeurs_sansLigneDansOdoo() {
         assertEquals(
-            "Pas de ligne dans Odoo · Tablettes 5 · Ma part 3",
+            "Pas de ligne dans Odoo · Tablettes 5 · Vous 3",
             LignesOdoo.valeurs(ligne(envoyee = 3.0), odoo(theorique = null, compte = null, ecart = null, tablettes = 5.0)),
         )
     }
@@ -204,7 +208,7 @@ class LignesOdooTest {
         val v = LignesOdoo.enDirect(saisie(5.0), odoo(theorique = 12.0, tablettes = 14.0, part = 3.0), true, null)
         assertEquals(11.0, v.autres, 0.0)
         assertEquals(16.0, v.total, 0.0)
-        assertEquals("En stock 12 · Compté 16 (vous 5) · Écart +4", LignesOdoo.texteEnDirect(v))
+        assertEquals("En stock 12 · Total 16 : vous 5, autres tablettes 11 · Écart +4", LignesOdoo.texteEnDirect(v))
     }
 
     @Test

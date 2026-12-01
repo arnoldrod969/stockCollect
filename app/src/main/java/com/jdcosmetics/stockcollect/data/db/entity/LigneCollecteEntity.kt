@@ -88,7 +88,15 @@ data class LigneCollecteEntity(
      * Toujours null hors inventaire partagé.
      */
     @ColumnInfo(name = "quantite_envoyee")
-    val quantiteEnvoyee: Double? = null
+    val quantiteEnvoyee: Double? = null,
+
+    /**
+     * Le sous-emplacement compté, pour une ligne d'inventaire Odoo complet comptée dans un
+     * sous-emplacement de la session depuis la liste de l'inventaire (version 10, TASK-34.8) ;
+     * null : l'emplacement de la session, comme toute ligne avant cette version.
+     */
+    @ColumnInfo(name = "emplacement_id")
+    val emplacementId: Long? = null
 ) {
     /**
      * Ce qui distingue une ligne d'une autre dans sa session : le code pour une ligne Nirgescom
@@ -96,10 +104,14 @@ data class LigneCollecteEntity(
      * regroupement ; deux articles Odoo de même code restent deux lignes.
      */
     val cle: String
-        get() = if (idProduitOdoo != null) cleOdoo(idProduitOdoo, lot) else codeProduit
+        get() = if (idProduitOdoo != null) cleOdoo(idProduitOdoo, lot, emplacementId) else codeProduit
 
     companion object {
-        fun cleOdoo(idProduitOdoo: Long, lot: String?): String =
-            "odoo:$idProduitOdoo" + (lot?.let { "|$it" } ?: "")
+        /**
+         * `odoo:<id>`, `|<lot>` pour un lot, `@<emplacement>` pour un sous-emplacement : la clé
+         * d'une ligne de l'emplacement de la session n'a pas changé avec la version 10.
+         */
+        fun cleOdoo(idProduitOdoo: Long, lot: String?, emplacementId: Long? = null): String =
+            "odoo:$idProduitOdoo" + (lot?.let { "|$it" } ?: "") + (emplacementId?.let { "@$it" } ?: "")
     }
 }

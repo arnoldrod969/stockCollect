@@ -19,6 +19,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.*
  * Version 7 : inventaire Odoo partiel ou complet, stock dans l'emplacement (cf. [MIGRATION_6_7]).
  * Version 8 : inventaire Odoo partagé, état du document, quantité envoyée (cf. [MIGRATION_7_8]).
  * Version 9 : copie des lignes du document Odoo d'une session partagée (cf. [MIGRATION_8_9]).
+ * Version 10 : sous-emplacement d'une ligne comptée, nom d'emplacement des lignes Odoo (cf. [MIGRATION_9_10]).
  *
  * Incrémenter la version + ajouter une migration dans Migrations.kt à chaque changement de
  * schéma, et committer le JSON généré dans app/schemas/.
@@ -36,7 +37,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.*
         LotOdooEntity::class,
         LigneOdooEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true   // Exporte le schéma JSON pour audit (dans app/schemas/)
 )
 abstract class StockCollectDatabase : RoomDatabase() {

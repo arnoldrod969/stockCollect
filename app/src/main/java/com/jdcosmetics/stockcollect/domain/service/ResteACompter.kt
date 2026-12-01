@@ -11,12 +11,14 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Le reste à compter d'un inventaire Odoo **complet** (TASK-34.5) : à la validation, tout article
- * en stock que personne n'a compté passe à 0. La tablette liste donc ceux qui attendent encore.
+ * Le reste à compter d'un inventaire Odoo **complet** (TASK-34.5) : les articles en stock dans
+ * l'emplacement (et ses sous-emplacements) que personne n'a encore comptés. Depuis TASK-34.7, un
+ * article non compté **garde son stock** (Compté est pré-rempli avec l'On Hand) ; la liste dit
+ * ce qui n'a pas encore été vérifié.
  *
  * Deux sources, la plus précise d'abord :
  * - **le document Odoo** (copie `lignes_odoo` de la session, lue au dernier envoi ou
- *   « Rafraîchir ») : il porte les lignes pré-remplies à 0 par odoo-api et ce que les autres
+ *   « Rafraîchir ») : il porte les lignes pré-remplies par odoo-api et ce que les autres
  *   tablettes et Odoo web ont déjà compté ;
  * - **le catalogue téléchargé** de l'emplacement (`articles_odoo.stock`), quand le document n'a pas
  *   encore été lu : sans réseau, ou juste après la création. Il ne connaît que les comptages de
@@ -39,6 +41,10 @@ object ResteACompter {
         val stock: Double?,
         /** De quoi le compter d'un appui ; null si le produit manque au catalogue téléchargé. */
         val article: ArticleOdooEntity?,
+        /** Un sous-emplacement de la session (TASK-34.8) ; null : l'emplacement de la session. */
+        val emplacementId: Long? = null,
+        /** Le nom de ce sous-emplacement, pour le montrer. */
+        val emplacement: String? = null,
     )
 
     sealed class Etat {
@@ -70,15 +76,15 @@ object ResteACompter {
         catalogueDeLEmplacement: Boolean,
         catalogue: Map<Long, ArticleOdooEntity> = catalogueEnStock.associateBy { it.idProduitOdoo },
     ): Etat {
-        val ici = lignesOdoo.filter { session.emplacementId == null || it.emplacementId == session.emplacementId }
         return when {
-            ici.isNotEmpty() -> depuisDocument(lignes, ici, catalogue)
+            lignesOdoo.isNotEmpty() -> depuisDocument(session, lignes, lignesOdoo, catalogue)
             catalogueDeLEmplacement && catalogueEnStock.isNotEmpty() -> depuisCatalogue(lignes, catalogueEnStock)
             else -> Etat.Inconnu
         }
     }
 
     private fun depuisDocument(
+        session: SessionEntity,
         lignes: List<LigneCollecteEntity>,
         document: List<LigneOdooEntity>,
         catalogue: Map<Long, ArticleOdooEntity>,
@@ -86,19 +92,22 @@ object ResteACompter {
         val comptesIci = lignes.map { it.cle }.toSet()
         val attendues = document.filter { estAttendue(it) }
         val restantes = attendues.filterNot {
-            estCompteeDansOdoo(it) || LigneCollecteEntity.cleOdoo(it.idProduitOdoo, it.lot.ifEmpty { null }) in comptesIci
+            estCompteeDansOdoo(it) || LignesOdoo.cleDe(session, it) in comptesIci
         }
         return Etat.Connu(
             attendus = attendues.size,
             comptes = attendues.size - restantes.size,
             restants = restantes.map { l ->
                 val article = catalogue[l.idProduitOdoo]
+                val sous = LignesOdoo.sousEmplacement(session, l)
                 ArticleAttendu(
-                    cle = LigneCollecteEntity.cleOdoo(l.idProduitOdoo, l.lot.ifEmpty { null }),
+                    cle = LignesOdoo.cleDe(session, l),
                     idProduitOdoo = l.idProduitOdoo,
                     codeProduit = article?.codeProduit?.ifBlank { null } ?: l.codeProduit?.ifBlank { null },
                     nom = article?.nomProduit ?: l.produit ?: "Produit Odoo ${l.idProduitOdoo}",
                     lot = l.lot.ifEmpty { null },
+                    emplacementId = sous,
+                    emplacement = sous?.let { LignesOdoo.nomEmplacement(l) },
                     stock = l.theorique,
                     article = article,
                 )
@@ -128,15 +137,25 @@ object ResteACompter {
         )
     }
 
-    /** Pré-remplie à 0 par odoo-api, ou en stock dans Odoo : elle passera à 0 si personne ne la compte. */
-    fun estAttendue(ligne: LigneOdooEntity): Boolean = ligne.prefill || (ligne.theorique ?: 0.0) > 0.0
+    /**
+     * En stock dans Odoo : c'est ce qu'il faut vérifier. Depuis TASK-34.7 le document porte aussi
+     * une ligne pour tout article déjà passé par l'emplacement, à 0 aujourd'hui : la liste complète
+     * les montre, le reste à compter non.
+     */
+    fun estAttendue(ligne: LigneOdooEntity): Boolean = (ligne.theorique ?: 0.0) > 0.0
 
     /**
      * Déjà comptée par quelqu'un : une tablette (total des tablettes connu), ou Odoo web (ligne
-     * ajoutée à la main, ou ligne pré-remplie dont le zéro a été changé).
+     * ajoutée à la main, ou ligne pré-remplie dont la valeur a été changée). Une ligne
+     * pré-remplie vaut 0 (odoo-api avant TASK-34.7) ou l'On Hand (depuis) : changée, elle ne vaut
+     * plus ni l'un ni l'autre. Odoo web qui y retape exactement l'On Hand ne se distingue pas — le
+     * résultat à la validation est le même.
      */
-    fun estCompteeDansOdoo(ligne: LigneOdooEntity): Boolean =
-        ligne.compteTablettes != null || !ligne.prefill || (ligne.compte ?: 0.0) != 0.0
+    fun estCompteeDansOdoo(ligne: LigneOdooEntity): Boolean {
+        if (ligne.compteTablettes != null || !ligne.prefill) return true
+        val compte = ligne.compte ?: return false
+        return compte != 0.0 && compte != ligne.theorique
+    }
 
     /** « 12 sur 230 comptés » */
     fun progression(etat: Etat.Connu): String = "${etat.comptes} sur ${etat.attendus} comptés"
@@ -162,10 +181,11 @@ object ResteACompter {
         "Reste à compter inconnu : rafraîchissez l'état Odoo, ou téléchargez le catalogue de cet " +
             "emplacement dans Réglages › Import."
 
-    /** La ligne secondaire d'un article restant : « 11716 · lot A1 · stock 45 ». */
+    /** La ligne secondaire d'un article restant : « 11716 · lot A1 · Retours · stock 45 ». */
     fun detail(article: ArticleAttendu): String = listOfNotNull(
         article.codeProduit,
         article.lot?.let { "lot $it" },
+        article.emplacement,
         article.stock?.let { "stock ${FormatUtils.formatQuantiteAffichage(it)}" },
         if (article.article == null) "absent du catalogue téléchargé" else null,
     ).joinToString(" · ")
@@ -174,14 +194,17 @@ object ResteACompter {
     fun filtrer(restants: List<ArticleAttendu>, saisie: String): List<ArticleAttendu> {
         val f = sansAccents(saisie)
         if (f.isEmpty()) return restants
-        return restants.filter { sansAccents("${it.codeProduit.orEmpty()} ${it.nom} ${it.lot.orEmpty()}").contains(f) }
+        return restants.filter {
+            sansAccents("${it.codeProduit.orEmpty()} ${it.nom} ${it.lot.orEmpty()} ${it.emplacement.orEmpty()}").contains(f)
+        }
     }
 
     private val MARQUES = Regex("\\p{Mn}+")
 
-    private fun sansAccents(texte: String): String =
+    internal fun sansAccents(texte: String): String =
         Normalizer.normalize(texte, Normalizer.Form.NFD).replace(MARQUES, "").lowercase(Locale.ROOT).trim()
 
     /** Par code, puis par nom et lot : l'ordre où on les cherche en rayon avec la liste Odoo. */
-    private val ORDRE = compareBy<ArticleAttendu>({ it.codeProduit == null }, { it.codeProduit }, { it.nom }, { it.lot })
+    private val ORDRE =
+        compareBy<ArticleAttendu>({ it.codeProduit == null }, { it.codeProduit }, { it.nom }, { it.lot }, { it.emplacement })
 }

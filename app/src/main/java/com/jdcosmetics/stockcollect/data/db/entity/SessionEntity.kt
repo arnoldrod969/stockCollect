@@ -167,8 +167,9 @@ object EtatOdoo {
  *
  * - [PARTIEL] : seuls les articles comptés entrent dans le document ; rien d'autre ne bouge à la
  *   validation.
- * - [COMPLET] : odoo-api pose d'abord une ligne à 0 pour tout ce qui est en stock dans
- *   l'emplacement ; à la validation, un article non compté passe à 0.
+ * - [COMPLET] : le document porte une ligne par article, lot et emplacement déjà passé par
+ *   l'emplacement, comme Odoo (TASK-34.7), Compté pré-rempli avec l'On Hand : un article non
+ *   compté garde son stock. (L'ancien envoi `POST /documents` pose, lui, des lignes à 0.)
  */
 /**
  * Le nom d'une session à l'écran : « Inventaire partiel » / « Inventaire complet » pour un

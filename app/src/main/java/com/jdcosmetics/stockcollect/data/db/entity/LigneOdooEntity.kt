@@ -82,6 +82,10 @@ data class LigneOdooEntity(
 
     @ColumnInfo(name = "conflit_modifie_le")
     val conflitModifieLe: String? = null,
+
+    /** Le nom de l'emplacement de la ligne (version 10, TASK-34.8) ; null s'il n'a pas été lu. */
+    @ColumnInfo(name = "emplacement")
+    val emplacement: String? = null,
 ) {
     val enConflit: Boolean get() = conflitNature != null
 }

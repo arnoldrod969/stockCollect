@@ -41,20 +41,37 @@ object LignesOdoo {
             conflitValeurTablettes = ligne.conflit?.valeurTablettes,
             conflitModifiePar = ligne.conflit?.modifiePar,
             conflitModifieLe = ligne.conflit?.modifieLe,
+            emplacement = ligne.emplacement,
         )
 
     /**
-     * Les lignes du document de l'emplacement de la session, rangées par la clé de ligne de la
-     * tablette (`LigneCollecteEntity.cle`, `odoo:<id>|<lot>`). Les lignes de sous-emplacements ne
-     * correspondent à aucune ligne comptée ici.
+     * Les lignes du document, rangées par la clé de ligne de la tablette
+     * (`LigneCollecteEntity.cle`) : `odoo:<id>|<lot>` dans l'emplacement de la session,
+     * `…@<emplacement>` dans un sous-emplacement (TASK-34.8), qu'une ligne comptée depuis la liste
+     * de l'inventaire porte aussi.
      */
     fun parCle(session: SessionEntity, lignes: List<LigneOdooEntity>): Map<String, LigneOdooEntity> =
-        lignes.filter { session.emplacementId == null || it.emplacementId == session.emplacementId }
-            .associateBy { LigneCollecteEntity.cleOdoo(it.idProduitOdoo, it.lot.ifEmpty { null }) }
+        lignes.associateBy { cleDe(session, it) }
+
+    /** La clé de ligne de la tablette qui correspond à cette ligne du document. */
+    fun cleDe(session: SessionEntity, ligne: LigneOdooEntity): String =
+        LigneCollecteEntity.cleOdoo(ligne.idProduitOdoo, ligne.lot.ifEmpty { null }, sousEmplacement(session, ligne))
+
+    /**
+     * Le nom court d'un emplacement, sa dernière partie (« Retours Marché Central » pour
+     * « WH/MAGASIN CENTRAL PF/Retours Marché Central ») : la ligne n'a pas la place du chemin, et
+     * la session dit déjà où on compte.
+     */
+    fun nomEmplacement(ligne: LigneOdooEntity): String =
+        ligne.emplacement?.substringAfterLast('/')?.trim()?.ifEmpty { null } ?: "emplacement ${ligne.emplacementId}"
+
+    /** L'emplacement de la ligne s'il n'est pas celui de la session ; null sinon. */
+    fun sousEmplacement(session: SessionEntity, ligne: LigneOdooEntity): Long? =
+        ligne.emplacementId.takeIf { session.emplacementId != null && it != session.emplacementId }
 
     /**
      * La ligne de valeurs Odoo sous un article compté :
-     * « En stock 12 · Compté 14 · Écart +2 · Ma part 3 ». Rien n'est inventé : avant tout envoi
+     * « En stock 12 · Compté 14 · Écart +2 · Vous 3 ». Rien n'est inventé : avant tout envoi
      * (ou avant la première lecture), la ligne le dit.
      */
     fun valeurs(ligne: LigneCollecteEntity, odoo: LigneOdooEntity?): String = when {
@@ -63,13 +80,13 @@ object LignesOdoo {
         odoo.compte == null -> listOfNotNull(
             "Pas de ligne dans Odoo",
             odoo.compteTablettes?.let { "Tablettes ${q(it)}" },
-            odoo.part?.let { "Ma part ${q(it)}" },
+            odoo.part?.let { "Vous ${q(it)}" },
         ).joinToString(" · ")
         else -> listOfNotNull(
             odoo.theorique?.let { "En stock ${q(it)}" },
             "Compté ${q(odoo.compte)}",
             odoo.ecart?.let { "Écart ${ecart(it)}" },
-            odoo.part?.let { "Ma part ${q(it)}" },
+            odoo.part?.let { "Vous ${q(it)}" },
         ).joinToString(" · ")
     }
 
@@ -140,10 +157,14 @@ object LignesOdoo {
         return ValeursEnDirect(onHand, FormatUtils.normaliserQuantite(autres + ligne.quantite), ligne.quantite, autres)
     }
 
-    /** « En stock 45 · Écart −5 », ou « En stock 45 · Compté 42 (vous 40) · Écart −3 ». */
+    /**
+     * « En stock 45 · Écart −5 », ou, quand d'autres tablettes ont compté le même article (et lot,
+     * et emplacement) : « En stock 45 · Total 42 : vous 40, autres tablettes 2 · Écart −3 ». Le
+     * total est ce qu'Odoo recevra ; l'écart se lit contre lui.
+     */
     fun texteEnDirect(v: ValeursEnDirect, avecLot: Boolean = false): String = listOfNotNull(
         v.onHand?.let { "En stock ${q(it)}" } ?: if (avecLot) "Stock du lot inconnu" else "Stock inconnu",
-        if (v.autres > 0.0) "Compté ${q(v.total)} (vous ${q(v.vous)})" else null,
+        if (v.autres > 0.0) "Total ${q(v.total)} : vous ${q(v.vous)}, autres tablettes ${q(v.autres)}" else null,
         v.ecart?.let { "Écart ${ecart(it)}" },
     ).joinToString(" · ")
 
@@ -177,7 +198,8 @@ object LignesOdoo {
 
     private fun q(valeur: Double): String = FormatUtils.formatQuantiteAffichage(valeur)
 
-    private fun ecart(valeur: Double): String = when {
+    /** Un écart signé, « +2 », « −3 » ou « 0 ». */
+    fun ecart(valeur: Double): String = when {
         valeur > 0 -> "+${q(valeur)}"
         valeur < 0 -> "−${q(-valeur)}"
         else -> "0"

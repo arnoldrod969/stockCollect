@@ -170,9 +170,11 @@ class SessionRepository @Inject constructor(
         article: ArticleSaisie,
         codeBarreScanne: String?,
         quantite: Double,
-        lot: String?
+        lot: String?,
+        /** Un sous-emplacement de la session (liste de l'inventaire, TASK-34.8) ; null : le sien. */
+        emplacementId: Long? = null,
     ): Long {
-        val ligneExistante = ligneDe(idSession, article, lot)
+        val ligneExistante = ligneDe(idSession, article, lot, emplacementId)
         if (ligneExistante != null) {
             // La somme de deux Double dérive (1.1 + 2.2 = 3.3000000000000003) : normalisée, sinon
             // la session deviendrait inenvoyable après sa clôture.
@@ -190,7 +192,8 @@ class SessionRepository @Inject constructor(
             dateSaisie = DateUtils.nowIso(),
             prixVenteSnap = if (estCommande) article.prix else null,
             idProduitOdoo = article.idProduitOdoo,
-            lot = lot
+            lot = lot,
+            emplacementId = emplacementId,
         )
         val id = ligneDao.insert(ligne)
         val nb = ligneDao.countBySession(idSession)
@@ -226,10 +229,15 @@ class SessionRepository @Inject constructor(
     suspend fun getLigne(idSession: Long, codeProduit: String): LigneCollecteEntity? =
         ligneDao.getLigneBySessionAndProduit(idSession, codeProduit)
 
-    /** La ligne de [article] (et de [lot], pour Odoo) dans la session, ou `null`. */
-    suspend fun ligneDe(idSession: Long, article: ArticleSaisie, lot: String?): LigneCollecteEntity? =
+    /** La ligne de [article] (et de [lot] et du sous-emplacement, pour Odoo) dans la session, ou `null`. */
+    suspend fun ligneDe(
+        idSession: Long,
+        article: ArticleSaisie,
+        lot: String?,
+        emplacementId: Long? = null,
+    ): LigneCollecteEntity? =
         if (article.idProduitOdoo != null) {
-            ligneDao.getLigneOdoo(idSession, article.idProduitOdoo, lot)
+            ligneDao.getLigneOdoo(idSession, article.idProduitOdoo, lot, emplacementId)
         } else {
             ligneDao.getLigneBySessionAndProduit(idSession, article.codeProduit)
         }
@@ -245,7 +253,7 @@ class SessionRepository @Inject constructor(
      */
     suspend fun restaurerLigne(ligne: LigneCollecteEntity) {
         val existante = if (ligne.idProduitOdoo != null) {
-            ligneDao.getLigneOdoo(ligne.idSession, ligne.idProduitOdoo, ligne.lot)
+            ligneDao.getLigneOdoo(ligne.idSession, ligne.idProduitOdoo, ligne.lot, ligne.emplacementId)
         } else {
             ligneDao.getLigneBySessionAndProduit(ligne.idSession, ligne.codeProduit)
         }
@@ -308,6 +316,10 @@ class SessionRepository @Inject constructor(
     /** Le stock du catalogue Odoo de ces articles (null inconnu), par id (TASK-34.6). */
     suspend fun stocksOdoo(ids: Collection<Long>): Map<Long, Double?> =
         ids.distinct().chunked(500).flatMap { articleOdooDao.parIds(it) }.associate { it.idProduitOdoo to it.stock }
+
+    /** Les articles du catalogue Odoo de ces ids, par id (liste de l'inventaire, TASK-34.8). */
+    suspend fun articlesOdoo(ids: Collection<Long>): Map<Long, ArticleOdooEntity> =
+        ids.distinct().chunked(500).flatMap { articleOdooDao.parIds(it) }.associateBy { it.idProduitOdoo }
 
     /** Les articles du catalogue Odoo en stock dans son emplacement (reste à compter, TASK-34.5). */
     suspend fun articlesOdooEnStock(): List<ArticleOdooEntity> = articleOdooDao.enStock()

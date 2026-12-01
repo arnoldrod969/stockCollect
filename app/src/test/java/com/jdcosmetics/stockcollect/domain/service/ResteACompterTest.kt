@@ -81,27 +81,51 @@ class ResteACompterTest {
                     doc(4),                                    // reste à compter
                     doc(5, lot = "L1"),                        // reste à compter, par lot
                     doc(6, prefill = false, compte = 2.0, theorique = 2.0), // ajoutée dans Odoo web
-                    doc(7, emplacement = 99),                  // sous-emplacement : ignorée
+                    doc(7, emplacement = 99),                  // sous-emplacement : à compter aussi
                     doc(8, prefill = false, theorique = 0.0, compte = 1.0, tablettes = 1.0), // hors stock, comptée
+                    doc(9, theorique = 0.0),                   // à 0 aujourd'hui (TASK-34.7) : pas attendue
+                    doc(10, theorique = 3.0, compte = 3.0),    // pré-remplie à l'On Hand : pas comptée
                 ),
                 catalogueEnStock = listOf(article(4, code = "A4")),
                 catalogueDeLEmplacement = true,
             )
         )
         assertEquals(ResteACompter.Source.DOCUMENT, etat.source)
-        assertEquals(6, etat.attendus)
+        assertEquals(8, etat.attendus)
         assertEquals(4, etat.comptes)
-        assertEquals(listOf("odoo:4", "odoo:5|L1"), etat.restants.map { it.cle })
+        assertEquals(listOf("odoo:4", "odoo:10", "odoo:5|L1", "odoo:7@99"), etat.restants.map { it.cle })
+        assertEquals(99L, etat.restants[3].emplacementId)
+        assertEquals("emplacement 99", etat.restants[3].emplacement)
         val a4 = etat.restants.first()
         assertEquals("A4", a4.codeProduit)
         assertEquals("ARTICLE 4", a4.nom)
         assertTrue(a4.article != null)
-        val a5 = etat.restants[1]
+        val a5 = etat.restants[2]
         assertEquals("[C5] PRODUIT 5", a5.nom)
         assertNull(a5.article)
         assertEquals("L1", a5.lot)
         assertEquals("12 sur 230 comptés", ResteACompter.progression(etat.copy(comptes = 12, attendus = 230)))
-        assertEquals("Reste 2 articles à compter", ResteACompter.titre(etat))
+        assertEquals("Reste 4 articles à compter", ResteACompter.titre(etat))
+    }
+
+    @Test
+    fun document_sousEmplacementCompteIci_parSaCle() {
+        val ici = ligne(7).copy(emplacementId = 99)
+        val etat = connu(
+            ResteACompter.calculer(session(), listOf(ici), listOf(doc(7), doc(7, emplacement = 99)), emptyList(), false)
+        )
+        // Compter dans le sous-emplacement ne couvre pas la ligne de l'emplacement de la session.
+        assertEquals(listOf("odoo:7"), etat.restants.map { it.cle })
+    }
+
+    @Test
+    fun compteeDansOdoo_prefillAZeroOuAlOnHand() {
+        assertFalse(ResteACompter.estCompteeDansOdoo(doc(1, theorique = 5.0, compte = 0.0)))
+        assertFalse(ResteACompter.estCompteeDansOdoo(doc(1, theorique = 5.0, compte = 5.0)))
+        assertFalse(ResteACompter.estCompteeDansOdoo(doc(1, theorique = 5.0, compte = null)))
+        assertTrue(ResteACompter.estCompteeDansOdoo(doc(1, theorique = 5.0, compte = 4.0)))
+        assertTrue(ResteACompter.estCompteeDansOdoo(doc(1, theorique = 5.0, compte = 5.0, tablettes = 5.0)))
+        assertTrue(ResteACompter.estCompteeDansOdoo(doc(1, prefill = false, theorique = 5.0, compte = 5.0)))
     }
 
     @Test
@@ -133,7 +157,7 @@ class ResteACompterTest {
             ResteACompter.calculer(
                 session(),
                 lignes = listOf(ligne(1, lot = "L1")),
-                lignesOdoo = listOf(doc(9, emplacement = 99)),
+                lignesOdoo = emptyList(),
                 catalogueEnStock = listOf(article(1), article(2, code = "B2"), article(3, code = "")),
                 catalogueDeLEmplacement = true,
             )

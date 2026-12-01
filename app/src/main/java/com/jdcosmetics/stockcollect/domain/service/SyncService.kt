@@ -20,7 +20,11 @@ import com.jdcosmetics.stockcollect.data.remote.ResultatEnvoi
 import com.jdcosmetics.stockcollect.data.remote.ResultatSante
 import com.jdcosmetics.stockcollect.util.DateUtils
 import com.jdcosmetics.stockcollect.data.db.entity.LigneOdooEntity
+import com.jdcosmetics.stockcollect.data.remote.PreparationDocument
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.math.BigDecimal
 import java.util.UUID
 import javax.inject.Inject
@@ -68,6 +72,14 @@ class SyncService @Inject constructor(
     private val inventaires: InventairesOdooClient,
     private val ligneOdooDao: LigneOdooDao,
 ) {
+
+    /**
+     * Où en est la préparation du document de chaque inventaire complet (TASK-34.7), par session,
+     * telle que lue au dernier envoi, « Rafraîchir » ou choix de conflit. Absente : finie, ou
+     * jamais lue depuis le lancement de l'application.
+     */
+    private val _preparations = MutableStateFlow<Map<Long, PreparationDocument>>(emptyMap())
+    val preparations: StateFlow<Map<Long, PreparationDocument>> = _preparations
 
     suspend fun synchroniser(idSession: Long): ResultatSync {
         val session = sessionDao.getById(idSession)
@@ -440,6 +452,8 @@ class SyncService @Inject constructor(
         idProduitOdoo: Long,
         lot: String?,
         choix: String,
+        /** Le sous-emplacement de la ligne (TASK-34.8) ; null : celui de la session. */
+        emplacementId: Long? = null,
     ): ResultatEtatOdoo {
         val session = sessionDao.getById(idSession)
             ?: return ResultatEtatOdoo.Echec("Cette session n'existe plus sur la tablette.")
@@ -452,7 +466,9 @@ class SyncService @Inject constructor(
         }
         val maintenant = DateUtils.nowIso()
         return when (
-            val r = inventaires.resoudreConflit(inventaireId, session.uuidSession, idProduitOdoo, lot?.ifEmpty { null }, choix)
+            val r = inventaires.resoudreConflit(
+                inventaireId, session.uuidSession, idProduitOdoo, lot?.ifEmpty { null }, choix, emplacementId,
+            )
         ) {
             is ResultatInventaire.Ok -> {
                 garderLignesOdoo(session, r)
@@ -494,6 +510,8 @@ class SyncService @Inject constructor(
 
     /** La copie locale des lignes du document, quand la réponse en porte (TASK-34.4). */
     private suspend fun garderLignesOdoo(session: SessionEntity, resultat: ResultatInventaire.Ok) {
+        val preparation = resultat.inventaire.preparation?.takeUnless { it.finie }
+        _preparations.update { if (preparation == null) it - session.idSession else it + (session.idSession to preparation) }
         val lignes = resultat.lignes ?: return
         val emplacement = session.emplacementId ?: resultat.inventaire.emplacementId ?: return
         ligneOdooDao.remplacer(

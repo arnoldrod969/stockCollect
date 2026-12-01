@@ -79,6 +79,7 @@ import com.jdcosmetics.stockcollect.data.db.entity.StatutSession
 import com.jdcosmetics.stockcollect.data.db.entity.TypeOperation
 import com.jdcosmetics.stockcollect.domain.service.InventairePartage
 import com.jdcosmetics.stockcollect.domain.service.LignesOdoo
+import com.jdcosmetics.stockcollect.domain.service.ListeInventaire
 import com.jdcosmetics.stockcollect.domain.service.ResteACompter
 import com.jdcosmetics.stockcollect.domain.service.totalIndicatif
 import com.jdcosmetics.stockcollect.ui.composants.BandeauEntete
@@ -139,7 +140,11 @@ fun EcranSaisie(
     val lignesOdoo by vm.lignesOdoo.observeAsState(emptyList())
     val resteACompter by vm.resteACompter.observeAsState()
     val stockCatalogueOdoo by vm.stockCatalogueOdoo.observeAsState(StockCatalogueOdoo())
-    var resteOuvert by rememberSaveable { mutableStateOf(false) }
+    val listeInventaire by vm.listeInventaire.observeAsState()
+    val preparations by vm.preparations.observeAsState(emptyMap())
+    /** La liste de l'inventaire ouverte : null fermée, sinon avec « À compter » au départ ou non. */
+    var listeOuverte by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var aSaisir by remember { mutableStateOf<ListeInventaire.Element?>(null) }
     /** Ligne en conflit dont l'utilisateur ouvre le choix : nom de l'article et ligne Odoo. */
     var conflitOuvert by remember { mutableStateOf<Pair<String, LigneOdooEntity>?>(null) }
 
@@ -447,7 +452,7 @@ fun EcranSaisie(
         // Caméra en pause derrière toute feuille ou tout dialogue : un code lu à travers ne doit
         // rien compter que le magasinier ne voie.
         val cameraActive = aQuantifier == null && aLot == null && !feuilleCloture && ajoutRefuse == null && !sessionVide &&
-            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert && refusLigne == null && conflitOuvert == null && !resteOuvert &&
+            etat !is SaisieUiState.Erreur && !confirmerAbandon && !menuOuvert && refusLigne == null && conflitOuvert == null && listeOuverte == null && aSaisir == null &&
             (envoiPartage == null || envoiPartage is EnvoiPartage.EnCours)
 
         val panneauScan: @Composable (Modifier) -> Unit = { modifier ->
@@ -484,7 +489,13 @@ fun EcranSaisie(
             Column(modifier) {
                 // Inventaire complet (TASK-34.5) : ce que personne n'a encore compté.
                 if (sessionCourante?.statut == StatutSession.BROUILLON) {
-                    resteACompter?.let { BandeauResteACompter(it, onOuvrir = { resteOuvert = true }) }
+                    resteACompter?.let {
+                        BandeauResteACompter(
+                            it,
+                            onOuvrir = { listeOuverte = true },
+                            onListeComplete = { listeOuverte = false }.takeIf { listeInventaire != null },
+                        )
+                    }
                 }
                 ListeLignes(
                     lignes = ordonnees,
@@ -638,16 +649,38 @@ fun EcranSaisie(
         else -> Unit
     }
 
-    val reste = resteACompter as? ResteACompter.Etat.Connu
-    if (resteOuvert && reste != null && sessionCourante != null) {
-        FeuilleResteACompter(
-            etat = reste,
+    val liste = listeInventaire
+    val aCompterAuDepart = listeOuverte
+    if (aCompterAuDepart != null && liste != null && sessionCourante != null) {
+        FeuilleListeInventaire(
+            liste = liste,
             session = sessionCourante,
-            onCompter = { article, lot ->
-                resteOuvert = false
-                vm.choisirArticle(article.versSaisie(), lot)
+            preparation = preparations[sessionCourante.idSession],
+            aCompterAuDepart = aCompterAuDepart,
+            rafraichissementEnCours = envoiPartage is EnvoiPartage.EnCours,
+            saisiePossible = sessionCourante.statut == StatutSession.BROUILLON,
+            onRafraichir = vm::rafraichirEtatOdoo,
+            onSaisir = { e ->
+                val article = e.article
+                if (e.lotAChoisir && article != null) {
+                    listeOuverte = null
+                    vm.choisirArticle(article.versSaisie())
+                } else {
+                    aSaisir = e
+                }
             },
-            onFermer = { resteOuvert = false },
+            onFermer = { listeOuverte = null },
+        )
+    }
+    aSaisir?.let { e ->
+        DialogueQuantiteListe(
+            element = e,
+            source = liste?.source ?: ListeInventaire.Source.AUCUNE,
+            onValider = { q ->
+                aSaisir = null
+                vm.saisirQuantiteListe(e, q)
+            },
+            onFermer = { aSaisir = null },
         )
     }
 
@@ -834,7 +867,13 @@ private fun LignesAnimees(
                         fadeOutSpec = tween(MouvementStockCollect.FONDU_COURT_MS),
                     ),
             ) {
-                val libelleStock = if (ligne.idProduitOdoo == null) stock[ligne.codeProduit] else null
+                // Le stock Nirgescom ; une ligne Odoo n'en a pas, mais une ligne comptée dans un
+                // sous-emplacement (liste de l'inventaire, TASK-34.8) y dit où, après le lot.
+                val libelleStock = if (ligne.idProduitOdoo == null) {
+                    stock[ligne.codeProduit]
+                } else {
+                    ligne.emplacementId?.let { id -> odoo[ligne.cle]?.let(LignesOdoo::nomEmplacement) ?: "emplacement $id" }
+                }
                 val ajoutAffiche = evidence?.takeIf { misEnEvidence }?.second
                 val mention = mentionEnvoi(ligne, partage)
                 // Inventaire complet (TASK-34.6) : la quantité en cours de frappe, pour l'écart en

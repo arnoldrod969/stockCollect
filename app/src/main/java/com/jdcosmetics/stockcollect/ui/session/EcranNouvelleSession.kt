@@ -190,8 +190,8 @@ fun EcranNouvelleSession(
                             choisie = true,
                             onChoisir = {},
                             avertissement = if (complet) {
-                                "Inventaire complet : à la validation dans Odoo, un article en stock " +
-                                    "qui n'a pas été compté passe à 0."
+                                "Inventaire complet : toute la liste de l'emplacement, comme Odoo. " +
+                                    "Un article qui n'a pas été compté garde son stock."
                             } else {
                                 null
                             },
@@ -235,8 +235,8 @@ fun EcranNouvelleSession(
                         CarteChoixType(
                             icone = Icons.Filled.CheckCircle,
                             titre = "Inventaire complet",
-                            description = "Compter tout l'emplacement. À la validation dans Odoo, " +
-                                "un article en stock qui n'a pas été compté passe à 0.",
+                            description = "Compter tout l'emplacement, ligne par ligne comme dans Odoo. " +
+                                "Un article qui n'a pas été compté garde son stock.",
                             choisie = modeInventaire == ModeInventaire.COMPLET,
                             onChoisir = { modeInventaire = ModeInventaire.COMPLET },
                             avertissement = if (modeInventaire == ModeInventaire.COMPLET) {

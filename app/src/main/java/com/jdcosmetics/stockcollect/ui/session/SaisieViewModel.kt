@@ -24,6 +24,9 @@ import com.jdcosmetics.stockcollect.domain.service.BarcodeScanService
 import com.jdcosmetics.stockcollect.domain.versSaisie
 import com.jdcosmetics.stockcollect.domain.service.InfoStock
 import com.jdcosmetics.stockcollect.domain.service.InventairePartage
+import com.jdcosmetics.stockcollect.domain.service.ListeInventaire
+import com.jdcosmetics.stockcollect.domain.service.LignesOdoo
+import com.jdcosmetics.stockcollect.data.remote.PreparationDocument
 import com.jdcosmetics.stockcollect.domain.service.ResteACompter
 import com.jdcosmetics.stockcollect.domain.service.ResultatEtatOdoo
 import com.jdcosmetics.stockcollect.domain.service.ResultatSync
@@ -35,8 +38,10 @@ import com.jdcosmetics.stockcollect.domain.service.StockNirgescomService
 import com.jdcosmetics.stockcollect.domain.service.ValidationEnvoi
 import com.jdcosmetics.stockcollect.util.FormatUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -280,6 +285,25 @@ class SaisieViewModel @Inject constructor(
     val resteACompter: LiveData<ResteACompter.Etat?> = _resteACompter
 
     /**
+     * La liste complète de l'inventaire complet, comme Odoo (TASK-34.8) ; null pour toute autre
+     * session. Recalculée avec le reste à compter.
+     */
+    private val _listeInventaire = MutableLiveData<ListeInventaire.Liste?>(null)
+    val listeInventaire: LiveData<ListeInventaire.Liste?> = _listeInventaire
+
+    /** La préparation en cours du document de chaque session (TASK-34.7), lue au dernier échange. */
+    private val _preparations = MutableLiveData<Map<Long, PreparationDocument>>(emptyMap())
+    val preparations: LiveData<Map<Long, PreparationDocument>> = _preparations
+
+    init {
+        viewModelScope.launch { syncService.preparations.collect { _preparations.value = it } }
+    }
+
+    /** Les articles du catalogue des produits du document, relus quand ces produits changent. */
+    private var catalogueListe: Map<Long, ArticleOdooEntity> = emptyMap()
+    private var idsCatalogueListe: Set<Long> = emptySet()
+
+    /**
      * Le stock du catalogue Odoo téléchargé pour les articles de la session (TASK-34.6), quand ce
      * catalogue est celui de l'emplacement de la session ; sinon vide. Avec la date de lecture.
      */
@@ -329,17 +353,27 @@ class SaisieViewModel @Inject constructor(
         val session = _sessionCourante.value?.takeIf { it.idSession == _idSessionCourante }
         if (session == null || !ResteACompter.concerne(session)) {
             _resteACompter.value = null
+            _listeInventaire.value = null
             return
         }
-        val catalogue = catalogueEnStock ?: repository.articlesOdooEnStock().also { catalogueEnStock = it }
+        val enStock = catalogueEnStock ?: repository.articlesOdooEnStock().also { catalogueEnStock = it }
+        val lignes = _lignes.value.orEmpty()
+        val lignesOdoo = _lignesOdoo.value.orEmpty()
+        val ids = lignesOdoo.map { it.idProduitOdoo }.toSet() + lignes.mapNotNull { it.idProduitOdoo }
+        if (ids != idsCatalogueListe) {
+            catalogueListe = repository.articlesOdoo(ids)
+            idsCatalogueListe = ids
+        }
         if (session.idSession != _idSessionCourante) return
-        _resteACompter.value = ResteACompter.calculer(
-            session = session,
-            lignes = _lignes.value.orEmpty(),
-            lignesOdoo = _lignesOdoo.value.orEmpty(),
-            catalogueEnStock = catalogue,
-            catalogueDeLEmplacement = parametres.catalogueOdooEmplacement?.takeIf { it.isNotBlank() } == session.lieu,
-        )
+        val catalogue = enStock.associateBy { it.idProduitOdoo } + catalogueListe
+        val deLEmplacement = parametres.catalogueOdooEmplacement?.takeIf { it.isNotBlank() } == session.lieu
+        val (reste, liste) = withContext(Dispatchers.Default) {
+            ResteACompter.calculer(session, lignes, lignesOdoo, enStock, deLEmplacement, catalogue) to
+                ListeInventaire.construire(session, lignes, lignesOdoo, catalogue, enStock, deLEmplacement)
+        }
+        if (session.idSession != _idSessionCourante) return
+        _resteACompter.value = reste
+        _listeInventaire.value = liste
     }
 
     /** Collecteur du Flow des lignes. Annulé avant toute relance — voir observerLignes. */
@@ -936,6 +970,38 @@ class SaisieViewModel @Inject constructor(
         return NumeroDocument.problemeReglages(parametres.magasinCode, parametres.identifiantTablette)
     }
 
+    /**
+     * La quantité comptée d'une ligne de la liste de l'inventaire (TASK-34.8) : elle **remplace**
+     * celle de cette tablette pour cet article, ce lot et cet emplacement, ou crée la ligne — un 0
+     * compris, qui est un vrai comptage. Un article suivi par lot dont le lot manque passe par
+     * [choisirArticle].
+     */
+    fun saisirQuantiteListe(element: ListeInventaire.Element, quantite: Double) {
+        val idSession = _idSessionCourante
+        if (idSession < 0 || quantite < 0.0 || element.lotAChoisir) return
+        viewModelScope.launch {
+            verrouScans.withLock {
+                val session = repository.getById(idSession)
+                if (idSession != _idSessionCourante || session?.statut != StatutSession.BROUILLON) return@withLock
+                val article = element.article?.versSaisie() ?: ArticleSaisie(
+                    codeProduit = element.codeProduit.orEmpty(),
+                    nomProduit = element.nom,
+                    idProduitOdoo = element.idProduitOdoo,
+                    suiviLot = element.lot != null,
+                )
+                val existante = repository.ligneDe(idSession, article, element.lot, element.emplacementId)
+                if (existante != null) {
+                    repository.mettreAJourQuantite(existante, quantite)
+                } else {
+                    repository.ajouterLigne(idSession, article, null, quantite, element.lot, element.emplacementId)
+                }
+                element.lot?.let { derniersLots[article.cle] = it }
+                _recents.value = toucher(_recents.value.orEmpty(), element.cle)
+                chargerSession(idSession)
+            }
+        }
+    }
+
     fun mettreAJourQuantite(ligne: LigneCollecteEntity, nouvelleQuantite: Double) {
         viewModelScope.launch {
             repository.mettreAJourQuantite(ligne, nouvelleQuantite)
@@ -1001,7 +1067,8 @@ class SaisieViewModel @Inject constructor(
         if (id < 0 || _envoiPartage.value is EnvoiPartage.EnCours) return
         _envoiPartage.value = EnvoiPartage.EnCours
         viewModelScope.launch {
-            _envoiPartage.value = when (val r = syncService.resoudreConflit(id, ligne.idProduitOdoo, ligne.lot, choix)) {
+            val sous = _sessionCourante.value?.let { LignesOdoo.sousEmplacement(it, ligne) }
+            _envoiPartage.value = when (val r = syncService.resoudreConflit(id, ligne.idProduitOdoo, ligne.lot, choix, sous)) {
                 is ResultatEtatOdoo.Lu -> if (r.clos) EnvoiPartage.Clos(r.message) else EnvoiPartage.Reussi(r.message)
                 is ResultatEtatOdoo.Echec -> EnvoiPartage.Echec(r.message)
             }
@@ -1133,6 +1200,9 @@ class SaisieViewModel @Inject constructor(
         _stockCatalogueOdoo.value = StockCatalogueOdoo()
         _lignes.value = emptyList()
         _lignesOdoo.value = emptyList()
+        _listeInventaire.value = null
+        catalogueListe = emptyMap()
+        idsCatalogueListe = emptySet()
         _stockLignes.value = emptyMap()
         _dateStockLignes.value = null
         codesStockCalcules = emptySet()

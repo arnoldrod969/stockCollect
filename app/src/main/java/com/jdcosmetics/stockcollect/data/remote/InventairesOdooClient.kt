@@ -47,12 +47,15 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
         idProduitOdoo: Long,
         lot: String?,
         choix: String,
+        /** Un sous-emplacement de l'inventaire (TASK-34.8) ; null : celui de l'inventaire. */
+        emplacementId: Long? = null,
     ): ResultatInventaire {
         val corps = JSONObject().apply {
             put("id_produit_odoo", idProduitOdoo)
             put("lot", lot ?: JSONObject.NULL)
             put("choix", choix)
             if (sessionId != null) put("session_id", sessionId)
+            if (emplacementId != null) put("emplacement_id", emplacementId)
         }
         return appeler("POST", ReponsesInventaires.cheminConflits(inventaireId), corps, DELAI_ECRITURE_MS)
     }
@@ -163,6 +166,13 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
                     tableau.optJSONObject(i)?.let { texte(it, "utilisateur") ?: texte(it, "tablette") }
                 }.distinct()
             }.orEmpty(),
+            preparation = objet.optJSONObject("preparation")?.let { p ->
+                PreparationDocument(
+                    lignesAttendues = if (p.isNull("lignes_attendues")) null else p.optInt("lignes_attendues"),
+                    lignesPosees = p.optInt("lignes_posees", 0),
+                    finie = p.optBoolean("finie", true),
+                )
+            },
         )
     } catch (e: JSONException) {
         null
@@ -176,6 +186,7 @@ class InventairesOdooClient @Inject constructor(private val parametres: Parametr
             codeProduit = texte(objet, "code_produit"),
             lot = texte(objet, "lot"),
             emplacementId = if (objet.isNull("emplacement_id")) null else objet.optLong("emplacement_id"),
+            emplacement = texte(objet, "emplacement"),
             theorique = nombre(objet, "theorique"),
             compte = nombre(objet, "compte"),
             ecart = nombre(objet, "ecart"),

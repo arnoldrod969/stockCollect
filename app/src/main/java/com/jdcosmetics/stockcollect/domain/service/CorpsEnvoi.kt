@@ -72,6 +72,8 @@ object CorpsEnvoi {
             // l'octet près, sans ces clés, que nirgescom-api ne connaît pas.
             ligne.idProduitOdoo?.let { put("id_produit_odoo", it) }
             ligne.lot?.let { put("lot", it) }
+            // Un sous-emplacement de l'inventaire (TASK-34.8) ; absent, celui de la session.
+            ligne.emplacementId?.let { put("emplacement_id", it) }
         }
 
     /**
